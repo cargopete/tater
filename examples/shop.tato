@@ -1,0 +1,44 @@
+type Money = { cents: Int }
+
+machine Order {
+  states Draft, Paid, Shipped, Cancelled
+  initial Draft
+  final Shipped, Cancelled
+  on pay: Draft -> Paid
+  on ship: Paid -> Shipped
+  on cancel: Draft -> Cancelled
+  on cancel: Paid -> Cancelled
+  never Cancelled ~> Shipped
+}
+
+rule "pricing stays pure": forbid effect net in "price_*"
+
+/// Total price for a line item.
+fn price_total(unit: Money, qty: Int) -> Money
+  requires qty > 0
+  requires unit.cents >= 0
+  ensures result.cents >= unit.cents
+{ Money { cents: unit.cents * qty } }
+
+fn charge(amount: Money) -> Result<Unit, Text> uses {net} {
+  net.post("https://pay.example/charge", amount.cents)
+}
+
+fn checkout(order: Order, unit: Money, qty: Int) -> Result<Order, Text> uses {net} {
+  charge(price_total(unit, qty))?;
+  Order.pay(order)
+}
+
+test "paid orders ship, cancelled orders do not" {
+  let paid = Order.pay(Order.Draft)?;
+  assert(Order.ship(paid) == Ok(Order.Shipped));
+  assert(is_err(Order.ship(Order.Cancelled)))
+}
+
+/// Entry point for `tato run` (added to the spec example).
+fn main() -> Result<Unit, Text> uses {io, net} {
+  let order = checkout(Order.Draft, Money { cents: 250 }, 2)?;
+  io.print("checkout ok, order state:");
+  io.print(order);
+  Ok(())
+}

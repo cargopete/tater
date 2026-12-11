@@ -1,0 +1,231 @@
+//! Diagnostics: spans, fixes, JSON (NDJSON) and human rendering.
+
+use crate::explain;
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct Span {
+    pub start: usize,
+    pub end: usize,
+}
+
+impl Span {
+    pub fn new(start: usize, end: usize) -> Span {
+        Span { start, end }
+    }
+    pub fn at(pos: usize) -> Span {
+        Span { start: pos, end: pos }
+    }
+    pub fn to(self, other: Span) -> Span {
+        Span { start: self.start.min(other.start), end: self.end.max(other.end) }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Applicability {
+    Safe,
+    Suggested,
+}
+
+impl Applicability {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Applicability::Safe => "safe",
+            Applicability::Suggested => "suggested",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Edit {
+    pub span: Span,
+    pub insert: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct Fix {
+    pub title: String,
+    pub applicability: Applicability,
+    pub edits: Vec<Edit>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Diag {
+    pub code: &'static str,
+    pub message: String,
+    pub span: Span,
+    pub notes: Vec<(String, Span)>,
+    pub fixes: Vec<Fix>,
+}
+
+impl Diag {
+    pub fn new(code: &'static str, span: Span, message: impl Into<String>) -> Diag {
+        Diag { code, message: message.into(), span, notes: vec![], fixes: vec![] }
+    }
+    pub fn note(mut self, message: impl Into<String>, span: Span) -> Diag {
+        self.notes.push((message.into(), span));
+        self
+    }
+    pub fn fix(mut self, fix: Fix) -> Diag {
+        self.fixes.push(fix);
+        self
+    }
+    pub fn slug(&self) -> &'static str {
+        explain::slug(self.code)
+    }
+}
+
+/// Deterministic order: by start byte, then end byte, then code, then message.
+pub fn sort_diags(diags: &mut Vec<Diag>) {
+    diags.sort_by(|a, b| {
+        (a.span.start, a.span.end, a.code, &a.message).cmp(&(b.span.start, b.span.end, b.code, &b.message))
+    });
+    diags.dedup_by(|a, b| a.code == b.code && a.span == b.span && a.message == b.message);
+}
+
+/// Maps byte offsets to 1-based line/col.
+pub struct LineMap {
+    starts: Vec<usize>,
+    src: String,
+}
+
+impl LineMap {
+    pub fn new(src: &str) -> LineMap {
+        let mut starts = vec![0];
+        for (i, c) in src.char_indices() {
+            if c == '\n' {
+                starts.push(i + 1);
+            }
+        }
+        LineMap { starts, src: src.to_string() }
+    }
+    pub fn line_col(&self, byte: usize) -> (usize, usize) {
+        let byte = byte.min(self.src.len());
+        let line = match self.starts.binary_search(&byte) {
+            Ok(i) => i,
+            Err(i) => i - 1,
+        };
+        let col = self.src[self.starts[line]..byte].chars().count() + 1;
+        (line + 1, col)
+    }
+    pub fn line_text(&self, line: usize) -> &str {
+        let start = self.starts[line - 1];
+        let end = self.starts.get(line).map(|e| e - 1).unwrap_or(self.src.len());
+        self.src[start..end.max(start)].trim_end_matches('\r')
+    }
+}
+
+#[derive(Serialize)]
+pub struct JPos {
+    pub line: usize,
+    pub col: usize,
+    pub byte: usize,
+}
+
+#[derive(Serialize)]
+pub struct JSpan {
+    pub start: JPos,
+    pub end: JPos,
+}
+
+#[derive(Serialize)]
+pub struct JNote {
+    pub message: String,
+    pub span: JSpan,
+}
+
+#[derive(Serialize)]
+pub struct JEdit {
+    pub span: JSpan,
+    pub insert: String,
+}
+
+#[derive(Serialize)]
+pub struct JFix {
+    pub title: String,
+    pub applicability: &'static str,
+    pub edits: Vec<JEdit>,
+}
+
+#[derive(Serialize)]
+pub struct JDiag {
+    pub code: &'static str,
+    pub severity: &'static str,
+    pub slug: &'static str,
+    pub message: String,
+    pub file: String,
+    pub span: JSpan,
+    pub notes: Vec<JNote>,
+    pub fixes: Vec<JFix>,
+    pub explain: String,
+}
+
+impl LineMap {
+    pub fn jspan(&self, s: Span) -> JSpan {
+        let (l1, c1) = self.line_col(s.start);
+        let (l2, c2) = self.line_col(s.end);
+        JSpan {
+            start: JPos { line: l1, col: c1, byte: s.start },
+            end: JPos { line: l2, col: c2, byte: s.end },
+        }
+    }
+}
+
+pub fn to_json(d: &Diag, file: &str, lm: &LineMap) -> JDiag {
+    JDiag {
+        code: d.code,
+        severity: "error",
+        slug: d.slug(),
+        message: d.message.clone(),
+        file: file.to_string(),
+        span: lm.jspan(d.span),
+        notes: d.notes.iter().map(|(m, s)| JNote { message: m.clone(), span: lm.jspan(*s) }).collect(),
+        fixes: d
+            .fixes
+            .iter()
+            .map(|f| JFix {
+                title: f.title.clone(),
+                applicability: f.applicability.as_str(),
+                edits: f.edits.iter().map(|e| JEdit { span: lm.jspan(e.span), insert: e.insert.clone() }).collect(),
+            })
+            .collect(),
+        explain: format!("tato explain {}", d.code),
+    }
+}
+
+/// NDJSON: one diagnostic per line, then a summary line.
+pub fn render_json(diags: &[Diag], file: &str, src: &str) -> String {
+    let lm = LineMap::new(src);
+    let mut out = String::new();
+    for d in diags {
+        out.push_str(&serde_json::to_string(&to_json(d, file, &lm)).unwrap());
+        out.push('\n');
+    }
+    out.push_str(&format!(
+        "{{\"summary\":{{\"errors\":{},\"warnings\":0,\"ok\":{}}}}}\n",
+        diags.len(),
+        diags.is_empty()
+    ));
+    out
+}
+
+pub fn render_human(d: &Diag, file: &str, src: &str) -> String {
+    let lm = LineMap::new(src);
+    let (line, col) = lm.line_col(d.span.start);
+    let (eline, ecol) = lm.line_col(d.span.end);
+    let mut out = format!("error[{}] {}: {}\n  --> {}:{}:{}\n", d.code, d.slug(), d.message, file, line, col);
+    let text = lm.line_text(line);
+    let gutter = format!("{}", line);
+    let pad = " ".repeat(gutter.len());
+    let width = if eline == line { ecol.saturating_sub(col).max(1) } else { text.chars().count().saturating_sub(col - 1).max(1) };
+    out.push_str(&format!("{} |\n{} | {}\n{} | {}{}\n", pad, gutter, text, pad, " ".repeat(col - 1), "^".repeat(width)));
+    for (m, s) in &d.notes {
+        let (l, c) = lm.line_col(s.start);
+        out.push_str(&format!("{} = note: {} ({}:{}:{})\n", pad, m, file, l, c));
+    }
+    for f in &d.fixes {
+        out.push_str(&format!("{} = fix ({}): {}\n", pad, f.applicability.as_str(), f.title));
+    }
+    out.push_str(&format!("{} = see: tato explain {}\n", pad, d.code));
+    out
+}
