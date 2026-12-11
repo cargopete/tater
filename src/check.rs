@@ -162,7 +162,7 @@ impl<'a> Checker<'a> {
                             let ty = self.resolve(&f.ty, &type_names);
                             v.push((f.name.clone(), ty));
                         }
-                        self.records.insert(t.name.clone(), v);
+                        self.records.entry(t.name.clone()).or_insert(v);
                     }
                     TypeBody::Sum(vs) => {
                         let mut v = vec![];
@@ -221,7 +221,8 @@ impl<'a> Checker<'a> {
             }
         }
         // 5. bodies + effects
-        let mut graph: BTreeMap<String, (Vec<String>, BTreeSet<String>)> = BTreeMap::new();
+        // fn -> (user callees, effects of its own host calls, declared effects)
+        let mut graph: Graph = BTreeMap::new();
         let mut test_names: BTreeSet<String> = BTreeSet::new();
         for it in items {
             match it {
@@ -239,8 +240,8 @@ impl<'a> Checker<'a> {
                             host.extend(c.effects.iter().cloned());
                         }
                     }
-                    host.extend(f.declared_effects());
-                    graph.insert(f.name.clone(), (callees, host));
+                    let declared: BTreeSet<String> = f.declared_effects().into_iter().collect();
+                    graph.insert(f.name.clone(), (callees, host, declared));
                     self.check_effects(f, &calls);
                 }
                 Item::Test(t) => {
@@ -267,13 +268,7 @@ impl<'a> Checker<'a> {
                     if !glob_match(&r.glob, name) || !set.contains(e) {
                         continue;
                     }
-                    let (callees, host) = &graph[name];
-                    let how = if host.contains(e) {
-                        "directly".to_string()
-                    } else {
-                        let via = callees.iter().find(|c| eff.get(*c).is_some_and(|s| s.contains(e))).cloned().unwrap_or_default();
-                        format!("via `{}`", via)
-                    };
+                    let how = effect_chain(&graph, &eff, name, e);
                     let f = self.fns[name];
                     self.diags.push(
                         Diag::new(
@@ -427,21 +422,21 @@ impl<'a> Checker<'a> {
                 true
             }
         };
-        let mut ok = known(self, &m.initial);
-        for f in &m.finals {
-            ok &= known(self, f);
-        }
-        for t in &m.trans {
-            ok &= known(self, &t.from);
-            ok &= known(self, &t.to);
-        }
-        for n in &m.nevers {
-            ok &= known(self, &n.from);
-            ok &= known(self, &n.to);
-        }
-        if !ok {
+        if !known(self, &m.initial) {
             return;
         }
+        // Report unknown states, then keep checking with only the well-formed lines.
+        let mut m2 = m.clone();
+        m2.finals.retain(|f| known(self, f));
+        m2.trans.retain(|t| {
+            let a = known(self, &t.from);
+            known(self, &t.to) && a
+        });
+        m2.nevers.retain(|n| {
+            let a = known(self, &n.from);
+            known(self, &n.to) && a
+        });
+        let m = &m2;
         let finals: BTreeSet<&str> = m.finals.iter().map(|f| f.0.as_str()).collect();
         let mut seen: HashMap<(&str, &str), Span> = HashMap::new();
         for t in &m.trans {
@@ -960,12 +955,15 @@ fn tail_span(e: &Expr) -> Span {
     }
 }
 
+type Graph = BTreeMap<String, (Vec<String>, BTreeSet<String>, BTreeSet<String>)>;
+
 /// eff(f) = declared(f) ∪ host(f) ∪ ⋃ eff(callee), to a fixpoint.
-fn transitive_effects(graph: &BTreeMap<String, (Vec<String>, BTreeSet<String>)>) -> BTreeMap<String, BTreeSet<String>> {
-    let mut eff: BTreeMap<String, BTreeSet<String>> = graph.iter().map(|(k, (_, h))| (k.clone(), h.clone())).collect();
+fn transitive_effects(graph: &Graph) -> BTreeMap<String, BTreeSet<String>> {
+    let mut eff: BTreeMap<String, BTreeSet<String>> =
+        graph.iter().map(|(k, (_, h, d))| (k.clone(), h.union(d).cloned().collect())).collect();
     loop {
         let mut changed = false;
-        for (k, (callees, _)) in graph {
+        for (k, (callees, _, _)) in graph {
             let mut add = BTreeSet::new();
             for c in callees {
                 if let Some(s) = eff.get(c) {
@@ -980,5 +978,39 @@ fn transitive_effects(graph: &BTreeMap<String, (Vec<String>, BTreeSet<String>)>)
         if !changed {
             return eff;
         }
+    }
+}
+
+/// Explains where effect `e` of `f` comes from, e.g. "via `a` -> `b` -> `net.post`".
+fn effect_chain(graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>, f: &str, e: &str) -> String {
+    let host_fn = |e: &str| match e {
+        "io" => "io.print",
+        "net" => "net.post",
+        _ => "time.now",
+    };
+    let mut chain: Vec<String> = vec![];
+    let mut cur = f.to_string();
+    let mut seen = BTreeSet::new();
+    loop {
+        seen.insert(cur.clone());
+        let (callees, host, _) = &graph[&cur];
+        if host.contains(e) {
+            chain.push(format!("`{}`", host_fn(e)));
+            break;
+        }
+        match callees.iter().find(|c| !seen.contains(*c) && eff.get(*c).is_some_and(|s| s.contains(e))) {
+            Some(c) => {
+                chain.push(format!("`{}`", c));
+                cur = c.clone();
+            }
+            None => break,
+        }
+    }
+    if chain.is_empty() {
+        "declared in its `uses` clause".to_string()
+    } else if chain.len() == 1 && chain[0] == format!("`{}`", host_fn(e)) {
+        format!("directly, via {}", chain[0])
+    } else {
+        format!("transitively, via {}", chain.join(" -> "))
     }
 }

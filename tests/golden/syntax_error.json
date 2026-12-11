@@ -1,0 +1,2 @@
+{"code":"E0101","severity":"error","slug":"unexpected-token","message":"expected an expression, found `}`","file":"syntax_error.tato","span":{"start":{"line":3,"col":1,"byte":38},"end":{"line":3,"col":2,"byte":39}},"notes":[],"fixes":[],"explain":"tato explain E0101"}
+{"summary":{"errors":1,"warnings":0,"ok":false}}

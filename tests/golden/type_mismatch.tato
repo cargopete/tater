@@ -1,0 +1,9 @@
+type Money = { cents: Int }
+
+fn double(m: Money) -> Int {
+  m.cents * 2
+}
+
+fn label(m: Money) -> Text {
+  double(m)
+}

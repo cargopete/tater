@@ -1,0 +1,3 @@
+{"code":"E0401","severity":"error","slug":"contract-not-bool","message":"`requires` clause must have type `Bool`, found `Int`","file":"contracts.tato","span":{"start":{"line":6,"col":12,"byte":93},"end":{"line":6,"col":14,"byte":95}},"notes":[],"fixes":[],"explain":"tato explain E0401"}
+{"code":"E0402","severity":"error","slug":"contract-has-effects","message":"`requires` clause calls `now`, which uses `time`; contracts must be effect-free","file":"contracts.tato","span":{"start":{"line":7,"col":12,"byte":107},"end":{"line":7,"col":17,"byte":112}},"notes":[],"fixes":[],"explain":"tato explain E0402"}
+{"summary":{"errors":2,"warnings":0,"ok":false}}

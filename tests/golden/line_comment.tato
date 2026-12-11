@@ -1,0 +1,2 @@
+// prices are in cents
+fn zero() -> Int { 0 }

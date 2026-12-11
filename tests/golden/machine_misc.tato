@@ -1,0 +1,10 @@
+machine Job {
+  states Queued, Running, Done
+  initial Queued
+  final Done
+  on start: Queued -> Running
+  on start: Queued -> Done
+  on finish: Running -> Done
+  on retry: Done -> Queued
+  on poke: Running -> Missing
+}

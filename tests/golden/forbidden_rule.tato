@@ -1,0 +1,23 @@
+rule "pricing stays pure": forbid effect net in "price_*"
+rule "no clocks in tax": forbid effect time in "tax_?"
+
+fn fetch_rate() -> Result<Unit, Text> uses {net} {
+  net.post("https://rates.example", 1)
+}
+
+fn lookup() -> Result<Unit, Text> uses {net} {
+  fetch_rate()
+}
+
+fn price_quote(x: Int) -> Int uses {net} {
+  lookup();
+  x
+}
+
+fn tax_a(x: Int) -> Int uses {time} {
+  time.now() + x
+}
+
+fn tax_ab(x: Int) -> Int uses {time} {
+  time.now() + x
+}

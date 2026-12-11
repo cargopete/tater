@@ -1,0 +1,12 @@
+fn log(msg: Text) -> Unit uses {io} {
+  io.print(msg)
+}
+
+fn stamp(msg: Text) -> Int uses {io} {
+  log(msg);
+  time.now()
+}
+
+fn quiet() -> Unit {
+  log("hi")
+}

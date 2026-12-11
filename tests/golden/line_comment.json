@@ -1,0 +1,2 @@
+{"code":"E0104","severity":"error","slug":"line-comment","message":"`//` comments are not allowed; the only comment form is a `///` doc line directly above an item","file":"line_comment.tato","span":{"start":{"line":1,"col":1,"byte":0},"end":{"line":1,"col":23,"byte":22}},"notes":[],"fixes":[],"explain":"tato explain E0104"}
+{"summary":{"errors":1,"warnings":0,"ok":false}}

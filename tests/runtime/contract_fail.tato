@@ -1,0 +1,32 @@
+type Money = { cents: Int }
+
+fn price_total(unit: Money, qty: Int) -> Money
+  requires qty > 0
+  ensures result.cents >= unit.cents
+{ Money { cents: unit.cents * qty } }
+
+fn refund(amount: Money) -> Money
+  ensures result.cents >= 0
+{ Money { cents: 0 - amount.cents } }
+
+test "zero quantity violates requires" {
+  let m = price_total(Money { cents: 100 }, 0);
+  assert(m.cents == 0)
+}
+
+test "refund violates ensures" {
+  let r = refund(Money { cents: 5 });
+  assert(r.cents == 5)
+}
+
+test "plain assertion fails" {
+  assert(1 + 1 == 3)
+}
+
+test "this one passes" {
+  assert(price_total(Money { cents: 100 }, 2) == Money { cents: 200 })
+}
+
+fn main() -> Unit uses {io} {
+  io.print(price_total(Money { cents: 100 }, 0))
+}

@@ -70,6 +70,13 @@ pub struct Interp<'a> {
     depth: usize,
 }
 
+/// Deep recursion is the only loop in tato, so evaluate on a thread with a large stack.
+fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|s| {
+        std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, f).expect("spawn interpreter thread").join().expect("interpreter thread panicked")
+    })
+}
+
 fn fail(code: &'static str, span: Span, msg: impl Into<String>) -> Ctrl {
     Ctrl::Fail(Diag::new(code, span, msg))
 }
@@ -101,6 +108,10 @@ impl<'a> Interp<'a> {
 
     /// Run `main`. Returns its value, or a diagnostic.
     pub fn run_main(&mut self) -> Result<Value, Diag> {
+        big_stack(|| self.run_main_inner())
+    }
+
+    fn run_main_inner(&mut self) -> Result<Value, Diag> {
         let Some(f) = self.fns.get("main").copied() else {
             return Err(Diag::new("E0210", Span::default(), "no `fn main()` to run; add `fn main() -> Unit { ... }`"));
         };
@@ -120,6 +131,10 @@ impl<'a> Interp<'a> {
     }
 
     pub fn run_test(&mut self, t: &Test) -> Result<(), Diag> {
+        big_stack(|| self.run_test_inner(t))
+    }
+
+    fn run_test_inner(&mut self, t: &Test) -> Result<(), Diag> {
         let mut env = vec![];
         match self.eval(&t.body, &mut env) {
             Ok(_) => Ok(()),

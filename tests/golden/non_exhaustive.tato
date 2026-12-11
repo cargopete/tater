@@ -1,0 +1,13 @@
+type Shape = Circle(Int) | Square(Int) | Dot
+
+fn area(s: Shape) -> Int {
+  match s {
+    Circle(r) => 3 * r * r
+  }
+}
+
+fn first(o: Option<Int>) -> Int {
+  match o {
+    Some(x) => x
+  }
+}

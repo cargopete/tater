@@ -1,0 +1,22 @@
+type Point = { x: Int, y: Int }
+type Point = { z: Int }
+type Light = Red | Green
+
+fn f(p: Point, w: Widget) -> Int uses {disk} {
+  let q = Point { x: 1, w: 2 };
+  q.z + missing
+}
+
+fn g(l: Light) -> Int {
+  match l {
+    Red(a) => 1,
+    Blue => 2,
+    _ => 3
+  }
+}
+
+fn h(x: Int) -> Int {
+  Ok(x)?
+}
+
+rule "bad": forbid effect disk in "*"

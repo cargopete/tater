@@ -1,0 +1,9 @@
+fn now() -> Int uses {time} {
+  time.now()
+}
+
+fn wait(ms: Int) -> Int uses {time}
+  requires ms
+  requires now() > 0
+  ensures result >= ms
+{ ms }

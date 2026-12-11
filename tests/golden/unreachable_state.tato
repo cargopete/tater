@@ -1,0 +1,8 @@
+machine Door {
+  states Closed, Open, Locked, Broken
+  initial Closed
+  final Broken
+  on open: Closed -> Open
+  on close: Open -> Closed
+  on smash: Locked -> Broken
+}

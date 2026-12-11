@@ -1,0 +1,11 @@
+fn send(n: Int) -> Result<Unit, Text> uses {net} {
+  net.post("https://example.test/n", n)
+}
+
+fn relay(n: Int) -> Result<Unit, Text> {
+  send(n)
+}
+
+fn top(n: Int) -> Result<Unit, Text> {
+  relay(n)
+}

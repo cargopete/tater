@@ -1,0 +1,69 @@
+/// Events that drive an order through its lifecycle.
+type Event = Pay | Ship | Cancel
+
+machine Order {
+  states Draft, Paid, Shipped, Cancelled
+  initial Draft
+  final Shipped, Cancelled
+  on pay: Draft -> Paid
+  on ship: Paid -> Shipped
+  on cancel: Draft -> Cancelled
+  on cancel: Paid -> Cancelled
+  never Cancelled ~> Shipped
+}
+
+/// Apply one event to an order.
+fn step(o: Order, e: Event) -> Result<Order, Text> {
+  match e {
+    Pay => Order.pay(o),
+    Ship => Order.ship(o),
+    Cancel => Order.cancel(o)
+  }
+}
+
+/// Fold a list of events over an order, starting at index `i`.
+fn replay(o: Order, events: List<Event>, i: Int) -> Result<Order, Text>
+  requires i >= 0
+{
+  match list.get(events, i) {
+    None => Ok(o),
+    Some(e) => replay(step(o, e)?, events, i + 1)
+  }
+}
+
+/// Count how many events of a list are cancellations.
+fn count_cancels(events: List<Event>, i: Int) -> Int
+  requires i >= 0
+  ensures result >= 0
+{
+  match list.get(events, i) {
+    None => 0,
+    Some(e) => {
+      let rest = count_cancels(events, i + 1);
+      match e {
+        Cancel => rest + 1,
+        _ => rest
+      }
+    }
+  }
+}
+
+test "a full happy path ships" {
+  let events = [Pay, Ship];
+  assert(replay(Order.Draft, events, 0) == Ok(Order.Shipped))
+}
+
+test "shipping a cancelled order is an error" {
+  let events = list.push([Cancel], Ship);
+  assert(list.len(events) == 2);
+  assert(is_err(replay(Order.Draft, events, 0)));
+  assert(count_cancels(events, 0) == 1)
+}
+
+fn main() -> Result<Unit, Text> uses {io} {
+  let events: List<Event> = [Pay, Ship];
+  let final_state = replay(Order.Draft, events, 0)?;
+  io.print("replayed " + text.from_int(list.len(events)) + " events");
+  io.print(final_state);
+  Ok(())
+}
