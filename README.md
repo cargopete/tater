@@ -3,9 +3,11 @@
 **tato** is a small, agent-first programming language: a static checker plus a
 tree-walking interpreter in one Rust crate (deps: `serde`, `serde_json`).
 
-It is our prediction of the agent-first language @poteto is building, written down
-as a working v0.1 before hers is announced (see the spec in
-`~/tato-specs/fable-5.2-prediction.md`, section 4). The thesis: **the compiler is the
+It is our pre-launch prediction of the agent-first programming language
+[Lauren Tan (@poteto)](https://x.com/poteto) announced she is building ("the language you
+choose is a form of agent harness", 9 Dec 2026), written down as a working v0.1 before
+hers ships, so we can grade our guesses against the real thing. It is a guess and an
+homage, not affiliated with her or her language. The thesis: **the compiler is the
 reviewer.** Agents write the code; the checker turns "is this change acceptable?"
 into mechanical answers with stable codes and machine-applicable fixes, and a human
 audits the *shape* of a program (types, effects, contracts, machines, rules) with
@@ -13,6 +15,22 @@ audits the *shape* of a program (types, effects, contracts, machines, rules) wit
 
 There is no LLM or agent primitive in the language. It is a language for agents to
 write, not for writing agents.
+
+## Showcase: `examples/nuthatch/`
+
+A mini Nuthatch-style on-chain indexer and Polymarket order-lifecycle alert engine written
+in tato: event sum types with exhaustive `match`, an order `machine` and an indexer
+`machine` with `never` safety invariants, pure handlers with `requires`/`ensures`
+(supply conservation, no negative balances, fills never exceed size), effectful
+`uses {io}`/`uses {net}` boundary functions, and `rule`s that forbid effects in handlers.
+`broken_demo.tato` breaks those rules on purpose so you can watch `tato check --json`
+catch it and `tato fix` repair the safe part. See [examples/nuthatch/README.md](examples/nuthatch/README.md).
+
+```sh
+cargo build --release
+./target/release/tato run  examples/nuthatch/indexer.tato
+./target/release/tato check --json examples/nuthatch/broken_demo.tato
+```
 
 ## Quickstart
 
