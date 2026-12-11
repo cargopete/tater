@@ -103,6 +103,7 @@ pub struct Checker<'a> {
     machines: HashMap<String, &'a Machine>,
     fns: HashMap<String, &'a FnDecl>,
     sigs: HashMap<String, Sig>,
+    rules: Vec<&'a Rule>,
 }
 
 pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
@@ -115,6 +116,7 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
         machines: HashMap::new(),
         fns: HashMap::new(),
         sigs: HashMap::new(),
+        rules: items.iter().filter_map(|it| if let Item::Rule(r) = it { Some(r) } else { None }).collect(),
     };
     c.run(items);
     let mut d = c.diags;
@@ -402,11 +404,17 @@ impl<'a> Checker<'a> {
                         d = d.note(format!("`{}` declares `uses {{{}}}` here", c.callee, callee.declared_effects().join(", ")), u.span);
                     }
                 }
-                d = d.fix(Fix {
-                    title: format!("declare the effect on `{}`", f.name),
-                    applicability: Applicability::Safe,
-                    edits: vec![edit],
-                });
+                // Declaring an effect that a `forbid` rule bans for this fn only trades E0301 for E0601,
+                // so the fix is no longer mechanical: downgrade it to `suggested` and say why.
+                let blocking = self.rules.iter().find(|r| r.effect.0 == *e && glob_match(&r.glob, &f.name)).copied();
+                let applicability = match blocking {
+                    Some(r) => {
+                        d = d.note(format!("declaring `{}` would violate rule \"{}\"; remove the call instead", e, r.name), r.span);
+                        Applicability::Suggested
+                    }
+                    None => Applicability::Safe,
+                };
+                d = d.fix(Fix { title: format!("declare the effect on `{}`", f.name), applicability, edits: vec![edit] });
                 self.diags.push(d);
             }
         }

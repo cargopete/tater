@@ -1,0 +1,34 @@
+/// Intentionally broken: `tato check --json` must reject this file. Do not fix it in place.
+type Event = Transfer(Text, Text, Int) | OrderFilled(Int, Int) | OrderCancelled(Int)
+
+rule "handlers never print": forbid effect io in "apply_*"
+
+fn emit(msg: Text) -> Unit uses {io} {
+  io.print(msg)
+}
+
+fn post(msg: Text) -> Result<Unit, Text> uses {net} {
+  net.post("https://hooks.example/nuthatch/alerts", msg)
+}
+
+/// Bug 1: a handler logs from inside the replay core (forbidden, and `uses` is missing).
+fn apply_transfer(balance: Int, amount: Int) -> Int
+  requires amount > 0
+{
+  emit("debit " + text.from_int(amount));
+  balance - amount
+}
+
+/// Bug 2: the boundary posts a webhook but forgot to declare `net`.
+fn notify(msg: Text) -> Result<Unit, Text> uses {io} {
+  emit(msg);
+  post(msg)
+}
+
+/// Bug 3: a new event variant was added and this match was not updated.
+fn describe(e: Event) -> Text {
+  match e {
+    Transfer(from, to, amount) => from + " -> " + to + " " + text.from_int(amount),
+    OrderFilled(id, qty) => "fill " + text.from_int(id) + " x" + text.from_int(qty)
+  }
+}

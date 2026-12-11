@@ -1,0 +1,605 @@
+/// Which side of a prediction-market order book an order sits on.
+type Side = Buy | Sell
+
+/// One decoded on-chain event. Amounts are whole USDC; prices are basis points of $1 (0..10000).
+/// Transfer(from, to, amount), OrderPlaced(id, market, side, price_bps, size), OrderFilled(id, qty),
+/// OrderCancelled(id), OddsUpdate(market, price_bps), ChainHead(block), Reorg(depth).
+type Event = Transfer(Text, Text, Int) | OrderPlaced(Int, Text, Side, Int, Int) | OrderFilled(Int, Int) | OrderCancelled(Int) | OddsUpdate(Text, Int) | ChainHead(Int) | Reorg(Int)
+
+/// Something a human (or a webhook consumer) should hear about.
+/// WhaleTransfer(from, to, amount), BigFill(order_id, market, notional), OddsMove(market, old_bps, new_bps),
+/// ReorgDetected(depth), Rejected(reason).
+type Alert = WhaleTransfer(Text, Text, Int) | BigFill(Int, Text, Int) | OddsMove(Text, Int, Int) | ReorgDetected(Int) | Rejected(Text)
+
+/// Lifecycle of a Polymarket-style limit order.
+machine OrderState {
+  states Open, PartiallyFilled, Filled, Cancelled
+  initial Open
+  final Filled, Cancelled
+  on fill_part: Open -> PartiallyFilled
+  on fill_part: PartiallyFilled -> PartiallyFilled
+  on fill_all: Open -> Filled
+  on fill_all: PartiallyFilled -> Filled
+  on cancel: Open -> Cancelled
+  on cancel: PartiallyFilled -> Cancelled
+  never Cancelled ~> Filled
+  never Filled ~> Open
+  never Filled ~> Cancelled
+  never Cancelled ~> PartiallyFilled
+}
+
+/// Lifecycle of the indexer itself.
+machine Indexer {
+  states Syncing, Live, Reorging, Halted
+  initial Syncing
+  final Halted
+  on caught_up: Syncing -> Live
+  on reorg: Live -> Reorging
+  on resynced: Reorging -> Live
+  on halt: Syncing -> Halted
+  on halt: Live -> Halted
+  on halt: Reorging -> Halted
+  never Halted ~> Live
+  never Halted ~> Reorging
+}
+
+/// An ERC-20 balance row.
+type Balance = { holder: Text, amount: Int }
+
+/// A resting or finished order.
+type Order = { id: Int, market: Text, side: Side, price: Int, size: Int, filled: Int, state: OrderState }
+
+/// Last seen odds for a market, in basis points.
+type Market = { name: Text, price: Int }
+
+/// Everything the indexer knows after replaying a prefix of the chain.
+type World = { ledger: List<Balance>, orders: List<Order>, markets: List<Market>, alerts: List<Alert>, indexer: Indexer, block: Int }
+
+rule "handlers never touch the network": forbid effect net in "apply_*"
+rule "handlers never print": forbid effect io in "apply_*"
+rule "detectors are pure": forbid effect io in "detect_*"
+rule "detectors never post": forbid effect net in "detect_*"
+rule "the replay core is pure": forbid effect net in "process*"
+rule "rendering is pure": forbid effect io in "render_*"
+
+/// A transfer at or above this many USDC is a whale transfer.
+fn whale_threshold() -> Int { 1000000 }
+
+/// A fill whose notional (qty * price / 10000) reaches this many USDC is a big fill.
+fn big_fill_threshold() -> Int { 25000 }
+
+/// An odds move of at least this many basis points is worth an alert.
+fn odds_move_threshold() -> Int { 1000 }
+
+fn abs(n: Int) -> Int
+  ensures result >= 0
+{ if n < 0 { 0 - n } else { n } }
+
+
+/// Balance of `who`, 0 if never seen.
+fn balance_of(bals: List<Balance>, who: Text, i: Int) -> Int
+  requires i >= 0
+{
+  match list.get(bals, i) {
+    None => 0,
+    Some(b) => if b.holder == who { b.amount } else { balance_of(bals, who, i + 1) }
+  }
+}
+
+/// Sum of every balance from index `i`.
+fn total_supply(bals: List<Balance>, i: Int) -> Int
+  requires i >= 0
+{
+  match list.get(bals, i) {
+    None => 0,
+    Some(b) => b.amount + total_supply(bals, i + 1)
+  }
+}
+
+/// True when no balance from index `i` is negative.
+fn all_non_negative(bals: List<Balance>, i: Int) -> Bool
+  requires i >= 0
+{
+  match list.get(bals, i) {
+    None => true,
+    Some(b) => b.amount >= 0 && all_non_negative(bals, i + 1)
+  }
+}
+
+/// Copy `src` into `acc`, replacing (or finally appending) the row for `who`.
+fn set_balance(src: List<Balance>, who: Text, amount: Int, i: Int, found: Bool, acc: List<Balance>) -> List<Balance>
+  requires amount >= 0
+  requires i >= 0
+{
+  match list.get(src, i) {
+    None => if found || amount == 0 { acc } else { list.push(acc, Balance { holder: who, amount: amount }) },
+    Some(b) => if b.holder == who {
+      set_balance(src, who, amount, i + 1, true, list.push(acc, Balance { holder: who, amount: amount }))
+    } else {
+      set_balance(src, who, amount, i + 1, found, list.push(acc, b))
+    }
+  }
+}
+
+/// Contract helper: an Ok ledger has the same supply as `before` and no negative row.
+fn conserves(before: List<Balance>, after: Result<List<Balance>, Text>) -> Bool {
+  match after {
+    Ok(l) => total_supply(l, 0) == total_supply(before, 0) && all_non_negative(l, 0),
+    Err(_) => true
+  }
+}
+
+/// Apply one ERC-20 transfer. Overdrafts are an Err, never a negative balance.
+fn apply_transfer(bals: List<Balance>, from: Text, to: Text, amount: Int) -> Result<List<Balance>, Text>
+  requires amount > 0
+  requires all_non_negative(bals, 0)
+  ensures conserves(bals, result)
+{
+  let have = balance_of(bals, from, 0);
+  if have < amount {
+    Err("transfer of " + text.from_int(amount) + " from " + from + " exceeds balance " + text.from_int(have))
+  } else {
+    if from == to {
+      Ok(bals)
+    } else {
+      let debited = set_balance(bals, from, have - amount, 0, false, []);
+      Ok(set_balance(debited, to, balance_of(debited, to, 0) + amount, 0, false, []))
+    }
+  }
+}
+
+
+fn remaining(o: Order) -> Int { o.size - o.filled }
+
+/// Contract helper: an Ok order never fills past its size.
+fn within_size(r: Result<Order, Text>) -> Bool {
+  match r {
+    Ok(o) => o.filled >= 0 && o.filled <= o.size,
+    Err(_) => true
+  }
+}
+
+fn with_fill(o: Order, filled: Int, st: OrderState) -> Order {
+  Order { id: o.id, market: o.market, side: o.side, price: o.price, size: o.size, filled: filled, state: st }
+}
+
+/// Fill `qty` of an order, driving the OrderState machine.
+fn apply_fill(o: Order, qty: Int) -> Result<Order, Text>
+  requires qty > 0
+  requires qty <= remaining(o)
+  ensures within_size(result)
+{
+  let nf = o.filled + qty;
+  let st = if nf == o.size { OrderState.fill_all(o.state)? } else { OrderState.fill_part(o.state)? };
+  Ok(with_fill(o, nf, st))
+}
+
+/// Cancel an order. Filled or already-cancelled orders are an Err from the machine.
+fn apply_cancel(o: Order) -> Result<Order, Text> {
+  let st = OrderState.cancel(o.state)?;
+  Ok(with_fill(o, o.filled, st))
+}
+
+fn find_order(orders: List<Order>, id: Int, i: Int) -> Option<Order>
+  requires i >= 0
+{
+  match list.get(orders, i) {
+    None => None,
+    Some(o) => if o.id == id { Some(o) } else { find_order(orders, id, i + 1) }
+  }
+}
+
+fn replace_order(orders: List<Order>, o: Order, i: Int, acc: List<Order>) -> List<Order>
+  requires i >= 0
+  ensures list.len(result) == list.len(acc) + list.len(orders) - i
+{
+  match list.get(orders, i) {
+    None => acc,
+    Some(x) => replace_order(orders, o, i + 1, list.push(acc, if x.id == o.id { o } else { x }))
+  }
+}
+
+
+/// Last known odds for `name`, or None.
+fn price_of(ms: List<Market>, name: Text, i: Int) -> Option<Int>
+  requires i >= 0
+{
+  match list.get(ms, i) {
+    None => None,
+    Some(m) => if m.name == name { Some(m.price) } else { price_of(ms, name, i + 1) }
+  }
+}
+
+fn set_price(ms: List<Market>, name: Text, price: Int, i: Int, found: Bool, acc: List<Market>) -> List<Market>
+  requires price >= 0 && price <= 10000
+  requires i >= 0
+{
+  match list.get(ms, i) {
+    None => if found { acc } else { list.push(acc, Market { name: name, price: price }) },
+    Some(m) => if m.name == name {
+      set_price(ms, name, price, i + 1, true, list.push(acc, Market { name: name, price: price }))
+    } else {
+      set_price(ms, name, price, i + 1, found, list.push(acc, m))
+    }
+  }
+}
+
+
+fn detect_whale(from: Text, to: Text, amount: Int) -> Option<Alert> {
+  if amount >= whale_threshold() { Some(WhaleTransfer(from, to, amount)) } else { None }
+}
+
+fn notional(qty: Int, price: Int) -> Int
+  requires qty >= 0
+  requires price >= 0 && price <= 10000
+  ensures result >= 0 && result <= qty
+{ qty * price / 10000 }
+
+fn detect_big_fill(o: Order, qty: Int) -> Option<Alert> {
+  let n = notional(qty, o.price);
+  if n >= big_fill_threshold() { Some(BigFill(o.id, o.market, n)) } else { None }
+}
+
+fn detect_odds_move(market: Text, old: Option<Int>, new: Int) -> Option<Alert> {
+  match old {
+    None => None,
+    Some(p) => if abs(new - p) >= odds_move_threshold() { Some(OddsMove(market, p, new)) } else { None }
+  }
+}
+
+
+fn with_parts(w: World, ledger: List<Balance>, orders: List<Order>, markets: List<Market>) -> World {
+  World { ledger: ledger, orders: orders, markets: markets, alerts: w.alerts, indexer: w.indexer, block: w.block }
+}
+
+fn with_indexer(w: World, ix: Indexer, block: Int) -> World {
+  World { ledger: w.ledger, orders: w.orders, markets: w.markets, alerts: w.alerts, indexer: ix, block: block }
+}
+
+fn add_alert(w: World, a: Alert) -> World {
+  World { ledger: w.ledger, orders: w.orders, markets: w.markets, alerts: list.push(w.alerts, a), indexer: w.indexer, block: w.block }
+}
+
+fn add_opt(w: World, a: Option<Alert>) -> World {
+  match a {
+    None => w,
+    Some(x) => add_alert(w, x)
+  }
+}
+
+fn process_transfer(w: World, from: Text, to: Text, amount: Int) -> World {
+  if amount <= 0 {
+    add_alert(w, Rejected("non-positive transfer from " + from))
+  } else {
+    match apply_transfer(w.ledger, from, to, amount) {
+      Err(msg) => add_alert(w, Rejected(msg)),
+      Ok(l) => add_opt(with_parts(w, l, w.orders, w.markets), detect_whale(from, to, amount))
+    }
+  }
+}
+
+fn process_place(w: World, id: Int, market: Text, side: Side, price: Int, size: Int) -> World {
+  match find_order(w.orders, id, 0) {
+    Some(_) => add_alert(w, Rejected("duplicate order id " + text.from_int(id))),
+    None => if size <= 0 || price < 0 || price > 10000 {
+      add_alert(w, Rejected("malformed order " + text.from_int(id)))
+    } else {
+      let o = Order { id: id, market: market, side: side, price: price, size: size, filled: 0, state: OrderState.Open };
+      with_parts(w, w.ledger, list.push(w.orders, o), w.markets)
+    }
+  }
+}
+
+fn process_fill(w: World, id: Int, qty: Int) -> World {
+  match find_order(w.orders, id, 0) {
+    None => add_alert(w, Rejected("fill for unknown order " + text.from_int(id))),
+    Some(o) => if qty <= 0 || qty > remaining(o) {
+      add_alert(w, Rejected("fill of " + text.from_int(qty) + " on order " + text.from_int(id) + " exceeds remaining " + text.from_int(remaining(o))))
+    } else {
+      match apply_fill(o, qty) {
+        Err(msg) => add_alert(w, Rejected("order " + text.from_int(id) + ": " + msg)),
+        Ok(o2) => add_opt(with_parts(w, w.ledger, replace_order(w.orders, o2, 0, []), w.markets), detect_big_fill(o, qty))
+      }
+    }
+  }
+}
+
+fn process_cancel(w: World, id: Int) -> World {
+  match find_order(w.orders, id, 0) {
+    None => add_alert(w, Rejected("cancel for unknown order " + text.from_int(id))),
+    Some(o) => match apply_cancel(o) {
+      Err(msg) => add_alert(w, Rejected("order " + text.from_int(id) + ": " + msg)),
+      Ok(o2) => with_parts(w, w.ledger, replace_order(w.orders, o2, 0, []), w.markets)
+    }
+  }
+}
+
+fn process_odds(w: World, market: Text, price: Int) -> World {
+  if price < 0 || price > 10000 {
+    add_alert(w, Rejected("odds out of range for " + market))
+  } else {
+    let moved = detect_odds_move(market, price_of(w.markets, market, 0), price);
+    add_opt(with_parts(w, w.ledger, w.orders, set_price(w.markets, market, price, 0, false, [])), moved)
+  }
+}
+
+/// A reorg walks the Indexer machine Live -> Reorging -> Live; any illegal step halts it.
+fn process_reorg(w: World, depth: Int) -> World {
+  let stepped = match Indexer.reorg(w.indexer) {
+    Err(e) => Err(e),
+    Ok(r) => Indexer.resynced(r)
+  };
+  match stepped {
+    Ok(ix) => add_alert(with_indexer(w, ix, w.block - depth), ReorgDetected(depth)),
+    Err(msg) => add_alert(with_indexer(w, Indexer.Halted, w.block), Rejected(msg))
+  }
+}
+
+fn process_head(w: World, block: Int) -> World {
+  match w.indexer {
+    Syncing => with_indexer(w, Indexer.Live, block),
+    Live => with_indexer(w, w.indexer, block),
+    Reorging => with_indexer(w, w.indexer, block),
+    Halted => add_alert(w, Rejected("head " + text.from_int(block) + " ignored: indexer halted"))
+  }
+}
+
+/// Replay one event. Every event either updates the world or becomes a Rejected alert.
+fn process(w: World, e: Event) -> World
+  ensures total_supply(result.ledger, 0) == total_supply(w.ledger, 0)
+  ensures list.len(result.alerts) >= list.len(w.alerts)
+{
+  match w.indexer {
+    Halted => add_alert(w, Rejected("indexer halted; event dropped")),
+    _ => match e {
+      Transfer(from, to, amount) => process_transfer(w, from, to, amount),
+      OrderPlaced(id, market, side, price, size) => process_place(w, id, market, side, price, size),
+      OrderFilled(id, qty) => process_fill(w, id, qty),
+      OrderCancelled(id) => process_cancel(w, id),
+      OddsUpdate(market, price) => process_odds(w, market, price),
+      ChainHead(block) => process_head(w, block),
+      Reorg(depth) => process_reorg(w, depth)
+    }
+  }
+}
+
+fn process_all(w: World, events: List<Event>, i: Int) -> World
+  requires i >= 0
+  ensures total_supply(result.ledger, 0) == total_supply(w.ledger, 0)
+{
+  match list.get(events, i) {
+    None => w,
+    Some(e) => process_all(process(w, e), events, i + 1)
+  }
+}
+
+
+fn render_side(s: Side) -> Text {
+  match s {
+    Buy => "BUY",
+    Sell => "SELL"
+  }
+}
+
+fn render_alert(a: Alert) -> Text {
+  match a {
+    WhaleTransfer(from, to, amount) => "WHALE  " + text.from_int(amount) + " USDC " + from + " -> " + to,
+    BigFill(id, market, n) => "FILL   order " + text.from_int(id) + " on " + market + " notional " + text.from_int(n) + " USDC",
+    OddsMove(market, old, new) => "ODDS   " + market + " " + text.from_int(old) + " -> " + text.from_int(new) + " bps",
+    ReorgDetected(depth) => "REORG  depth " + text.from_int(depth) + ", indexer resynced",
+    Rejected(reason) => "REJECT " + reason
+  }
+}
+
+fn render_order(o: Order) -> Text {
+  "order " + text.from_int(o.id) + " " + render_side(o.side) + " " + o.market + " @" + text.from_int(o.price)
+    + " filled " + text.from_int(o.filled) + "/" + text.from_int(o.size) + " " + render_state(o.state)
+}
+
+fn render_state(s: OrderState) -> Text {
+  match s {
+    Open => "Open",
+    PartiallyFilled => "PartiallyFilled",
+    Filled => "Filled",
+    Cancelled => "Cancelled"
+  }
+}
+
+/// Only market-moving alerts go to the webhook; rejections are local noise.
+fn worth_posting(a: Alert) -> Bool {
+  match a {
+    WhaleTransfer(_, _, _) => true,
+    BigFill(_, _, _) => true,
+    OddsMove(_, _, _) => true,
+    ReorgDetected(_) => false,
+    Rejected(_) => false
+  }
+}
+
+
+fn emit_alert(a: Alert) -> Unit uses {io} {
+  io.print("[alert] " + render_alert(a))
+}
+
+/// Webhook delivery. `net.post` is a stub in tato v0.1: it prints instead of sending.
+fn post_webhook(a: Alert) -> Result<Unit, Text> uses {net} {
+  net.post("https://hooks.example/nuthatch/alerts", render_alert(a))
+}
+
+fn dispatch_alerts(alerts: List<Alert>, i: Int) -> Result<Unit, Text> uses {io, net}
+  requires i >= 0
+{
+  match list.get(alerts, i) {
+    None => Ok(()),
+    Some(a) => {
+      emit_alert(a);
+      if worth_posting(a) { post_webhook(a)?; () } else { () };
+      dispatch_alerts(alerts, i + 1)
+    }
+  }
+}
+
+fn print_balances(bals: List<Balance>, i: Int) -> Unit uses {io}
+  requires i >= 0
+{
+  match list.get(bals, i) {
+    None => (),
+    Some(b) => {
+      io.print("  " + b.holder + " " + text.from_int(b.amount));
+      print_balances(bals, i + 1)
+    }
+  }
+}
+
+fn print_orders(orders: List<Order>, i: Int) -> Unit uses {io}
+  requires i >= 0
+{
+  match list.get(orders, i) {
+    None => (),
+    Some(o) => {
+      io.print("  " + render_order(o));
+      print_orders(orders, i + 1)
+    }
+  }
+}
+
+
+fn genesis() -> World {
+  World {
+    ledger: [
+      Balance { holder: "0xA11CE", amount: 5000000 },
+      Balance { holder: "0xB0B", amount: 800000 },
+      Balance { holder: "0xCAFE", amount: 2000000 },
+      Balance { holder: "0xD00D", amount: 150000 }
+    ],
+    orders: [],
+    markets: [Market { name: "FED-CUT-MAR", price: 6100 }, Market { name: "ETH-5K-Q1", price: 3300 }],
+    alerts: [],
+    indexer: Indexer.Syncing,
+    block: 0
+  }
+}
+
+/// A realistic batch: USDC transfers (one whale, one overdraft), Polymarket-style orders
+/// placed / partially filled / filled / cancelled (plus two bad fills), an odds jump and a reorg.
+fn sample_batch() -> List<Event> {
+  [
+    ChainHead(21400000),
+    Transfer("0xA11CE", "0xB0B", 250000),
+    Transfer("0xCAFE", "0xWHALE", 1500000),
+    OrderPlaced(1, "ETH-5K-Q1", Buy, 4200, 100000),
+    OrderPlaced(2, "FED-CUT-MAR", Sell, 6100, 20000),
+    OrderFilled(1, 40000),
+    OrderFilled(1, 60000),
+    OrderCancelled(2),
+    OrderFilled(2, 5000),
+    OddsUpdate("ETH-5K-Q1", 3500),
+    OddsUpdate("FED-CUT-MAR", 4700),
+    Transfer("0xB0B", "0xDEAD", 9999999),
+    Reorg(2),
+    OrderPlaced(3, "FED-CUT-MAR", Buy, 4700, 300000),
+    OrderFilled(3, 120000),
+    OrderFilled(1, 10),
+    Transfer("0xWHALE", "0xD00D", 1000000),
+    ChainHead(21400003)
+  ]
+}
+
+
+test "transfers conserve total supply" {
+  let g = genesis();
+  let l = apply_transfer(g.ledger, "0xA11CE", "0xNEW", 1234)?;
+  assert(total_supply(l, 0) == total_supply(g.ledger, 0));
+  assert(balance_of(l, "0xA11CE", 0) == 4998766);
+  assert(balance_of(l, "0xNEW", 0) == 1234);
+  let self_send = apply_transfer(g.ledger, "0xB0B", "0xB0B", 10)?;
+  assert(self_send == g.ledger)
+}
+
+test "overdrafts are rejected and never go negative" {
+  let g = genesis();
+  assert(is_err(apply_transfer(g.ledger, "0xD00D", "0xA11CE", 150001)));
+  assert(is_err(apply_transfer(g.ledger, "0xNOBODY", "0xA11CE", 1)));
+  let w = process(g, Transfer("0xD00D", "0xA11CE", 150001));
+  assert(w.ledger == g.ledger);
+  assert(list.get(w.alerts, 0) == Some(Rejected("transfer of 150001 from 0xD00D exceeds balance 150000")));
+  let drained = apply_transfer(g.ledger, "0xD00D", "0xA11CE", 150000)?;
+  assert(balance_of(drained, "0xD00D", 0) == 0);
+  assert(all_non_negative(drained, 0))
+}
+
+test "fills drive the order machine" {
+  let o = Order { id: 7, market: "M", side: Buy, price: 5000, size: 10, filled: 0, state: OrderState.Open };
+  let p = apply_fill(o, 4)?;
+  assert(p.state == OrderState.PartiallyFilled && p.filled == 4);
+  let p2 = apply_fill(p, 3)?;
+  assert(p2.state == OrderState.PartiallyFilled && remaining(p2) == 3);
+  let f = apply_fill(p2, 3)?;
+  assert(f.state == OrderState.Filled && remaining(f) == 0);
+  assert(is_err(apply_cancel(f)));
+  let c = apply_cancel(p)?;
+  assert(c.state == OrderState.Cancelled);
+  assert(is_err(apply_fill(c, 1)))
+}
+
+test "machine invariants hold at runtime" {
+  assert(is_err(OrderState.fill_all(OrderState.Cancelled)));
+  assert(is_err(OrderState.fill_part(OrderState.Cancelled)));
+  assert(is_err(OrderState.cancel(OrderState.Filled)));
+  assert(is_err(OrderState.fill_part(OrderState.Filled)));
+  assert(is_err(Indexer.reorg(Indexer.Syncing)));
+  assert(is_err(Indexer.caught_up(Indexer.Halted)));
+  let live = Indexer.caught_up(Indexer.Syncing)?;
+  assert(Indexer.resynced(Indexer.reorg(live)?) == Ok(Indexer.Live))
+}
+
+test "the replay core guards contracts instead of tripping them" {
+  let g = process(genesis(), ChainHead(1));
+  let w = process_all(g, [OrderPlaced(9, "M", Sell, 2500, 10), OrderFilled(9, 11), OrderFilled(9, 0), OrderFilled(42, 1), OrderPlaced(9, "M", Buy, 1, 1)], 0);
+  assert(list.len(w.alerts) == 4);
+  assert(find_order(w.orders, 9, 0) == Some(Order { id: 9, market: "M", side: Sell, price: 2500, size: 10, filled: 0, state: OrderState.Open }));
+  let early = process(genesis(), Reorg(1));
+  assert(early.indexer == Indexer.Halted);
+  assert(process(early, ChainHead(5)).ledger == early.ledger)
+}
+
+test "alert detection thresholds" {
+  assert(detect_whale("a", "b", 999999) == None);
+  assert(detect_whale("a", "b", 1000000) == Some(WhaleTransfer("a", "b", 1000000)));
+  let o = Order { id: 1, market: "M", side: Buy, price: 5000, size: 100000, filled: 0, state: OrderState.Open };
+  assert(detect_big_fill(o, 49999) == None);
+  assert(detect_big_fill(o, 50000) == Some(BigFill(1, "M", 25000)));
+  assert(detect_odds_move("M", None, 9000) == None);
+  assert(detect_odds_move("M", Some(5000), 5999) == None);
+  assert(detect_odds_move("M", Some(5000), 4000) == Some(OddsMove("M", 5000, 4000)))
+}
+
+test "the sample batch ends where we expect" {
+  let g = genesis();
+  let w = process_all(g, sample_batch(), 0);
+  assert(total_supply(w.ledger, 0) == 7950000);
+  assert(balance_of(w.ledger, "0xWHALE", 0) == 500000);
+  assert(w.indexer == Indexer.Live);
+  assert(w.block == 21400003);
+  assert(list.len(w.alerts) == 9);
+  assert(price_of(w.markets, "FED-CUT-MAR", 0) == Some(4700));
+  match find_order(w.orders, 3, 0) {
+    None => assert(false),
+    Some(o) => assert(o.state == OrderState.PartiallyFilled && o.filled == 120000)
+  }
+}
+
+
+fn main() -> Result<Unit, Text> uses {io, net} {
+  let events = sample_batch();
+  let w = process_all(genesis(), events, 0);
+  io.print("nuthatch-mini: replayed " + text.from_int(list.len(events)) + " events, head block " + text.from_int(w.block) + ", indexer state:");
+  io.print(w.indexer);
+  io.print("balances (USDC), supply " + text.from_int(total_supply(w.ledger, 0)) + ":");
+  print_balances(w.ledger, 0);
+  io.print("orders:");
+  print_orders(w.orders, 0);
+  io.print("alerts (" + text.from_int(list.len(w.alerts)) + "):");
+  dispatch_alerts(w.alerts, 0)?;
+  Ok(())
+}

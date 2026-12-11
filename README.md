@@ -101,7 +101,7 @@ missing arms with `todo()` bodies.
 
 **Effects** are `io`, `net`, `time`. A function's effects (its host calls plus its
 callees' declared effects) must be a subset of its `uses {...}`. A violation is E0301
-with a `safe` fix that edits the signature.
+with a `safe` fix that edits the signature (downgraded to `suggested` when a `forbid` rule bans that effect for the function, since declaring it would only trade E0301 for E0601).
 
 **Built-ins and host bindings.**
 
@@ -169,5 +169,6 @@ src/ast.rs     AST                     src/view.rs     human view / Mermaid
 src/diag.rs    diagnostics, NDJSON     src/explain.rs  code table + explain texts
 src/lib.rs     check/fix/test API      src/main.rs     CLI
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
-tests/         lang.rs, cli.rs, golden/, runtime/
+               nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
+tests/         lang.rs, cli.rs, nuthatch.rs, golden/, runtime/
 ```
