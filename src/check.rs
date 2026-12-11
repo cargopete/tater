@@ -456,9 +456,9 @@ impl<'a> Checker<'a> {
             }
         }
         // BFS over transitions: state -> path of (event, to, transition span) from `from`
-        let reach = |from: &str| -> HashMap<String, Vec<(String, String, Span)>> {
-            let mut paths: HashMap<String, Vec<(String, String, Span)>> = HashMap::new();
-            let mut q: VecDeque<(String, Vec<(String, String, Span)>)> = VecDeque::new();
+        let reach = |from: &str| -> HashMap<String, Path> {
+            let mut paths: HashMap<String, Path> = HashMap::new();
+            let mut q: VecDeque<(String, Path)> = VecDeque::new();
             q.push_back((from.to_string(), vec![]));
             while let Some((cur, path)) = q.pop_front() {
                 for t in m.trans.iter().filter(|t| t.from.0 == cur) {
@@ -1014,3 +1014,6 @@ fn effect_chain(graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>, f: &str
         format!("transitively, via {}", chain.join(" -> "))
     }
 }
+
+/// A machine path: (event, target state, transition span) steps.
+type Path = Vec<(String, String, Span)>;

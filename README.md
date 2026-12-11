@@ -1,0 +1,173 @@
+# tato
+
+**tato** is a small, agent-first programming language: a static checker plus a
+tree-walking interpreter in one Rust crate (deps: `serde`, `serde_json`).
+
+It is our prediction of the agent-first language @poteto is building, written down
+as a working v0.1 before hers is announced (see the spec in
+`~/tato-specs/fable-5.2-prediction.md`, section 4). The thesis: **the compiler is the
+reviewer.** Agents write the code; the checker turns "is this change acceptable?"
+into mechanical answers with stable codes and machine-applicable fixes, and a human
+audits the *shape* of a program (types, effects, contracts, machines, rules) with
+`tato view` instead of reading bodies.
+
+There is no LLM or agent primitive in the language. It is a language for agents to
+write, not for writing agents.
+
+## Quickstart
+
+```sh
+cargo build --release
+./target/release/tato check examples/shop.tato        # ok: shop.tato checks clean
+./target/release/tato test  examples/shop.tato        # runs every `test` block
+./target/release/tato run   examples/shop.tato        # runs `main`, contracts on
+./target/release/tato view  examples/shop.tato --mermaid
+./target/release/tato check tests/golden/shop.tato --json   # NDJSON diagnostics
+./target/release/tato fix   tests/golden/shop.tato --dry-run
+./target/release/tato explain E0301
+cargo test                                            # the whole suite
+```
+
+| Command | Does |
+|---|---|
+| `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
+| `tato run <file>` | Check, then run `main` with contracts enabled |
+| `tato test <file> [--json]` | Check, then run every `test` block |
+| `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
+| `tato explain <code>` | Long-form explanation and example fix for a code |
+| `tato fix <file> [--dry-run]` | Apply all `safe` fixes in place, repeating until none are left (`--dry-run` prints a diff) |
+
+Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
+
+## Language tour
+
+```tato
+type Money = { cents: Int }                 // records
+type Event = Pay | Ship | Cancel            // sum types (variants may carry values: Circle(Int))
+
+machine Order {                             // finite state machine = sum type + event fns
+  states Draft, Paid, Shipped, Cancelled
+  initial Draft
+  final Shipped, Cancelled
+  on pay: Draft -> Paid
+  on ship: Paid -> Shipped
+  on cancel: Draft -> Cancelled
+  on cancel: Paid -> Cancelled
+  never Cancelled ~> Shipped                // path property, checked by BFS
+}
+
+rule "pricing stays pure": forbid effect net in "price_*"   // project rule, transitive
+
+/// Total price for a line item.            // the only comment form: `///` above an item
+fn price_total(unit: Money, qty: Int) -> Money
+  requires qty > 0                          // contracts: Bool, effect-free, checked at runtime
+  ensures result.cents >= unit.cents        // `result` is the return value
+{ Money { cents: unit.cents * qty } }
+
+fn charge(amount: Money) -> Result<Unit, Text> uses {net} {   // effects in the signature
+  net.post("https://pay.example/charge", amount.cents)
+}
+
+fn checkout(order: Order, unit: Money, qty: Int) -> Result<Order, Text> uses {net} {
+  charge(price_total(unit, qty))?;          // `?` propagates Err
+  Order.pay(order)                          // generated: Order.pay(s: Order) -> Result<Order, Text>
+}
+
+test "paid orders ship, cancelled orders do not" {
+  let paid = Order.pay(Order.Draft)?;       // in tests, an Err from `?` fails the test
+  assert(Order.ship(paid) == Ok(Order.Shipped));
+  assert(is_err(Order.ship(Order.Cancelled)))
+}
+```
+
+(The `//` comments above are for this README only; tato itself rejects `//` with E0104.)
+
+**Types.** `Int` (i64, overflow is a runtime error), `Bool`, `Text`, `Unit`, records,
+sum types, machines, and built-in `Option<T>`, `Result<T, E>`, `List<T>`. No `any`, no
+`null`, no user generics, no implicit conversions. Signatures are fully annotated;
+`let` types are inferred (optionally annotated). `None`, `Ok(x)`, `Err(e)` and `[]`
+leave one side of their type open until it meets a known type (a deliberate v0.1
+simplification of full inference).
+
+**Expressions.** `let x = e;`, `if c { } else { }`, `match e { A => .., B(x) => .., _ => .. }`,
+blocks ending in an expression, `+ - * /` on Int, `+` on Text, comparisons, `&& || !`,
+record literals `Money { cents: 1 }`, field access, list literals `[a, b]`, `?`.
+No loops and no mutation: recursion only. In `if`/`match` heads, `Name {` is not a
+record literal unless parenthesised.
+
+**Match** must be exhaustive over sum types, machines, `Option` and `Result`; matches on
+other types need `_`. A missing arm is E0204 with a `suggested` fix that inserts the
+missing arms with `todo()` bodies.
+
+**Effects** are `io`, `net`, `time`. A function's effects (its host calls plus its
+callees' declared effects) must be a subset of its `uses {...}`. A violation is E0301
+with a `safe` fix that edits the signature.
+
+**Built-ins and host bindings.**
+
+| Name | Type | Effect |
+|---|---|---|
+| `assert(c)` | `Bool -> Unit` (fails with E0405) | |
+| `is_err(r)`, `is_ok(r)` | `Result<_, _> -> Bool` | |
+| `Ok(x)`, `Err(e)`, `Some(x)`, `None` | constructors | |
+| `todo()` | never returns (runtime E0406) | |
+| `io.print(v)` | any value `-> Unit` | `io` |
+| `net.post(url, body)` | `(Text, any) -> Result<Unit, Text>`; **stub**: prints what it would post | `net` |
+| `time.now()` | `-> Int` (Unix seconds) | `time` |
+| `list.len(l)` | `List<T> -> Int` | |
+| `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
+| `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
+| `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
+
+Lists are processed by recursion over an index with `list.get`; see
+`examples/events.tato`, which replays a list of events through the `Order` machine.
+
+**Machines** generate a sum type (states are its variants, `Order.Draft` or bare
+`Draft` in patterns) and one function per event. The checker rejects unreachable
+states (E0501), stuck non-final states (E0502), transitions out of final states (E0503),
+duplicate `(state, event)` pairs (E0504), violated `never A ~> B` properties with the
+offending path printed (E0505), and unknown states (E0506).
+
+**Rules** `rule "name": forbid effect E in "glob"` fail the build (E0601) when any function
+whose name matches the glob (`*`, `?`) has effect E directly or transitively; the
+message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.post\``.
+
+## Diagnostics
+
+`--json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,
+then code), then a summary line. Lines/cols are 1-based, `byte` is 0-based, `end` is
+exclusive. Each diagnostic has a stable `code`, a `slug`, notes, and fixes with
+`applicability` `safe` (apply without review; `tato fix` does) or `suggested` (review first).
+
+```json
+{"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tato","span":{...},"notes":[...],"fixes":[{"title":"declare the effect on `checkout`","applicability":"safe","edits":[{"span":{...},"insert":" uses {net}"}]}],"explain":"tato explain E0301"}
+{"summary":{"errors":1,"warnings":0,"ok":false}}
+```
+
+**Fix round-trip guarantee:** for every diagnostic with a `safe` fix, applying the fix and
+re-checking removes that diagnostic, and `tato fix` reaches a clean file. `cargo test`
+enforces this over every golden case (`tests/golden/*.tato`, snapshots in `*.json`;
+regenerate with `UPDATE_GOLDEN=1 cargo test`).
+
+Codes never change meaning. Ranges: `E01xx` syntax, `E02xx` types, `E03xx` effects,
+`E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules. Every code has an
+explain page, embedded in the binary (`tato explain <code>`) and mirrored in
+`docs/explain/<code>.md`; a test fails if any emitted code lacks one.
+
+## Non-goals for v0.1
+
+No user generics, traits, closures or higher-order functions; no mutation or loops; no
+modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
+LSP or concurrency; no FFI beyond the host bindings; no LLM primitives.
+
+## Layout
+
+```
+src/lexer.rs   tokens + spans          src/check.rs    types, effects, contracts, machines, rules
+src/parser.rs  recursive descent       src/interp.rs   interpreter + runtime contracts
+src/ast.rs     AST                     src/view.rs     human view / Mermaid
+src/diag.rs    diagnostics, NDJSON     src/explain.rs  code table + explain texts
+src/lib.rs     check/fix/test API      src/main.rs     CLI
+examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
+tests/         lang.rs, cli.rs, golden/, runtime/
+```
