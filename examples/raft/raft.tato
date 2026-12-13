@@ -1,0 +1,996 @@
+/// A key/value write: the command clients send to the replicated state machine.
+type Kv = { key: Text, val: Int }
+
+/// One replicated log entry (Raft §5.3): the term it was created in, and the command.
+type Entry = { term: Int, cmd: Kv }
+
+/// A server's role (Raft §5.2, Figure 4). Leaders never time out; any role falls back to Follower on a
+/// higher term; `Removed` is a server taken out of the cluster (§6) and never comes back.
+machine Role {
+  states Follower, Candidate, Leader, Removed
+  initial Follower
+  final Removed
+  on election_timeout: Follower -> Candidate
+  on election_timeout: Candidate -> Candidate
+  on win_election: Candidate -> Leader
+  on discover_leader: Candidate -> Follower
+  on higher_term: Follower -> Follower
+  on higher_term: Candidate -> Follower
+  on higher_term: Leader -> Follower
+  on remove: Follower -> Removed
+  on remove: Candidate -> Removed
+  on remove: Leader -> Removed
+}
+
+/// A server's single vote in one term (Figure 2, `votedFor`). A new term gets a new ballot; within a term a
+/// granted vote is never taken back, which is half of Election Safety (at most one leader per term).
+machine Ballot {
+  states Open, Granted, Spent
+  initial Open
+  final Spent
+  on grant: Open -> Granted
+  on close: Open -> Spent
+  on close: Granted -> Spent
+  never Granted ~> Open
+}
+
+/// Lifecycle of one log entry on one server. Only uncommitted entries may be truncated by a conflicting
+/// leader; a committed entry is applied, never rewritten (State Machine Safety, §5.4).
+machine EntryState {
+  states Appended, Committed, Applied, Truncated
+  initial Appended
+  final Applied, Truncated
+  on commit: Appended -> Committed
+  on apply: Committed -> Applied
+  on conflict: Appended -> Truncated
+  never Committed ~> Truncated
+}
+
+/// Persistent and volatile state of one Raft server (Figure 2). Ids are 1..size; `voted_for` 0 means nobody.
+/// `votes` is who voted for us this term; `next` and `matched` are leader state, indexed by peer id - 1.
+type Node = { id: Int, size: Int, role: Role, term: Int, voted_for: Int, ballot: Ballot, log: List<Entry>, commit: Int, applied: Int, kv: List<Kv>, votes: List<Int>, next: List<Int>, matched: List<Int> }
+
+/// RequestVote RPC arguments (Figure 2).
+type VoteReq = { term: Int, from: Int, to: Int, last_index: Int, last_term: Int }
+
+/// RequestVote RPC result.
+type VoteResp = { term: Int, from: Int, to: Int, granted: Bool }
+
+/// AppendEntries RPC arguments; an empty `entries` list is a heartbeat.
+type AppendReq = { term: Int, from: Int, to: Int, prev_index: Int, prev_term: Int, entries: List<Entry>, leader_commit: Int }
+
+/// AppendEntries RPC result; on success `match_index` is the last index known to match the leader.
+type AppendResp = { term: Int, from: Int, to: Int, success: Bool, match_index: Int }
+
+/// Everything on the wire.
+type Msg = RequestVote(VoteReq) | Vote(VoteResp) | AppendEntries(AppendReq) | AppendAck(AppendResp)
+
+/// What a pure handler returns: the new server state, messages to send, and notes for the trace.
+type Step = { node: Node, out: List<Msg>, notes: List<Text> }
+
+/// The simulated cluster: servers, the in-flight FIFO queue, partitioned server ids, the trace, and counters.
+type Cluster = { nodes: List<Node>, inbox: List<Msg>, down: List<Int>, trace: List<Text>, delivered: Int, dropped: Int }
+
+rule "consensus core never does io": forbid effect io in "raft_*"
+rule "consensus core never touches the network": forbid effect net in "raft_*"
+rule "consensus core never reads the clock": forbid effect time in "raft_*"
+rule "the simulator logs as data": forbid effect io in "sim_*"
+rule "the simulated network is in-memory": forbid effect net in "sim_*"
+rule "the simulator is deterministic": forbid effect time in "sim_*"
+
+fn num(n: Int) -> Text { text.from_int(n) }
+
+fn max(a: Int, b: Int) -> Int
+  ensures result >= a && result >= b
+{ if a > b { a } else { b } }
+
+fn min(a: Int, b: Int) -> Int
+  ensures result <= a && result <= b
+{ if a < b { a } else { b } }
+
+/// Votes needed to win, entries needed to commit.
+fn majority(size: Int) -> Int
+  requires size >= 1
+  ensures result * 2 > size
+{ size / 2 + 1 }
+
+fn int_at(l: List<Int>, i: Int) -> Int
+  requires i >= 0
+{
+  match list.get(l, i) {
+    Some(x) => x,
+    None => 0
+  }
+}
+
+fn has_int(l: List<Int>, x: Int, i: Int) -> Bool
+  requires i >= 0
+{
+  match list.get(l, i) {
+    None => false,
+    Some(y) => y == x || has_int(l, x, i + 1)
+  }
+}
+
+/// Copy of `l` with position `i` set to `v`.
+fn set_int(l: List<Int>, i: Int, v: Int, j: Int, acc: List<Int>) -> List<Int>
+  requires j >= 0
+  ensures list.len(result) == list.len(acc) + list.len(l) - j
+{
+  match list.get(l, j) {
+    None => acc,
+    Some(x) => set_int(l, i, v, j + 1, list.push(acc, if j == i { v } else { x }))
+  }
+}
+
+/// `k` more copies of `v` appended to `acc`.
+fn fill_int(k: Int, v: Int, acc: List<Int>) -> List<Int>
+  requires k >= 0
+{ if k == 0 { acc } else { fill_int(k - 1, v, list.push(acc, v)) } }
+
+fn last_index(log: List<Entry>) -> Int { list.len(log) }
+
+/// Term of the entry at 1-based index `i`; 0 for the empty prefix, -1 past the end.
+fn term_at(log: List<Entry>, i: Int) -> Int
+  requires i >= 0
+{
+  if i == 0 {
+    0
+  } else {
+    match list.get(log, i - 1) {
+      Some(e) => e.term,
+      None => 0 - 1
+    }
+  }
+}
+
+fn last_term(log: List<Entry>) -> Int { term_at(log, list.len(log)) }
+
+/// The first `k` entries.
+fn take(log: List<Entry>, k: Int, i: Int, acc: List<Entry>) -> List<Entry>
+  requires i >= 0
+{
+  if i >= k {
+    acc
+  } else {
+    match list.get(log, i) {
+      None => acc,
+      Some(e) => take(log, k, i + 1, list.push(acc, e))
+    }
+  }
+}
+
+/// Every entry from 0-based position `i` on.
+fn drop(log: List<Entry>, i: Int, acc: List<Entry>) -> List<Entry>
+  requires i >= 0
+{
+  match list.get(log, i) {
+    None => acc,
+    Some(e) => drop(log, i + 1, list.push(acc, e))
+  }
+}
+
+/// 1-based index of the first entry of `old` that `new` changed, or 0 if `old` is a prefix of `new`.
+fn first_change(old: List<Entry>, new: List<Entry>, i: Int) -> Int
+  requires i >= 0
+{
+  match list.get(old, i) {
+    None => 0,
+    Some(e) => if list.get(new, i) == Some(e) { first_change(old, new, i + 1) } else { i + 1 }
+  }
+}
+
+/// `kv` with `cmd.key` set to `cmd.val` (replaced in place, or appended).
+fn kv_set(kv: List<Kv>, cmd: Kv, i: Int, found: Bool, acc: List<Kv>) -> List<Kv>
+  requires i >= 0
+{
+  match list.get(kv, i) {
+    None => if found { acc } else { list.push(acc, cmd) },
+    Some(p) => if p.key == cmd.key { kv_set(kv, cmd, i + 1, true, list.push(acc, cmd)) } else { kv_set(kv, cmd, i + 1, found, list.push(acc, p)) }
+  }
+}
+
+fn new_node(id: Int, size: Int) -> Node
+  requires id >= 1 && id <= size
+{
+  Node { id: id, size: size, role: Role.Follower, term: 0, voted_for: 0, ballot: Ballot.Open, log: [], commit: 0, applied: 0, kv: [], votes: [], next: [], matched: [] }
+}
+
+fn with_term(n: Node, role: Role, term: Int, voted_for: Int, ballot: Ballot, votes: List<Int>) -> Node {
+  Node { id: n.id, size: n.size, role: role, term: term, voted_for: voted_for, ballot: ballot, log: n.log, commit: n.commit, applied: n.applied, kv: n.kv, votes: votes, next: n.next, matched: n.matched }
+}
+
+fn with_log(n: Node, log: List<Entry>, commit: Int) -> Node {
+  Node { id: n.id, size: n.size, role: n.role, term: n.term, voted_for: n.voted_for, ballot: n.ballot, log: log, commit: commit, applied: n.applied, kv: n.kv, votes: n.votes, next: n.next, matched: n.matched }
+}
+
+fn with_applied(n: Node, applied: Int, kv: List<Kv>) -> Node {
+  Node { id: n.id, size: n.size, role: n.role, term: n.term, voted_for: n.voted_for, ballot: n.ballot, log: n.log, commit: n.commit, applied: applied, kv: kv, votes: n.votes, next: n.next, matched: n.matched }
+}
+
+fn with_leader(n: Node, role: Role, next: List<Int>, matched: List<Int>) -> Node {
+  Node { id: n.id, size: n.size, role: role, term: n.term, voted_for: n.voted_for, ballot: n.ballot, log: n.log, commit: n.commit, applied: n.applied, kv: n.kv, votes: n.votes, next: next, matched: matched }
+}
+
+/// Where entry `i` (1-based) of `n` is in its lifecycle; derived from commitIndex and lastApplied.
+fn entry_state(n: Node, i: Int) -> EntryState
+  requires i >= 1
+{
+  if i <= n.applied { EntryState.Applied } else if i <= n.commit { EntryState.Committed } else { EntryState.Appended }
+}
+
+fn fmt_node(id: Int) -> Text { "n" + num(id) }
+
+fn fmt_role(r: Role) -> Text {
+  match r {
+    Follower => "follower",
+    Candidate => "candidate",
+    Leader => "LEADER",
+    Removed => "removed"
+  }
+}
+
+fn fmt_entry(e: Entry) -> Text { e.cmd.key + "=" + num(e.cmd.val) + "@t" + num(e.term) }
+
+fn fmt_entries(log: List<Entry>, i: Int) -> Text
+  requires i >= 0
+{
+  match list.get(log, i) {
+    None => "",
+    Some(e) => (if i == 0 { "" } else { ", " }) + fmt_entry(e) + fmt_entries(log, i + 1)
+  }
+}
+
+fn fmt_log(log: List<Entry>) -> Text { "[" + fmt_entries(log, 0) + "]" }
+
+fn fmt_pairs(kv: List<Kv>, i: Int) -> Text
+  requires i >= 0
+{
+  match list.get(kv, i) {
+    None => "",
+    Some(p) => (if i == 0 { "" } else { ", " }) + p.key + "=" + num(p.val) + fmt_pairs(kv, i + 1)
+  }
+}
+
+fn fmt_kv(kv: List<Kv>) -> Text { "{" + fmt_pairs(kv, 0) + "}" }
+
+/// "index@term" of a log's last entry, as used by the election restriction.
+fn fmt_last(index: Int, term: Int) -> Text { num(index) + "@t" + num(term) }
+
+fn fmt_msg(m: Msg) -> Text {
+  match m {
+    RequestVote(r) => "RequestVote(t" + num(r.term) + ", last " + fmt_last(r.last_index, r.last_term) + ")",
+    Vote(v) => "Vote(t" + num(v.term) + (if v.granted { ", yes)" } else { ", no)" }),
+    AppendEntries(a) => if list.len(a.entries) == 0 { "heartbeat(t" + num(a.term) + ")" } else { "AppendEntries(t" + num(a.term) + ", " + fmt_log(a.entries) + ")" },
+    AppendAck(r) => "AppendAck(t" + num(r.term) + (if r.success { ", ok)" } else { ", mismatch)" })
+  }
+}
+
+fn msg_to(m: Msg) -> Int {
+  match m {
+    RequestVote(r) => r.to,
+    Vote(v) => v.to,
+    AppendEntries(a) => a.to,
+    AppendAck(r) => r.to
+  }
+}
+
+fn msg_from(m: Msg) -> Int {
+  match m {
+    RequestVote(r) => r.from,
+    Vote(v) => v.from,
+    AppendEntries(a) => a.from,
+    AppendAck(r) => r.from
+  }
+}
+
+/// Contract helper: a server's term never goes backwards (§5.1).
+fn term_monotone(n: Node, r: Result<Step, Text>) -> Bool {
+  match r {
+    Ok(s) => s.node.term >= n.term,
+    Err(_) => true
+  }
+}
+
+/// Contract helper, Election Safety (local half): within one term a cast vote never moves to someone else.
+fn votes_once(n: Node, r: Result<Step, Text>) -> Bool {
+  match r {
+    Ok(s) => s.node.term > n.term || n.voted_for == 0 || s.node.voted_for == n.voted_for,
+    Err(_) => true
+  }
+}
+
+/// Contract helper, State Machine Safety (local half): committed entries are never rewritten, commitIndex
+/// never goes back, and nothing past commitIndex is ever applied.
+fn keeps_committed(n: Node, r: Result<Step, Text>) -> Bool {
+  match r {
+    Ok(s) => s.node.commit >= n.commit && s.node.applied <= s.node.commit && take(s.node.log, n.commit, 0, []) == take(n.log, n.commit, 0, []),
+    Err(_) => true
+  }
+}
+
+/// Contract helper, Leader Append-Only (Figure 3): a leader never overwrites or deletes its own entries.
+fn leader_append_only(n: Node, r: Result<Step, Text>) -> Bool {
+  match r {
+    Ok(s) => n.role != Role.Leader || s.node.role != Role.Leader || s.node.term != n.term || take(s.node.log, last_index(n.log), 0, []) == n.log,
+    Err(_) => true
+  }
+}
+
+fn adopted(r: Result<Node, Text>, t: Int) -> Bool {
+  match r {
+    Ok(m) => m.term == t && m.voted_for == 0 && m.role == Role.Follower,
+    Err(_) => true
+  }
+}
+
+/// Contract helper, Figure 8: a leader only moves commitIndex onto an entry from its own term.
+fn commits_own_term(l: Node, r: Result<Node, Text>) -> Bool {
+  match r {
+    Ok(m) => m.commit == l.commit || term_at(m.log, m.commit) == l.term,
+    Err(_) => true
+  }
+}
+
+/// §5.1: on seeing a higher term, adopt it, open a fresh ballot and fall back to follower.
+fn raft_adopt_term(n: Node, t: Int) -> Result<Node, Text>
+  requires t > n.term
+  ensures adopted(result, t)
+{
+  let role = Role.higher_term(n.role)?;
+  Ballot.close(n.ballot)?;
+  Ok(with_term(n, role, t, 0, Ballot.Open, []))
+}
+
+fn raft_vote_requests(n: Node, p: Int, acc: List<Msg>) -> List<Msg>
+  requires p >= 1
+{
+  if p > n.size {
+    acc
+  } else if p == n.id {
+    raft_vote_requests(n, p + 1, acc)
+  } else {
+    raft_vote_requests(n, p + 1, list.push(acc, RequestVote(VoteReq { term: n.term, from: n.id, to: p, last_index: last_index(n.log), last_term: last_term(n.log) })))
+  }
+}
+
+/// §5.2: an election timeout makes a follower (or a candidate after a split vote) stand for term + 1,
+/// vote for itself and ask every peer for a vote. Leaders have no `election_timeout` transition.
+fn raft_on_timeout(n: Node) -> Result<Step, Text>
+  ensures term_monotone(n, result)
+{
+  let role = Role.election_timeout(n.role)?;
+  Ballot.close(n.ballot)?;
+  let ballot = Ballot.grant(Ballot.Open)?;
+  let c = with_term(n, role, n.term + 1, n.id, ballot, [n.id]);
+  Ok(Step { node: c, out: raft_vote_requests(c, 1, []), notes: [fmt_node(n.id) + " times out and stands for term " + num(c.term) + " (log " + fmt_last(last_index(c.log), last_term(c.log)) + ")"] })
+}
+
+fn raft_vote_reply(m: Node, to: Int, granted: Bool) -> Msg {
+  Vote(VoteResp { term: m.term, from: m.id, to: to, granted: granted })
+}
+
+/// RequestVote receiver (Figure 2): grant at most one vote per term, and only to a candidate whose log is at
+/// least as up to date as ours (the election restriction, §5.4.1).
+fn raft_on_request_vote(n: Node, r: VoteReq) -> Result<Step, Text>
+  requires r.to == n.id
+  ensures term_monotone(n, result)
+  ensures votes_once(n, result)
+{
+  let m = if r.term > n.term { raft_adopt_term(n, r.term)? } else { n };
+  let me = fmt_node(n.id);
+  let behind = r.last_term < last_term(m.log) || (r.last_term == last_term(m.log) && r.last_index < last_index(m.log));
+  if r.term < m.term {
+    Ok(Step { node: m, out: [raft_vote_reply(m, r.from, false)], notes: [me + " refuses " + fmt_node(r.from) + ": stale term " + num(r.term) + " < " + num(m.term)] })
+  } else if m.voted_for != 0 && m.voted_for != r.from {
+    Ok(Step { node: m, out: [raft_vote_reply(m, r.from, false)], notes: [me + " refuses " + fmt_node(r.from) + ": already voted for " + fmt_node(m.voted_for) + " in term " + num(m.term)] })
+  } else if behind {
+    Ok(Step { node: m, out: [raft_vote_reply(m, r.from, false)], notes: [me + " refuses " + fmt_node(r.from) + " in term " + num(m.term) + ": candidate log " + fmt_last(r.last_index, r.last_term) + " is behind " + fmt_last(last_index(m.log), last_term(m.log)) + " (election restriction)"] })
+  } else {
+    let ballot = if m.voted_for == r.from { m.ballot } else { Ballot.grant(m.ballot)? };
+    let g = with_term(m, m.role, m.term, r.from, ballot, m.votes);
+    Ok(Step { node: g, out: [raft_vote_reply(g, r.from, true)], notes: [me + " votes for " + fmt_node(r.from) + " in term " + num(g.term)] })
+  }
+}
+
+/// AppendEntries for peer `p`: everything from next[p] on, plus the entry just before it for the
+/// consistency check. With nothing new to send it is a heartbeat.
+fn raft_append_for(l: Node, p: Int) -> Msg
+  requires p >= 1 && p <= l.size
+{
+  let prev = int_at(l.next, p - 1) - 1;
+  AppendEntries(AppendReq { term: l.term, from: l.id, to: p, prev_index: prev, prev_term: term_at(l.log, prev), entries: drop(l.log, prev, []), leader_commit: l.commit })
+}
+
+fn raft_appends(l: Node, p: Int, acc: List<Msg>) -> List<Msg>
+  requires p >= 1
+{
+  if p > l.size {
+    acc
+  } else if p == l.id {
+    raft_appends(l, p + 1, acc)
+  } else {
+    raft_appends(l, p + 1, list.push(acc, raft_append_for(l, p)))
+  }
+}
+
+/// §5.2/§5.3: a candidate with a majority becomes leader, sets next = last + 1 and match = 0 for every
+/// peer, and asserts itself with heartbeats.
+fn raft_become_leader(n: Node) -> Result<Step, Text>
+  requires n.role == Role.Candidate
+  requires list.len(n.votes) >= majority(n.size)
+{
+  let role = Role.win_election(n.role)?;
+  let l = with_leader(n, role, fill_int(n.size, last_index(n.log) + 1, []), fill_int(n.size, 0, []));
+  Ok(Step { node: l, out: raft_appends(l, 1, []), notes: [fmt_node(n.id) + " wins term " + num(n.term) + " with " + num(list.len(n.votes)) + "/" + num(n.size) + " votes and becomes leader"] })
+}
+
+/// RequestVote result at the candidate: count votes; a majority wins the election.
+fn raft_on_vote(n: Node, v: VoteResp) -> Result<Step, Text>
+  requires v.to == n.id
+  ensures term_monotone(n, result)
+{
+  if v.term > n.term {
+    let m = raft_adopt_term(n, v.term)?;
+    Ok(Step { node: m, out: [], notes: [fmt_node(n.id) + " sees term " + num(v.term) + " and steps down"] })
+  } else if n.role != Role.Candidate || v.term < n.term || !v.granted {
+    Ok(Step { node: n, out: [], notes: [] })
+  } else {
+    let votes = if has_int(n.votes, v.from, 0) { n.votes } else { list.push(n.votes, v.from) };
+    let c = with_term(n, n.role, n.term, n.voted_for, n.ballot, votes);
+    if list.len(votes) >= majority(n.size) { raft_become_leader(c) } else { Ok(Step { node: c, out: [], notes: [] }) }
+  }
+}
+
+/// Make `n` a follower of the leader of term `t`. Two leaders in one term is a broken invariant, not a case.
+fn raft_follow(n: Node, t: Int) -> Result<Node, Text>
+  requires t >= n.term
+{
+  if t > n.term {
+    raft_adopt_term(n, t)
+  } else if n.role == Role.Candidate {
+    let role = Role.discover_leader(n.role)?;
+    Ok(with_term(n, role, n.term, n.voted_for, n.ballot, n.votes))
+  } else if n.role == Role.Leader {
+    Err("election safety violated: two leaders in term " + num(t))
+  } else {
+    Ok(n)
+  }
+}
+
+/// Figure 2, AppendEntries rule 3/4: skip entries we already have, and on the first conflict delete that
+/// entry and everything after it. Deleting goes through `EntryState.conflict`, which refuses committed entries.
+fn raft_merge(n: Node, log: List<Entry>, at: Int, entries: List<Entry>, j: Int) -> Result<List<Entry>, Text>
+  requires at >= 1 && j >= 0
+{
+  match list.get(entries, j) {
+    None => Ok(log),
+    Some(e) => {
+      let idx = at + j;
+      if idx > last_index(log) {
+        raft_merge(n, list.push(log, e), at, entries, j + 1)
+      } else if term_at(log, idx) == e.term {
+        raft_merge(n, log, at, entries, j + 1)
+      } else {
+        EntryState.conflict(entry_state(n, idx))?;
+        raft_merge(n, list.push(take(log, idx - 1, 0, []), e), at, entries, j + 1)
+      }
+    }
+  }
+}
+
+/// Move commitIndex forward to `k`, one entry at a time through `EntryState.commit`.
+fn raft_commit_to(n: Node, k: Int) -> Result<Node, Text>
+  requires k <= last_index(n.log)
+{
+  if k <= n.commit {
+    Ok(n)
+  } else {
+    EntryState.commit(entry_state(n, n.commit + 1))?;
+    raft_commit_to(with_log(n, n.log, n.commit + 1), k)
+  }
+}
+
+/// Apply committed entries to the key/value state machine, each exactly once (`EntryState.apply`).
+fn raft_apply(n: Node) -> Result<Node, Text>
+  requires n.commit <= last_index(n.log)
+{
+  if n.applied >= n.commit {
+    Ok(n)
+  } else {
+    let i = n.applied + 1;
+    EntryState.apply(entry_state(n, i))?;
+    match list.get(n.log, i - 1) {
+      None => Err("committed entry " + num(i) + " is missing"),
+      Some(e) => raft_apply(with_applied(n, i, kv_set(n.kv, e.cmd, 0, false, [])))
+    }
+  }
+}
+
+fn raft_ack(m: Node, to: Int, success: Bool, match_index: Int) -> Msg {
+  AppendAck(AppendResp { term: m.term, from: m.id, to: to, success: success, match_index: match_index })
+}
+
+/// Trace notes for a follower that just accepted AppendEntries.
+fn raft_append_notes(before: Node, after: Node) -> List<Text> {
+  let me = fmt_node(before.id);
+  let cut = first_change(before.log, after.log, 0);
+  let a = if before.role == Role.Leader { [me + " steps down: it led term " + num(before.term) + ", now sees term " + num(after.term)] } else { [] };
+  let b = if cut > 0 { list.push(a, me + " truncates uncommitted " + fmt_log(drop(before.log, cut - 1, [])) + " from index " + num(cut)) } else { a };
+  if after.commit > before.commit { list.push(b, me + " commits through index " + num(after.commit) + ", kv " + fmt_kv(after.kv)) } else { b }
+}
+
+/// AppendEntries receiver (Figure 2): reject stale leaders and log mismatches; otherwise merge, advance
+/// commitIndex to min(leaderCommit, last new entry) and apply.
+fn raft_on_append(n: Node, a: AppendReq) -> Result<Step, Text>
+  requires a.to == n.id
+  ensures term_monotone(n, result)
+  ensures keeps_committed(n, result)
+{
+  if a.term < n.term {
+    Ok(Step { node: n, out: [raft_ack(n, a.from, false, 0)], notes: [fmt_node(n.id) + " rejects stale leader " + fmt_node(a.from) + " (term " + num(a.term) + " < " + num(n.term) + ")"] })
+  } else {
+    let m = raft_follow(n, a.term)?;
+    if a.prev_index > last_index(m.log) || term_at(m.log, a.prev_index) != a.prev_term {
+      Ok(Step { node: m, out: [raft_ack(m, a.from, false, 0)], notes: [fmt_node(n.id) + " has no entry " + fmt_last(a.prev_index, a.prev_term) + ", tells " + fmt_node(a.from) + " to back up"] })
+    } else {
+      let log = raft_merge(m, m.log, a.prev_index + 1, a.entries, 0)?;
+      let last_new = a.prev_index + list.len(a.entries);
+      let target = if a.leader_commit > m.commit { max(m.commit, min(a.leader_commit, last_new)) } else { m.commit };
+      let c = raft_apply(raft_commit_to(with_log(m, log, m.commit), target)?)?;
+      Ok(Step { node: c, out: [raft_ack(c, a.from, true, last_new)], notes: raft_append_notes(n, c) })
+    }
+  }
+}
+
+/// Servers (the leader included) whose log is known to hold index `k`.
+fn raft_replicas(l: Node, k: Int, p: Int) -> Int
+  requires p >= 1
+{
+  if p > l.size {
+    0
+  } else {
+    (if p == l.id || int_at(l.matched, p - 1) >= k { 1 } else { 0 }) + raft_replicas(l, k, p + 1)
+  }
+}
+
+/// §5.3/§5.4.2: commit the highest index stored on a majority, but only by counting replicas of an entry
+/// from the leader's own term (Figure 8). Older entries are then committed indirectly.
+fn raft_advance_commit(l: Node, k: Int) -> Result<Node, Text>
+  requires l.role == Role.Leader
+  requires k <= last_index(l.log)
+  ensures commits_own_term(l, result)
+{
+  if k <= l.commit {
+    Ok(l)
+  } else if term_at(l.log, k) == l.term && raft_replicas(l, k, 1) >= majority(l.size) {
+    raft_commit_to(l, k)
+  } else {
+    raft_advance_commit(l, k - 1)
+  }
+}
+
+
+/// "key=val@tN" for 1-based index `i`, or "?" past the end.
+fn entry_text(log: List<Entry>, i: Int) -> Text
+  requires i >= 1
+{
+  match list.get(log, i - 1) {
+    Some(e) => fmt_entry(e),
+    None => "?"
+  }
+}
+
+/// Trace notes for a leader that just processed a successful AppendAck.
+fn raft_commit_notes(before: Node, after: Node) -> List<Text> {
+  let me = fmt_node(before.id);
+  let last = last_index(after.log);
+  let stored = raft_replicas(after, last, 1);
+  if after.commit > before.commit {
+    [me + " commits through index " + num(after.commit) + " (on " + num(raft_replicas(after, after.commit, 1)) + "/" + num(after.size) + " servers), kv " + fmt_kv(after.kv)]
+  } else if last > after.commit && term_at(after.log, last) != after.term && stored >= majority(after.size) && raft_replicas(before, last, 1) < majority(before.size) {
+    [me + " has " + entry_text(after.log, last) + " on " + num(stored) + "/" + num(after.size) + " servers but will not commit it by counting: it is from term " + num(term_at(after.log, last)) + ", not " + num(after.term) + " (Figure 8)"]
+  } else {
+    []
+  }
+}
+
+/// AppendEntries result at the leader: on success advance match/next and try to commit; on a mismatch
+/// decrement next for that peer and retry at once (§5.3 log backtracking).
+fn raft_on_append_ack(n: Node, r: AppendResp) -> Result<Step, Text>
+  requires r.to == n.id
+  ensures term_monotone(n, result)
+  ensures keeps_committed(n, result)
+{
+  if r.term > n.term {
+    let m = raft_adopt_term(n, r.term)?;
+    Ok(Step { node: m, out: [], notes: [fmt_node(n.id) + " sees term " + num(r.term) + " and steps down"] })
+  } else if n.role != Role.Leader || r.term < n.term {
+    Ok(Step { node: n, out: [], notes: [] })
+  } else if r.success {
+    let p = r.from - 1;
+    let mi = max(int_at(n.matched, p), r.match_index);
+    let l = with_leader(n, n.role, set_int(n.next, p, mi + 1, 0, []), set_int(n.matched, p, mi, 0, []));
+    let c = raft_apply(raft_advance_commit(l, last_index(l.log))?)?;
+    Ok(Step { node: c, out: [], notes: raft_commit_notes(n, c) })
+  } else {
+    let p = r.from - 1;
+    let nx = max(1, int_at(n.next, p) - 1);
+    let l = with_leader(n, n.role, set_int(n.next, p, nx, 0, []), n.matched);
+    Ok(Step { node: l, out: [raft_append_for(l, r.from)], notes: [fmt_node(n.id) + " backs next[" + fmt_node(r.from) + "] up to " + num(nx) + " and retries"] })
+  }
+}
+
+/// A leader's periodic heartbeat (also re-sends anything a peer is missing).
+fn raft_heartbeat(n: Node) -> Result<Step, Text> {
+  if n.role != Role.Leader {
+    Err(fmt_node(n.id) + " is not a leader")
+  } else {
+    Ok(Step { node: n, out: raft_appends(n, 1, []), notes: [] })
+  }
+}
+
+/// A client write. Only a leader accepts it: append to its own log, then replicate to every peer.
+fn raft_propose(n: Node, cmd: Kv) -> Result<Step, Text>
+  ensures leader_append_only(n, result)
+  ensures keeps_committed(n, result)
+{
+  if n.role != Role.Leader {
+    Err(fmt_node(n.id) + " is not a leader; redirect the client")
+  } else {
+    let e = Entry { term: n.term, cmd: cmd };
+    let l = with_log(n, list.push(n.log, e), n.commit);
+    Ok(Step { node: l, out: raft_appends(l, 1, []), notes: [fmt_node(n.id) + " (leader of term " + num(n.term) + ") appends " + fmt_entry(e) + " at index " + num(last_index(l.log))] })
+  }
+}
+
+/// Deliver one message to its server. Exhaustive over every message type.
+fn raft_handle(n: Node, m: Msg) -> Result<Step, Text>
+  ensures term_monotone(n, result)
+  ensures keeps_committed(n, result)
+  ensures leader_append_only(n, result)
+{
+  match m {
+    RequestVote(r) => raft_on_request_vote(n, r),
+    Vote(v) => raft_on_vote(n, v),
+    AppendEntries(a) => raft_on_append(n, a),
+    AppendAck(r) => raft_on_append_ack(n, r)
+  }
+}
+
+/// Election Safety (Figure 3): at most one leader per term.
+fn election_safe(a: Node, b: Node) -> Bool {
+  !(a.role == Role.Leader && b.role == Role.Leader && a.term == b.term)
+}
+
+/// Log Matching (Figure 3): if two logs hold an entry with the same index and term, they are identical up
+/// to and including that index. Checked for every index from `k` on.
+fn logs_match(a: Node, b: Node, k: Int) -> Bool
+  requires k >= 1
+{
+  if k > min(last_index(a.log), last_index(b.log)) {
+    true
+  } else {
+    (term_at(a.log, k) != term_at(b.log, k) || take(a.log, k, 0, []) == take(b.log, k, 0, [])) && logs_match(a, b, k + 1)
+  }
+}
+
+/// Leader Completeness (Figure 3): a leader of a term at least `a`'s holds every entry `a` knows is committed.
+fn leader_complete(a: Node, b: Node) -> Bool {
+  b.role != Role.Leader || b.term < a.term || take(b.log, a.commit, 0, []) == take(a.log, a.commit, 0, [])
+}
+
+/// State Machine Safety (Figure 3): no two servers ever commit different entries at the same index.
+fn machines_agree(a: Node, b: Node) -> Bool {
+  let k = min(a.commit, b.commit);
+  take(a.log, k, 0, []) == take(b.log, k, 0, [])
+}
+
+fn pair_safe(a: Node, b: Node) -> Bool {
+  election_safe(a, b) && logs_match(a, b, 1) && leader_complete(a, b) && machines_agree(a, b)
+}
+
+fn pairs_safe(ns: List<Node>, i: Int, j: Int) -> Bool
+  requires i >= 0 && j >= 0
+{
+  match list.get(ns, i) {
+    None => true,
+    Some(a) => match list.get(ns, j) {
+      None => pairs_safe(ns, i + 1, 0),
+      Some(b) => (i == j || pair_safe(a, b)) && pairs_safe(ns, i, j + 1)
+    }
+  }
+}
+
+/// Contract helper: Raft's Figure 3 safety properties hold across every pair of servers.
+fn cluster_safe(r: Result<Cluster, Text>) -> Bool {
+  match r {
+    Ok(c) => pairs_safe(c.nodes, 0, 0),
+    Err(_) => true
+  }
+}
+
+fn new_nodes(size: Int, id: Int, acc: List<Node>) -> List<Node>
+  requires id >= 1
+{ if id > size { acc } else { new_nodes(size, id + 1, list.push(acc, new_node(id, size))) } }
+
+fn replace_node(ns: List<Node>, n: Node, i: Int, acc: List<Node>) -> List<Node>
+  requires i >= 0
+  ensures list.len(result) == list.len(acc) + list.len(ns) - i
+{
+  match list.get(ns, i) {
+    None => acc,
+    Some(x) => replace_node(ns, n, i + 1, list.push(acc, if x.id == n.id { n } else { x }))
+  }
+}
+
+fn push_msgs(q: List<Msg>, out: List<Msg>, i: Int) -> List<Msg>
+  requires i >= 0
+{
+  match list.get(out, i) {
+    None => q,
+    Some(m) => push_msgs(list.push(q, m), out, i + 1)
+  }
+}
+
+fn push_texts(t: List<Text>, more: List<Text>, indent: Text, i: Int) -> List<Text>
+  requires i >= 0
+{
+  match list.get(more, i) {
+    None => t,
+    Some(s) => push_texts(list.push(t, indent + s), more, indent, i + 1)
+  }
+}
+
+fn tail_msgs(q: List<Msg>, i: Int, acc: List<Msg>) -> List<Msg>
+  requires i >= 0
+{
+  match list.get(q, i) {
+    None => acc,
+    Some(m) => tail_msgs(q, i + 1, list.push(acc, m))
+  }
+}
+
+fn sim_new(size: Int) -> Cluster
+  requires size >= 1
+{
+  Cluster { nodes: new_nodes(size, 1, []), inbox: [], down: [], trace: [], delivered: 0, dropped: 0 }
+}
+
+fn sim_node(c: Cluster, id: Int) -> Result<Node, Text> {
+  match list.get(c.nodes, id - 1) {
+    Some(n) => Ok(n),
+    None => Err("no server " + fmt_node(id))
+  }
+}
+
+fn sim_say(c: Cluster, line: Text) -> Cluster {
+  Cluster { nodes: c.nodes, inbox: c.inbox, down: c.down, trace: list.push(c.trace, line), delivered: c.delivered, dropped: c.dropped }
+}
+
+/// Fold a handler's step into the cluster: new server state, queued messages, trace notes.
+fn sim_absorb(c: Cluster, s: Step) -> Cluster {
+  Cluster { nodes: replace_node(c.nodes, s.node, 0, []), inbox: push_msgs(c.inbox, s.out, 0), down: c.down, trace: push_texts(c.trace, s.notes, "  ", 0), delivered: c.delivered, dropped: c.dropped }
+}
+
+/// Deliver one message, or lose it if either end is partitioned away. Every delivery re-checks Figure 3.
+fn sim_deliver(c: Cluster, m: Msg) -> Result<Cluster, Text>
+  ensures cluster_safe(result)
+{
+  if has_int(c.down, msg_to(m), 0) || has_int(c.down, msg_from(m), 0) {
+    let line = "    lost: " + fmt_node(msg_from(m)) + " -> " + fmt_node(msg_to(m)) + " " + fmt_msg(m);
+    Ok(Cluster { nodes: c.nodes, inbox: c.inbox, down: c.down, trace: list.push(c.trace, line), delivered: c.delivered, dropped: c.dropped + 1 })
+  } else {
+    let n = sim_node(c, msg_to(m))?;
+    let a = sim_absorb(c, raft_handle(n, m)?);
+    Ok(Cluster { nodes: a.nodes, inbox: a.inbox, down: a.down, trace: a.trace, delivered: a.delivered + 1, dropped: a.dropped })
+  }
+}
+
+/// Deliver queued messages (FIFO) until the network is quiet.
+fn sim_drain(c: Cluster) -> Result<Cluster, Text> {
+  match list.get(c.inbox, 0) {
+    None => Ok(c),
+    Some(m) => {
+      let rest = Cluster { nodes: c.nodes, inbox: tail_msgs(c.inbox, 1, []), down: c.down, trace: c.trace, delivered: c.delivered, dropped: c.dropped };
+      sim_drain(sim_deliver(rest, m)?)
+    }
+  }
+}
+
+/// Server `id`'s election timer fires; run the network until quiet.
+fn sim_timeout(c: Cluster, id: Int) -> Result<Cluster, Text>
+  ensures cluster_safe(result)
+{
+  let n = sim_node(c, id)?;
+  sim_drain(sim_absorb(c, raft_on_timeout(n)?))
+}
+
+/// A client sends `key=val` to server `id`; run the network until quiet.
+fn sim_write(c: Cluster, id: Int, key: Text, val: Int) -> Result<Cluster, Text>
+  ensures cluster_safe(result)
+{
+  let n = sim_node(c, id)?;
+  sim_drain(sim_absorb(c, raft_propose(n, Kv { key: key, val: val })?))
+}
+
+/// Leader `id` sends a heartbeat round; run the network until quiet.
+fn sim_heartbeat(c: Cluster, id: Int) -> Result<Cluster, Text>
+  ensures cluster_safe(result)
+{
+  let n = sim_node(c, id)?;
+  sim_drain(sim_absorb(c, raft_heartbeat(n)?))
+}
+
+fn fmt_ids(ids: List<Int>, i: Int) -> Text
+  requires i >= 0
+{
+  match list.get(ids, i) {
+    None => "",
+    Some(x) => (if i == 0 { "" } else { ", " }) + fmt_node(x) + fmt_ids(ids, i + 1)
+  }
+}
+
+/// Cut servers `ids` off from everyone else (replaces any earlier partition).
+fn sim_partition(c: Cluster, ids: List<Int>) -> Cluster {
+  let line = "  ~ partition: " + fmt_ids(ids, 0) + " cut off";
+  Cluster { nodes: c.nodes, inbox: c.inbox, down: ids, trace: list.push(c.trace, line), delivered: c.delivered, dropped: c.dropped }
+}
+
+fn sim_heal(c: Cluster) -> Cluster {
+  Cluster { nodes: c.nodes, inbox: c.inbox, down: [], trace: list.push(c.trace, "  ~ partition healed"), delivered: c.delivered, dropped: c.dropped }
+}
+
+fn fmt_status(n: Node) -> Text {
+  "  | " + fmt_node(n.id) + " " + fmt_role(n.role) + " t" + num(n.term) + " log " + fmt_log(n.log) + " commit " + num(n.commit) + " kv " + fmt_kv(n.kv)
+}
+
+fn status_lines(ns: List<Node>, i: Int, acc: List<Text>) -> List<Text>
+  requires i >= 0
+{
+  match list.get(ns, i) {
+    None => acc,
+    Some(n) => status_lines(ns, i + 1, list.push(acc, fmt_status(n)))
+  }
+}
+
+/// Snapshot every server into the trace.
+fn sim_status(c: Cluster) -> Cluster {
+  Cluster { nodes: c.nodes, inbox: c.inbox, down: c.down, trace: push_texts(c.trace, status_lines(c.nodes, 0, []), "", 0), delivered: c.delivered, dropped: c.dropped }
+}
+
+/// The demo: two stale leaders, a truncated write, the election restriction, log backtracking and the
+/// Figure 8 commit rule, on three servers, deterministically.
+fn sim_scenario() -> Result<Cluster, Text>
+  ensures cluster_safe(result)
+{
+  let c1 = sim_timeout(sim_say(sim_new(3), "1. election: n1's timer fires first"), 1)?;
+  let c2 = sim_write(sim_say(c1, "2. client writes x=1 to n1"), 1, "x", 1)?;
+  let c3 = sim_status(sim_heartbeat(c2, 1)?);
+  let c4 = sim_partition(sim_say(c3, "3. n1 is partitioned away but still believes it leads"), [1]);
+  let c5 = sim_write(c4, 1, "x", 99)?;
+  let c6 = sim_timeout(sim_say(c5, "4. the majority side elects n2 in term 2"), 2)?;
+  let c7 = sim_status(sim_heartbeat(sim_write(sim_say(c6, "5. client writes x=2 to n2"), 2, "x", 2)?, 2)?);
+  let c8 = sim_status(sim_heartbeat(sim_heal(sim_say(c7, "6. heal: n2's heartbeat reaches the old leader")), 2)?);
+  let c9 = sim_write(sim_partition(sim_say(c8, "7. n3 drops out; n2 writes y=3 with n1"), [3]), 2, "y", 3)?;
+  let c10 = sim_timeout(sim_partition(sim_say(c9, "8. n2 drops out, n3 returns and stands with a stale log"), [2]), 3)?;
+  let c11 = sim_timeout(sim_say(c10, "9. n1 stands for term 4"), 1)?;
+  let c12 = sim_write(sim_say(c11, "10. client writes z=4 to n1"), 1, "z", 4)?;
+  let c13 = sim_heartbeat(sim_heal(sim_say(c12, "11. heal: the term-2 leader n2 rejoins")), 1)?;
+  Ok(sim_status(sim_heartbeat(c13, 1)?))
+}
+
+fn print_lines(lines: List<Text>, i: Int) -> Unit uses {io}
+  requires i >= 0
+{
+  match list.get(lines, i) {
+    None => (),
+    Some(l) => {
+      io.print(l);
+      print_lines(lines, i + 1)
+    }
+  }
+}
+
+/// Entry point for `tato run`: run the scenario (pure), then print its trace.
+fn main() -> Result<Unit, Text> uses {io} {
+  let c = sim_scenario()?;
+  print_lines(c.trace, 0);
+  io.print(num(c.delivered) + " messages delivered, " + num(c.dropped) + " lost to partitions; Figure 3 safety checked after every delivery");
+  Ok(())
+}
+
+test "n1 wins the first election and everyone follows term 1" {
+  let c = sim_timeout(sim_new(3), 1)?;
+  let n1 = sim_node(c, 1)?;
+  let n2 = sim_node(c, 2)?;
+  assert(n1.role == Role.Leader && n1.term == 1 && n1.votes == [1, 2]);
+  assert(n2.role == Role.Follower && n2.term == 1 && n2.voted_for == 1);
+  assert(n1.next == [1, 1, 1])
+}
+
+test "leaders never time out and removed servers never come back" {
+  assert(is_err(Role.election_timeout(Role.Leader)));
+  assert(is_err(raft_on_timeout(with_term(new_node(1, 3), Role.Leader, 1, 1, Ballot.Granted, [1, 2]))));
+  assert(Role.remove(Role.Leader) == Ok(Role.Removed));
+  assert(is_err(Role.higher_term(Role.Removed)))
+}
+
+test "a server votes at most once per term" {
+  let a = raft_on_request_vote(new_node(1, 3), VoteReq { term: 1, from: 2, to: 1, last_index: 0, last_term: 0 })?;
+  assert(a.node.voted_for == 2 && a.node.ballot == Ballot.Granted);
+  let b = raft_on_request_vote(a.node, VoteReq { term: 1, from: 3, to: 1, last_index: 0, last_term: 0 })?;
+  assert(b.node.voted_for == 2);
+  assert(b.out == [Vote(VoteResp { term: 1, from: 1, to: 3, granted: false })]);
+  let again = raft_on_request_vote(b.node, VoteReq { term: 1, from: 2, to: 1, last_index: 0, last_term: 0 })?;
+  assert(again.out == [Vote(VoteResp { term: 1, from: 1, to: 2, granted: true })]);
+  assert(is_err(Ballot.grant(Ballot.Granted)))
+}
+
+test "election restriction: a candidate with a stale log is refused" {
+  let n = with_log(new_node(1, 3), [Entry { term: 1, cmd: Kv { key: "x", val: 1 } }], 0);
+  let no = raft_on_request_vote(n, VoteReq { term: 2, from: 2, to: 1, last_index: 0, last_term: 0 })?;
+  assert(no.node.term == 2 && no.node.voted_for == 0);
+  let yes = raft_on_request_vote(no.node, VoteReq { term: 2, from: 3, to: 1, last_index: 1, last_term: 1 })?;
+  assert(yes.node.voted_for == 3)
+}
+
+test "a follower truncates a conflicting uncommitted suffix" {
+  let a1 = Entry { term: 1, cmd: Kv { key: "x", val: 1 } };
+  let b1 = Entry { term: 1, cmd: Kv { key: "x", val: 99 } };
+  let c2 = Entry { term: 2, cmd: Kv { key: "x", val: 2 } };
+  let n = with_term(with_log(new_node(1, 3), [a1, b1], 1), Role.Leader, 1, 1, Ballot.Granted, [1, 2]);
+  let s = raft_on_append(n, AppendReq { term: 2, from: 2, to: 1, prev_index: 1, prev_term: 1, entries: [c2], leader_commit: 2 })?;
+  assert(s.node.log == [a1, c2]);
+  assert(s.node.role == Role.Follower && s.node.term == 2 && s.node.commit == 2);
+  assert(s.node.kv == [Kv { key: "x", val: 2 }])
+}
+
+test "committed entries are never truncated" {
+  assert(is_err(EntryState.conflict(EntryState.Committed)));
+  let n = with_log(new_node(1, 3), [Entry { term: 1, cmd: Kv { key: "x", val: 1 } }], 1);
+  let bad = AppendReq { term: 2, from: 2, to: 1, prev_index: 0, prev_term: 0, entries: [Entry { term: 2, cmd: Kv { key: "x", val: 7 } }], leader_commit: 0 };
+  assert(is_err(raft_on_append(n, bad)))
+}
+
+test "a log mismatch makes the leader back up next and retry" {
+  let e1 = Entry { term: 1, cmd: Kv { key: "x", val: 1 } };
+  let e2 = Entry { term: 2, cmd: Kv { key: "y", val: 2 } };
+  let l = with_leader(with_term(with_log(new_node(1, 3), [e1, e2], 0), Role.Leader, 2, 1, Ballot.Granted, [1, 2]), Role.Leader, [3, 3, 3], [0, 0, 0]);
+  let s = raft_on_append_ack(l, AppendResp { term: 2, from: 3, to: 1, success: false, match_index: 0 })?;
+  assert(s.node.next == [3, 3, 2]);
+  assert(s.out == [AppendEntries(AppendReq { term: 2, from: 1, to: 3, prev_index: 1, prev_term: 1, entries: [e2], leader_commit: 0 })])
+}
+
+test "figure 8: an old-term entry is only committed indirectly" {
+  let e1 = Entry { term: 1, cmd: Kv { key: "x", val: 1 } };
+  let e2 = Entry { term: 2, cmd: Kv { key: "y", val: 2 } };
+  let l = with_leader(with_term(with_log(new_node(1, 3), [e1, e2], 1), Role.Leader, 4, 1, Ballot.Granted, [1, 3]), Role.Leader, [3, 3, 3], [0, 0, 0]);
+  let s = raft_on_append_ack(l, AppendResp { term: 4, from: 3, to: 1, success: true, match_index: 2 })?;
+  assert(s.node.commit == 1);
+  let w = raft_propose(s.node, Kv { key: "z", val: 4 })?;
+  let t = raft_on_append_ack(w.node, AppendResp { term: 4, from: 3, to: 1, success: true, match_index: 3 })?;
+  assert(t.node.commit == 3);
+  assert(t.node.kv == [Kv { key: "x", val: 1 }, Kv { key: "y", val: 2 }, Kv { key: "z", val: 4 }])
+}
+
+test "the safety checks catch a split brain" {
+  let a = with_term(new_node(1, 3), Role.Leader, 1, 1, Ballot.Granted, [1, 2]);
+  let b = with_term(new_node(2, 3), Role.Leader, 1, 2, Ballot.Granted, [2, 3]);
+  assert(!election_safe(a, b));
+  assert(election_safe(a, with_term(b, Role.Leader, 2, 2, Ballot.Granted, [2, 3])));
+  assert(!cluster_safe(Ok(Cluster { nodes: [a, b], inbox: [], down: [], trace: [], delivered: 0, dropped: 0 })))
+}
+
+test "the partition scenario converges on one log, one commit, one kv" {
+  let c = sim_scenario()?;
+  let n1 = sim_node(c, 1)?;
+  let n2 = sim_node(c, 2)?;
+  let n3 = sim_node(c, 3)?;
+  assert(n1.role == Role.Leader && n1.term == 4);
+  assert(n2.role == Role.Follower && n3.role == Role.Follower);
+  assert(n1.log == n2.log && n2.log == n3.log && list.len(n1.log) == 4);
+  assert(n1.commit == 4 && n2.commit == 4 && n3.commit == 4);
+  assert(n1.kv == [Kv { key: "x", val: 2 }, Kv { key: "y", val: 3 }, Kv { key: "z", val: 4 }]);
+  assert(n2.kv == n1.kv && n3.kv == n1.kv)
+}

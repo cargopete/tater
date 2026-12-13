@@ -16,6 +16,43 @@ audits the *shape* of a program (types, effects, contracts, machines, rules) wit
 There is no LLM or agent primitive in the language. It is a language for agents to
 write, not for writing agents.
 
+## Showcase: Raft in tato (`examples/raft/`)
+
+The core of the [Raft consensus algorithm](https://raft.github.io/raft.pdf), rewritten in tato so the
+compiler reviews the parts that make consensus hard:
+
+- **Machines with `never` invariants, proven at check time**: `Role` (Follower / Candidate / Leader /
+  Removed), `Ballot` with `never Granted ~> Open` (no double voting in a term) and `EntryState` with
+  `never Committed ~> Truncated` (committed entries are never rewritten).
+- **All five safety properties from the paper's Figure 3 as runtime contracts**: Election Safety, Log
+  Matching, Leader Completeness and State Machine Safety re-checked across every pair of servers after
+  every simulated message, plus Leader Append-Only per handler. Also term monotonicity, one vote per term,
+  and the Figure 8 commit rule.
+- **Effect isolation**: six `rule`s keep the consensus core (`raft_*`) and the simulator (`sim_*`) free of
+  `io`, `net` and `time`, checked transitively. Only `main` prints.
+- **A deterministic partition scenario**: two stale leaders, a truncated uncommitted write, the election
+  restriction refusing a stale candidate, log backtracking, Figure 8. All three servers converge on one log.
+- **`broken_demo.tato`**: five classic Raft bugs (forgetting `votedFor` on restart, overwriting committed
+  entries, a wall clock in the core, an undeclared effect, an unhandled `InstallSnapshot`). `tato check --json`
+  catches all of them; `tato fix` repairs only the one that is safe to repair mechanically.
+
+```sh
+cargo build --release
+./target/release/tato test  examples/raft/raft.tato               # test result: ok. 10 passed; 0 failed
+./target/release/tato run   examples/raft/raft.tato               # 48 messages delivered, 11 lost to partitions
+./target/release/tato view  examples/raft/raft.tato --mermaid     # 3 machines, 6 rules, 68 contracts
+./target/release/tato check --json examples/raft/broken_demo.tato # 6 errors, on purpose
+```
+
+```
+$ tato check examples/raft/broken_demo.tato
+error[E0505] never-violated: `never Granted ~> Open` is violated by the path Granted --restart--> Open
+  --> broken_demo.tato:15:3
+```
+
+See [examples/raft/README.md](examples/raft/README.md) for the scenario trace, the Mermaid diagrams and
+an honest list of simplifications.
+
 ## Showcase: `examples/nuthatch/`
 
 A mini Nuthatch-style on-chain indexer and Polymarket order-lifecycle alert engine written
@@ -187,6 +224,7 @@ src/ast.rs     AST                     src/view.rs     human view / Mermaid
 src/diag.rs    diagnostics, NDJSON     src/explain.rs  code table + explain texts
 src/lib.rs     check/fix/test API      src/main.rs     CLI
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
+               raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
-tests/         lang.rs, cli.rs, nuthatch.rs, golden/, runtime/
+tests/         lang.rs, cli.rs, nuthatch.rs, raft.rs, golden/, runtime/
 ```

@@ -1,0 +1,57 @@
+/// Intentionally broken: `tato check --json` must reject this file. Do not fix it in place.
+/// Each bug below is a classic way a Raft implementation loses safety.
+type Entry = { term: Int, val: Int }
+
+/// Bug 1, split brain: a crash-recovery path that forgets `votedFor`. A server that voted in term T,
+/// restarts and votes again in term T can hand two candidates a majority: two leaders in one term.
+machine Ballot {
+  states Open, Granted, Spent
+  initial Open
+  final Spent
+  on grant: Open -> Granted
+  on restart: Granted -> Open
+  on close: Open -> Spent
+  on close: Granted -> Spent
+  never Granted ~> Open
+}
+
+/// Bug 2, lost writes: a "fast" conflict path that lets a new leader overwrite an entry that was
+/// already committed (and maybe acknowledged to a client).
+machine EntryState {
+  states Appended, Committed, Applied, Truncated
+  initial Appended
+  final Applied, Truncated
+  on commit: Appended -> Committed
+  on apply: Committed -> Applied
+  on conflict: Appended -> Truncated
+  on overwrite: Committed -> Truncated
+  never Committed ~> Truncated
+}
+
+rule "consensus core never reads the clock": forbid effect time in "raft_*"
+rule "consensus core never does io": forbid effect io in "raft_*"
+
+/// Bug 3, nondeterminism: the election timer reads the wall clock inside the pure core, so replaying the
+/// same message trace can elect a different leader. Time has to come in as data.
+fn raft_election_due(last_heartbeat: Int, timeout: Int) -> Bool {
+  time.now() - last_heartbeat > timeout
+}
+
+/// Bug 4: the shell prints a trace line but forgot to declare `io`.
+fn trace(line: Text) -> Unit {
+  io.print(line)
+}
+
+/// RequestVote(term, candidate), Vote(term, granted), AppendEntries(term, entries), AppendAck(term, ok),
+/// InstallSnapshot(term, last_included_index): the snapshot RPC (§7) was just added to the wire format.
+type Msg = RequestVote(Int, Int) | Vote(Int, Bool) | AppendEntries(Int, List<Entry>) | AppendAck(Int, Bool) | InstallSnapshot(Int, Int)
+
+/// Bug 5: the dispatcher was not updated for InstallSnapshot.
+fn raft_kind(m: Msg) -> Text {
+  match m {
+    RequestVote(_, candidate) => "vote request from n" + text.from_int(candidate),
+    Vote(_, granted) => if granted { "vote: yes" } else { "vote: no" },
+    AppendEntries(_, entries) => "append " + text.from_int(list.len(entries)) + " entries",
+    AppendAck(_, ok) => if ok { "ack" } else { "mismatch" }
+  }
+}
