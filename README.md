@@ -91,6 +91,8 @@ cargo test                                            # the whole suite
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--dry-run]` | Apply all `safe` fixes in place, repeating until none are left (`--dry-run` prints a diff) |
+| `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
+| `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 
@@ -183,6 +185,27 @@ states (E0501), stuck non-final states (E0502), transitions out of final states 
 duplicate `(state, event)` pairs (E0504), violated `never A ~> B` properties with the
 offending path printed (E0505), and unknown states (E0506).
 
+**Tools** are functions declared with `tool` instead of `fn`. Inside tato they are ordinary
+functions; they are also exported across a JSON boundary, with a schema derived from their types.
+
+```tato
+/// Look up an order by id. Read-only.
+tool lookup_order(id: Int) -> Result<Order, Text> requires id > 0 { ... }
+```
+
+```sh
+tato schema examples/tools/orders.tato                         # name, description, inputSchema, outputSchema
+tato call examples/tools/orders.tato lookup_order '{"id": 1001}'
+tato call examples/tools/orders.tato lookup_order '{"id": "1001"}'   # E0703 at `$.id`
+```
+
+The `///` doc is the tool's description and is required (E0701). Records become objects with
+exactly their fields (an `Option` field may be omitted), machine states and payload-free variants
+become strings, `V(x)` becomes `{"V": x}` and `V(x, y)` becomes `{"V": [x, y]}`. Types with no single
+JSON form (`Option<Option<T>>`, `Option<Unit>`) are rejected in tool signatures (E0702). For a tool
+returning `Result`, `tato call` prints the `Ok` value and exits 0, or prints the `Err` value and exits 1.
+Pure tools are annotated `readOnlyHint`. See `examples/tools/orders.tato`.
+
 **Rules** `rule "name": forbid effect E in "glob"` fail the build (E0601) when any function
 whose name matches the glob (`*`, `?`) has effect E directly or transitively; the
 message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.post\``.
@@ -205,7 +228,7 @@ enforces this over every golden case (`tests/golden/*.tato`, snapshots in `*.jso
 regenerate with `UPDATE_GOLDEN=1 cargo test`).
 
 Codes never change meaning. Ranges: `E01xx` syntax, `E02xx` types, `E03xx` effects,
-`E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules. Every code has an
+`E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules, `E07xx` tools. Every code has an
 explain page, embedded in the binary (`tato explain <code>`) and mirrored in
 `docs/explain/<code>.md`; a test fails if any emitted code lacks one.
 
@@ -223,8 +246,10 @@ src/parser.rs  recursive descent       src/interp.rs   interpreter + runtime con
 src/ast.rs     AST                     src/view.rs     human view / Mermaid
 src/diag.rs    diagnostics, NDJSON     src/explain.rs  code table + explain texts
 src/lib.rs     check/fix/test API      src/main.rs     CLI
+src/schema.rs  tool JSON Schema, JSON encode/decode
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
+               tools/ (typed tools: `tato schema`, `tato call`)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
-tests/         lang.rs, cli.rs, nuthatch.rs, raft.rs, golden/, runtime/
+tests/         lang.rs, cli.rs, nuthatch.rs, raft.rs, tools.rs, golden/, runtime/, schema/
 ```

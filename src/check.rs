@@ -203,8 +203,11 @@ impl<'a> Checker<'a> {
                     self.err("E0207", f.name_span, format!("function `{}` is defined more than once or shadows a built-in", f.name));
                     continue;
                 }
-                let params = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
+                let params: Vec<Ty> = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
                 let ret = self.resolve(&f.ret, &type_names);
+                if f.tool {
+                    self.check_tool(f, &params, &ret);
+                }
                 if let Some(u) = &f.uses {
                     for (e, s) in &u.effects {
                         if !EFFECTS.contains(&e.as_str()) {
@@ -410,6 +413,37 @@ impl<'a> Checker<'a> {
                 d = d.fix(Fix { title: format!("declare the effect on `{}`", f.name), applicability, edits: vec![edit] });
                 self.diags.push(d);
             }
+        }
+    }
+
+    fn check_tool(&mut self, f: &FnDecl, params: &[Ty], ret: &Ty) {
+        if f.doc.is_empty() {
+            self.err("E0701", f.name_span, format!("tool `{}` has no `///` doc; it is the description a model reads to decide when to call it", f.name));
+        }
+        let sites = f.params.iter().zip(params).map(|(p, t)| (format!("parameter `{}`", p.name), p.ty.span, t));
+        for (what, span, ty) in sites.chain(std::iter::once(("the return type".to_string(), f.ret.span, ret))) {
+            if let Some(bad) = self.nested_option(ty, &mut BTreeSet::new()) {
+                self.err(
+                    "E0702",
+                    span,
+                    format!("tool `{}` cannot cross the JSON boundary: {} contains `{}`, whose `None` and `Some` would both encode as null", f.name, what, bad),
+                );
+            }
+        }
+    }
+
+    /// The first `Option<Option<_>>` or `Option<Unit>` reachable from `t`, through record fields and variant payloads.
+    fn nested_option(&self, t: &Ty, seen: &mut BTreeSet<String>) -> Option<Ty> {
+        match t {
+            Ty::Option(inner) if matches!(**inner, Ty::Option(_) | Ty::Unit) => Some(t.clone()),
+            Ty::Option(x) | Ty::List(x) => self.nested_option(x, seen),
+            Ty::Result(a, b) => self.nested_option(a, seen).or_else(|| self.nested_option(b, seen)),
+            Ty::Named(n) if seen.insert(n.clone()) => {
+                let fields = self.records.get(n).into_iter().flatten().map(|(_, t)| t);
+                let payloads = self.sums.get(n).into_iter().flatten().flat_map(|(_, ts)| ts);
+                fields.chain(payloads).find_map(|t| self.nested_option(t, seen))
+            }
+            _ => None,
         }
     }
 

@@ -10,6 +10,8 @@ usage:
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file> [--dry-run]    apply all `safe` fixes in place (or print a diff)
+  tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
+  tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -29,7 +31,10 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             None => {
-                eprintln!("unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules", arg);
+                eprintln!(
+                    "unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules, E07xx tools",
+                    arg
+                );
                 ExitCode::from(1)
             }
         };
@@ -96,13 +101,48 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         }
-        "view" | "run" | "test" if !diags.is_empty() => {
+        "view" | "run" | "test" | "schema" | "call" if !diags.is_empty() => {
             report(&diags);
             ExitCode::from(1)
         }
         "view" => {
             print!("{}", tato::view::render(&src, items.as_ref().unwrap(), has("--mermaid")));
             ExitCode::SUCCESS
+        }
+        "schema" => {
+            println!("{}", serde_json::to_string_pretty(&tato::tool_schemas(items.as_ref().unwrap())).unwrap());
+            ExitCode::SUCCESS
+        }
+        "call" => {
+            let items = items.unwrap();
+            let names: Vec<&str> = tato::tools(&items).map(|f| f.name.as_str()).collect();
+            let Some(tool) = pos.get(2).and_then(|n| tato::tools(&items).find(|f| f.name == *n)) else {
+                eprintln!("usage: tato call <file> <tool> [json]; tools in {}: {}", file, if names.is_empty() { "none".to_string() } else { names.join(", ") });
+                return ExitCode::from(2);
+            };
+            let call = tato::call_tool(&src, &items, tool, pos.get(3).copied().unwrap_or("{}"));
+            for line in &call.output {
+                eprintln!("{}", line);
+            }
+            match call.result {
+                Ok(tato::ToolResult::Ok(v)) => {
+                    println!("{}", v);
+                    ExitCode::SUCCESS
+                }
+                Ok(tato::ToolResult::Err(e)) => {
+                    println!("{}", e);
+                    eprintln!("tool `{}` returned Err", tool.name);
+                    ExitCode::from(1)
+                }
+                Err(d) => {
+                    if json {
+                        print!("{}", render_json(&[d], &file, &src));
+                    } else {
+                        eprintln!("{}", render_human(&d, &file, &src));
+                    }
+                    ExitCode::from(1)
+                }
+            }
         }
         "run" => {
             let items = items.unwrap();
