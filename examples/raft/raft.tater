@@ -892,7 +892,7 @@ fn print_lines(lines: List<Text>, i: Int) -> Unit uses {io}
   }
 }
 
-/// Entry point for `tato run`: run the scenario (pure), then print its trace.
+/// Entry point for `tater run`: run the scenario (pure), then print its trace.
 fn main() -> Result<Unit, Text> uses {io} {
   let c = sim_scenario()?;
   print_lines(c.trace, 0);

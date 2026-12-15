@@ -1,2 +1,2 @@
-{"code":"E0201","severity":"error","slug":"type-mismatch","message":"fn `label` returns `Text`, but its body has type `Int`","file":"type_mismatch.tato","span":{"start":{"line":8,"col":3,"byte":106},"end":{"line":8,"col":12,"byte":115}},"notes":[],"fixes":[],"explain":"tato explain E0201"}
+{"code":"E0201","severity":"error","slug":"type-mismatch","message":"fn `label` returns `Text`, but its body has type `Int`","file":"type_mismatch.tater","span":{"start":{"line":8,"col":3,"byte":106},"end":{"line":8,"col":12,"byte":115}},"notes":[],"fixes":[],"explain":"tater explain E0201"}
 {"summary":{"errors":1,"warnings":0,"ok":false}}

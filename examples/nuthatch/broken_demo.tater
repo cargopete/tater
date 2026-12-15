@@ -1,4 +1,4 @@
-/// Intentionally broken: `tato check --json` must reject this file. Do not fix it in place.
+/// Intentionally broken: `tater check --json` must reject this file. Do not fix it in place.
 type Event = Transfer(Text, Text, Int) | OrderFilled(Int, Int) | OrderCancelled(Int)
 
 rule "handlers never print": forbid effect io in "apply_*"

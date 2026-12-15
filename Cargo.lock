@@ -87,7 +87,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tato"
+name = "tater"
 version = "0.1.0"
 dependencies = [
  "serde",

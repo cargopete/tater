@@ -1,4 +1,4 @@
-/// Intentionally broken: `tato check --json` must reject this file. Do not fix it in place.
+/// Intentionally broken: `tater check --json` must reject this file. Do not fix it in place.
 /// Each bug below is a classic way a Raft implementation loses safety.
 type Entry = { term: Int, val: Int }
 

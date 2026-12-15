@@ -184,7 +184,7 @@ pub fn to_json(d: &Diag, file: &str, lm: &LineMap) -> JDiag {
                 edits: f.edits.iter().map(|e| JEdit { span: lm.jspan(e.span), insert: e.insert.clone() }).collect(),
             })
             .collect(),
-        explain: format!("tato explain {}", d.code),
+        explain: format!("tater explain {}", d.code),
     }
 }
 
@@ -217,6 +217,6 @@ pub fn render_human(d: &Diag, file: &str, src: &str) -> String {
     for f in &d.fixes {
         out.push_str(&format!("{} = fix ({}): {}\n", pad, f.applicability.as_str(), f.title));
     }
-    out.push_str(&format!("{} = see: tato explain {}\n", pad, d.code));
+    out.push_str(&format!("{} = see: tater explain {}\n", pad, d.code));
     out
 }

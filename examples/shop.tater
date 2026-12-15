@@ -35,7 +35,7 @@ test "paid orders ship, cancelled orders do not" {
   assert(is_err(Order.ship(Order.Cancelled)))
 }
 
-/// Entry point for `tato run` (added to the spec example).
+/// Entry point for `tater run` (added to the spec example).
 fn main() -> Result<Unit, Text> uses {io, net} {
   let order = checkout(Order.Draft, Money { cents: 250 }, 2)?;
   io.print("checkout ok, order state:");

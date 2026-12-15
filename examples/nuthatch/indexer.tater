@@ -421,7 +421,7 @@ fn emit_alert(a: Alert) -> Unit uses {io} {
   io.print("[alert] " + render_alert(a))
 }
 
-/// Webhook delivery. `net.post` is a stub in tato v0.1: it prints instead of sending.
+/// Webhook delivery. `net.post` is a stub in Tater v0.1: it prints instead of sending.
 fn post_webhook(a: Alert) -> Result<Unit, Text> uses {net} {
   net.post("https://hooks.example/nuthatch/alerts", render_alert(a))
 }

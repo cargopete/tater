@@ -70,7 +70,7 @@ pub struct Interp<'a> {
     depth: usize,
 }
 
-/// Deep recursion is the only loop in tato, so evaluate on a thread with a large stack.
+/// Deep recursion is the only loop in Tater, so evaluate on a thread with a large stack.
 fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|s| {
         std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, f).expect("spawn interpreter thread").join().expect("interpreter thread panicked")

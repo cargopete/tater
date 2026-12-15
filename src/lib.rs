@@ -1,4 +1,4 @@
-//! tato: a small agent-first language. Checker, interpreter, test runner, human view and fixer.
+//! Tater: a small agent-first language. Checker, interpreter, test runner, human view and fixer.
 
 pub mod ast;
 pub mod check;
@@ -22,7 +22,7 @@ pub fn check_source(src: &str) -> (Option<Vec<ast::Item>>, Vec<Diag>) {
     }
 }
 
-/// `tato check --json` output for a source string.
+/// `tater check --json` output for a source string.
 pub fn check_json(file: &str, src: &str) -> String {
     let (_, d) = check_source(src);
     diag::render_json(&d, file, src)
@@ -67,7 +67,7 @@ pub fn fix_source(src: &str) -> (String, usize) {
     (cur, total)
 }
 
-/// Minimal line diff (LCS) for `tato fix --dry-run`.
+/// Minimal line diff (LCS) for `tater fix --dry-run`.
 pub fn line_diff(file: &str, a: &str, b: &str) -> String {
     let x: Vec<&str> = a.lines().collect();
     let y: Vec<&str> = b.lines().collect();

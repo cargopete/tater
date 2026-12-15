@@ -1,15 +1,15 @@
 use std::process::ExitCode;
-use tato::diag::{render_human, render_json, to_json, LineMap};
+use tater::diag::{render_human, render_json, to_json, LineMap};
 
-const USAGE: &str = "tato v0.1: an agent-first language
+const USAGE: &str = "Tater v0.1: the language agents write and read
 
 usage:
-  tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
-  tato run <file>                check, then run `main` with contracts enabled
-  tato test <file> [--json]      check, then run every `test` block
-  tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
-  tato explain <code>            long-form explanation of a diagnostic code
-  tato fix <file> [--dry-run]    apply all `safe` fixes in place (or print a diff)
+  tater check <file> [--json]     parse, type-check, effect-check, verify machines and rules
+  tater run <file>                check, then run `main` with contracts enabled
+  tater test <file> [--json]      check, then run every `test` block
+  tater view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
+  tater explain <code>            long-form explanation of a diagnostic code
+  tater fix <file> [--dry-run]    apply all `safe` fixes in place (or print a diff)
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -23,7 +23,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     if *cmd == "explain" {
-        return match tato::explain::render(arg) {
+        return match tater::explain::render(arg) {
             Some(t) => {
                 print!("{}", t);
                 ExitCode::SUCCESS
@@ -44,9 +44,9 @@ fn main() -> ExitCode {
     };
     let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
     let json = has("--json");
-    let (items, diags) = tato::check_source(&src);
+    let (items, diags) = tater::check_source(&src);
 
-    let report = |diags: &[tato::diag::Diag]| {
+    let report = |diags: &[tater::diag::Diag]| {
         if json {
             print!("{}", render_json(diags, &file, &src));
         } else {
@@ -73,10 +73,10 @@ fn main() -> ExitCode {
             }
         }
         "fix" => {
-            let (fixed, n) = tato::fix_source(&src);
+            let (fixed, n) = tater::fix_source(&src);
             if has("--dry-run") {
                 if n > 0 {
-                    print!("{}", tato::line_diff(&file, &src, &fixed));
+                    print!("{}", tater::line_diff(&file, &src, &fixed));
                 }
                 println!("{} safe edit(s) would be applied", n);
             } else {
@@ -88,11 +88,11 @@ fn main() -> ExitCode {
                 }
                 println!("applied {} safe edit(s) to {}", n, file);
             }
-            let (_, left) = tato::check_source(&fixed);
+            let (_, left) = tater::check_source(&fixed);
             if left.is_empty() {
                 ExitCode::SUCCESS
             } else {
-                eprintln!("{} diagnostic(s) remain; they need a `suggested` fix or a manual change (run `tato check`)", left.len());
+                eprintln!("{} diagnostic(s) remain; they need a `suggested` fix or a manual change (run `tater check`)", left.len());
                 ExitCode::from(1)
             }
         }
@@ -101,16 +101,16 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
         "view" => {
-            print!("{}", tato::view::render(&src, items.as_ref().unwrap(), has("--mermaid")));
+            print!("{}", tater::view::render(&src, items.as_ref().unwrap(), has("--mermaid")));
             ExitCode::SUCCESS
         }
         "run" => {
             let items = items.unwrap();
-            let mut it = tato::interp::Interp::new(&src, &items);
+            let mut it = tater::interp::Interp::new(&src, &items);
             it.echo = true;
             match it.run_main() {
                 Ok(v) => {
-                    if v != tato::interp::Value::Unit {
+                    if v != tater::interp::Value::Unit {
                         println!("=> {}", v.debug());
                     }
                     ExitCode::SUCCESS
@@ -123,7 +123,7 @@ fn main() -> ExitCode {
         }
         "test" => {
             let items = items.unwrap();
-            let results = tato::run_tests(&src, &items);
+            let results = tater::run_tests(&src, &items);
             let lm = LineMap::new(&src);
             let failed = results.iter().filter(|r| r.result.is_err()).count();
             let passed = results.len() - failed;

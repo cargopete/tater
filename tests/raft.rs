@@ -1,11 +1,11 @@
 //! The examples/raft showcase: the Raft core must check, test and run clean through the same library path
-//! the CLI uses, its runtime contracts must catch broken invariants, and broken_demo.tato must stay broken
+//! the CLI uses, its runtime contracts must catch broken invariants, and broken_demo.tater must stay broken
 //! with a stable JSON snapshot.
 
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use tato::{check_source, fix_source, run_tests};
+use tater::{check_source, fix_source, run_tests};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -15,8 +15,8 @@ fn read(rel: &str) -> String {
     fs::read_to_string(root().join(rel)).unwrap()
 }
 
-fn tato(args: &[&str]) -> (i32, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_tato")).args(args).current_dir(root()).output().unwrap();
+fn tater(args: &[&str]) -> (i32, String) {
+    let o = Command::new(env!("CARGO_BIN_EXE_tater")).args(args).current_dir(root()).output().unwrap();
     (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into())
 }
 
@@ -24,8 +24,8 @@ fn codes(src: &str) -> Vec<&'static str> {
     check_source(src).1.iter().map(|d| d.code).collect()
 }
 
-const RAFT: &str = "examples/raft/raft.tato";
-const BROKEN: &str = "examples/raft/broken_demo.tato";
+const RAFT: &str = "examples/raft/raft.tater";
+const BROKEN: &str = "examples/raft/broken_demo.tater";
 
 #[test]
 fn raft_checks_tests_and_runs() {
@@ -38,7 +38,7 @@ fn raft_checks_tests_and_runs() {
     for r in &results {
         assert!(r.result.is_ok(), "test {} failed: {:?}", r.name, r.result);
     }
-    let mut i = tato::interp::Interp::new(&src, &items);
+    let mut i = tater::interp::Interp::new(&src, &items);
     assert_eq!(i.run_main().unwrap().to_string(), "Ok(())");
     let out = i.output.join("\n");
     for line in [
@@ -64,15 +64,15 @@ fn raft_checks_tests_and_runs() {
 
 #[test]
 fn raft_cli_exit_codes_and_determinism() {
-    assert_eq!(tato(&["check", RAFT]).0, 0);
-    let (c, out) = tato(&["test", RAFT]);
+    assert_eq!(tater(&["check", RAFT]).0, 0);
+    let (c, out) = tater(&["test", RAFT]);
     assert_eq!(c, 0);
     assert!(out.contains("test result: ok. 10 passed; 0 failed"));
-    let (c, first) = tato(&["run", RAFT]);
+    let (c, first) = tater(&["run", RAFT]);
     assert_eq!(c, 0);
     assert!(first.ends_with("=> Ok(())\n"));
-    assert_eq!(tato(&["run", RAFT]).1, first, "the simulation must be deterministic");
-    let (c, out) = tato(&["view", RAFT, "--mermaid"]);
+    assert_eq!(tater(&["run", RAFT]).1, first, "the simulation must be deterministic");
+    let (c, out) = tater(&["view", RAFT, "--mermaid"]);
     assert_eq!(c, 0);
     assert_eq!(out.matches("```mermaid").count(), 3);
     assert!(out.contains("  Leader --> Follower: higher_term\n"));
@@ -107,7 +107,7 @@ fn raft_contracts_fire() {
 
 #[test]
 fn raft_broken_demo_json_matches_golden() {
-    let (c, out) = tato(&["check", "--json", BROKEN]);
+    let (c, out) = tater(&["check", "--json", BROKEN]);
     assert_eq!(c, 1);
     assert_eq!(out, read("tests/golden/raft_broken_demo.json"));
     assert_eq!(codes(&read(BROKEN)), vec!["E0505", "E0505", "E0601", "E0301", "E0301", "E0204"]);
@@ -115,7 +115,7 @@ fn raft_broken_demo_json_matches_golden() {
     assert!(out.contains("`never Committed ~> Truncated` is violated by the path Committed --overwrite--> Truncated"));
 }
 
-/// `tato fix` applies only the one mechanical fix; the machine, rule and match violations need a human.
+/// `tater fix` applies only the one mechanical fix; the machine, rule and match violations need a human.
 #[test]
 fn raft_broken_demo_fix_round_trip() {
     let src = read(BROKEN);
@@ -124,7 +124,7 @@ fn raft_broken_demo_fix_round_trip() {
     assert!(fixed.contains("fn trace(line: Text) -> Unit uses {io} {"));
     assert!(!fixed.contains("uses {time}"), "the rule-blocked fix must not be applied");
     assert_eq!(codes(&fixed), vec!["E0505", "E0505", "E0601", "E0301", "E0204"]);
-    let (c, out) = tato(&["fix", "--dry-run", BROKEN]);
+    let (c, out) = tater(&["fix", "--dry-run", BROKEN]);
     assert_eq!(c, 1);
     assert!(out.ends_with("1 safe edit(s) would be applied\n"));
 }

@@ -1,10 +1,10 @@
 //! The examples/nuthatch showcase: the indexer must check, test and run clean through the same
-//! library path the CLI uses, and broken_demo.tato must stay broken with a stable JSON snapshot.
+//! library path the CLI uses, and broken_demo.tater must stay broken with a stable JSON snapshot.
 
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use tato::{check_source, fix_source, run_tests};
+use tater::{check_source, fix_source, run_tests};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -14,8 +14,8 @@ fn read(rel: &str) -> String {
     fs::read_to_string(root().join(rel)).unwrap()
 }
 
-fn tato(args: &[&str]) -> (i32, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_tato")).args(args).current_dir(root()).output().unwrap();
+fn tater(args: &[&str]) -> (i32, String) {
+    let o = Command::new(env!("CARGO_BIN_EXE_tater")).args(args).current_dir(root()).output().unwrap();
     (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into())
 }
 
@@ -23,8 +23,8 @@ fn codes(src: &str) -> Vec<&'static str> {
     check_source(src).1.iter().map(|d| d.code).collect()
 }
 
-const INDEXER: &str = "examples/nuthatch/indexer.tato";
-const BROKEN: &str = "examples/nuthatch/broken_demo.tato";
+const INDEXER: &str = "examples/nuthatch/indexer.tater";
+const BROKEN: &str = "examples/nuthatch/broken_demo.tater";
 
 #[test]
 fn indexer_checks_tests_and_runs() {
@@ -37,7 +37,7 @@ fn indexer_checks_tests_and_runs() {
     for r in &results {
         assert!(r.result.is_ok(), "test {} failed: {:?}", r.name, r.result);
     }
-    let mut i = tato::interp::Interp::new(&src, &items);
+    let mut i = tater::interp::Interp::new(&src, &items);
     assert_eq!(i.run_main().unwrap().to_string(), "Ok(())");
     let out = i.output.join("\n");
     assert!(out.contains("balances (USDC), supply 7950000:"));
@@ -52,14 +52,14 @@ fn indexer_checks_tests_and_runs() {
 
 #[test]
 fn indexer_cli_exit_codes() {
-    assert_eq!(tato(&["check", INDEXER]).0, 0);
-    let (c, out) = tato(&["test", INDEXER]);
+    assert_eq!(tater(&["check", INDEXER]).0, 0);
+    let (c, out) = tater(&["test", INDEXER]);
     assert_eq!(c, 0);
     assert!(out.contains("test result: ok. 7 passed; 0 failed"));
-    let (c, out) = tato(&["run", INDEXER]);
+    let (c, out) = tater(&["run", INDEXER]);
     assert_eq!(c, 0);
     assert!(out.ends_with("=> Ok(())\n"));
-    let (c, out) = tato(&["view", INDEXER, "--mermaid"]);
+    let (c, out) = tater(&["view", INDEXER, "--mermaid"]);
     assert_eq!(c, 0);
     assert!(out.contains("Cancelled --> [*]"));
 }
@@ -84,13 +84,13 @@ fn indexer_contracts_fire() {
 
 #[test]
 fn broken_demo_json_matches_golden() {
-    let (c, out) = tato(&["check", "--json", BROKEN]);
+    let (c, out) = tater(&["check", "--json", BROKEN]);
     assert_eq!(c, 1);
     assert_eq!(out, read("tests/golden/nuthatch_broken_demo.json"));
     assert_eq!(codes(&read(BROKEN)), vec!["E0601", "E0301", "E0301", "E0204"]);
 }
 
-/// `tato fix` applies only the one mechanical fix; the rule violation and the missing arm need a human.
+/// `tater fix` applies only the one mechanical fix; the rule violation and the missing arm need a human.
 #[test]
 fn broken_demo_fix_round_trip() {
     let src = read(BROKEN);
@@ -105,13 +105,13 @@ fn broken_demo_fix_round_trip() {
 fn effect_fix_downgraded_when_a_rule_forbids_it() {
     let base = "fn p() -> Unit uses {io} { io.print(1) }\nfn apply_x() -> Unit { p() }\n";
     let d = check_source(base).1;
-    assert_eq!(d[0].fixes[0].applicability, tato::diag::Applicability::Safe);
+    assert_eq!(d[0].fixes[0].applicability, tater::diag::Applicability::Safe);
     let ruled = format!("rule \"pure\": forbid effect io in \"apply_*\"\n{}", base);
     let d = check_source(&ruled).1;
     let e = d.iter().find(|d| d.code == "E0301").unwrap();
-    assert_eq!(e.fixes[0].applicability, tato::diag::Applicability::Suggested);
+    assert_eq!(e.fixes[0].applicability, tater::diag::Applicability::Suggested);
     assert!(e.notes.iter().any(|n| n.0.contains("would violate rule \"pure\"")));
     let other = format!("rule \"pure\": forbid effect net in \"apply_*\"\n{}", base);
     let d = check_source(&other).1;
-    assert_eq!(d[0].fixes[0].applicability, tato::diag::Applicability::Safe);
+    assert_eq!(d[0].fixes[0].applicability, tater::diag::Applicability::Safe);
 }

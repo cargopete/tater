@@ -1,4 +1,4 @@
-//! `tato view`: the human view. Signatures, effects, contracts, rules and machines; no bodies.
+//! `tater view`: the human view. Signatures, effects, contracts, rules and machines; no bodies.
 
 use crate::ast::*;
 

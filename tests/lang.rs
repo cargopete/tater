@@ -3,8 +3,8 @@
 
 use std::fs;
 use std::path::PathBuf;
-use tato::diag::Applicability;
-use tato::{check_json, check_source, fix_source, run_tests};
+use tater::diag::Applicability;
+use tater::{check_json, check_source, fix_source, run_tests};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -26,7 +26,7 @@ fn golden(name: &str) -> String {
 
 #[test]
 fn examples_check_clean_and_tests_pass() {
-    let ex = files("examples", "tato");
+    let ex = files("examples", "tater");
     assert!(ex.len() >= 2);
     for p in ex {
         let src = fs::read_to_string(&p).unwrap();
@@ -42,10 +42,10 @@ fn examples_check_clean_and_tests_pass() {
 
 #[test]
 fn examples_run_main() {
-    for p in files("examples", "tato") {
+    for p in files("examples", "tater") {
         let src = fs::read_to_string(&p).unwrap();
         let items = check_source(&src).0.unwrap();
-        let mut i = tato::interp::Interp::new(&src, &items);
+        let mut i = tater::interp::Interp::new(&src, &items);
         let v = i.run_main().unwrap_or_else(|d| panic!("{}: {:?}", p.display(), d));
         assert_eq!(v.to_string(), "Ok(())");
         assert!(!i.output.is_empty());
@@ -54,9 +54,9 @@ fn examples_run_main() {
 
 #[test]
 fn shop_run_uses_net_stub() {
-    let src = fs::read_to_string(root().join("examples/shop.tato")).unwrap();
+    let src = fs::read_to_string(root().join("examples/shop.tater")).unwrap();
     let items = check_source(&src).0.unwrap();
-    let mut i = tato::interp::Interp::new(&src, &items);
+    let mut i = tater::interp::Interp::new(&src, &items);
     i.run_main().unwrap();
     assert_eq!(i.output[0], "[net.post stub] would POST 500 to https://pay.example/charge");
     assert_eq!(i.output.last().unwrap(), "Paid");
@@ -64,7 +64,7 @@ fn shop_run_uses_net_stub() {
 
 #[test]
 fn type_mismatch() {
-    assert_eq!(codes(&golden("type_mismatch.tato")), vec!["E0201"]);
+    assert_eq!(codes(&golden("type_mismatch.tater")), vec!["E0201"]);
     assert_eq!(codes("fn f(x: Int) -> Bool { x + true }"), vec!["E0201", "E0201"]);
     assert_eq!(codes("fn f() -> Int { if true { 1 } else { \"a\" } }"), vec!["E0201"]);
     assert!(codes("fn f() -> Option<Int> { None }").is_empty());
@@ -80,7 +80,7 @@ fn no_null_no_any() {
 
 #[test]
 fn non_exhaustive_match_has_suggested_fix() {
-    let src = golden("non_exhaustive.tato");
+    let src = golden("non_exhaustive.tater");
     let (_, d) = check_source(&src);
     assert_eq!(d.len(), 2);
     assert!(d.iter().all(|d| d.code == "E0204"));
@@ -89,7 +89,7 @@ fn non_exhaustive_match_has_suggested_fix() {
         assert_eq!(x.fixes.len(), 1);
         assert_eq!(x.fixes[0].applicability, Applicability::Suggested);
     }
-    // Suggested fixes are not applied by `tato fix`...
+    // Suggested fixes are not applied by `tater fix`...
     assert_eq!(fix_source(&src).1, 0);
     // ...but applying them by hand makes the match exhaustive.
     let mut edits: Vec<_> = d.iter().flat_map(|d| d.fixes[0].edits.clone()).collect();
@@ -107,7 +107,7 @@ fn non_exhaustive_match_has_suggested_fix() {
 
 #[test]
 fn undeclared_effect() {
-    let d = check_source(&golden("host_effects.tato")).1;
+    let d = check_source(&golden("host_effects.tater")).1;
     assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), vec!["E0301", "E0301"]);
     assert!(d[0].message.contains("`time.now`"));
     assert_eq!(d[0].fixes[0].edits[0].insert, ", time");
@@ -119,7 +119,7 @@ fn undeclared_effect() {
 
 #[test]
 fn effects_are_checked_transitively_through_signatures() {
-    let src = golden("effect_chain.tato");
+    let src = golden("effect_chain.tater");
     assert_eq!(codes(&src), vec!["E0301"]);
     let (fixed, n) = fix_source(&src);
     assert_eq!(n, 2, "fix walks the chain: relay first, then top");
@@ -129,14 +129,14 @@ fn effects_are_checked_transitively_through_signatures() {
 
 #[test]
 fn forbidden_effect_rule_is_transitive() {
-    let d = check_source(&golden("forbidden_rule.tato")).1;
+    let d = check_source(&golden("forbidden_rule.tater")).1;
     assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), vec!["E0601", "E0601"]);
     assert!(d[0].message.contains("transitively, via `lookup` -> `fetch_rate` -> `net.post`"), "{}", d[0].message);
     assert!(d[1].message.contains("`tax_a`"));
     // `tax_?` does not match `tax_ab`.
     assert!(!d.iter().any(|d| d.message.contains("tax_ab")));
     // The spec example: a pure-looking price fn that calls `charge` breaks the rule.
-    let shop = fs::read_to_string(root().join("examples/shop.tato")).unwrap();
+    let shop = fs::read_to_string(root().join("examples/shop.tater")).unwrap();
     let bad = shop.replace("{ Money { cents: unit.cents * qty } }", "{ charge(unit)?; Money { cents: unit.cents * qty } }");
     let c = codes(&bad);
     assert!(c.contains(&"E0601"), "{:?}", c);
@@ -144,7 +144,7 @@ fn forbidden_effect_rule_is_transitive() {
 
 #[test]
 fn machine_never_violated() {
-    let d = check_source(&golden("never_violated.tato")).1;
+    let d = check_source(&golden("never_violated.tater")).1;
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].code, "E0505");
     assert!(d[0].message.contains("Cancelled --reopen--> Draft --pay--> Paid --ship--> Shipped"));
@@ -152,14 +152,14 @@ fn machine_never_violated() {
 
 #[test]
 fn machine_unreachable_and_stuck_states() {
-    let d = check_source(&golden("unreachable_state.tato")).1;
+    let d = check_source(&golden("unreachable_state.tater")).1;
     assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), vec!["E0501", "E0501"]);
     assert_eq!(codes("machine M {\n states A, B, C\n initial A\n final C\n on go: A -> B\n on end: A -> C\n}"), vec!["E0502"]);
 }
 
 #[test]
 fn machine_final_duplicate_and_unknown() {
-    assert_eq!(codes(&golden("machine_misc.tato")), vec!["E0504", "E0503", "E0506"]);
+    assert_eq!(codes(&golden("machine_misc.tater")), vec!["E0504", "E0503", "E0506"]);
 }
 
 #[test]
@@ -172,12 +172,12 @@ fn machine_events_typecheck() {
 
 #[test]
 fn contracts_static() {
-    assert_eq!(codes(&golden("contracts.tato")), vec!["E0401", "E0402"]);
+    assert_eq!(codes(&golden("contracts.tater")), vec!["E0401", "E0402"]);
 }
 
 #[test]
 fn contract_failure_at_runtime() {
-    let src = fs::read_to_string(root().join("tests/runtime/contract_fail.tato")).unwrap();
+    let src = fs::read_to_string(root().join("tests/runtime/contract_fail.tater")).unwrap();
     let (items, d) = check_source(&src);
     assert!(d.is_empty(), "{:?}", d);
     let items = items.unwrap();
@@ -186,7 +186,7 @@ fn contract_failure_at_runtime() {
     assert_eq!(got, vec![Some("E0403"), Some("E0404"), Some("E0405"), None]);
     let e = r[0].result.as_ref().unwrap_err();
     assert!(e.notes[0].0.contains("qty = 0"));
-    let mut i = tato::interp::Interp::new(&src, &items);
+    let mut i = tater::interp::Interp::new(&src, &items);
     assert_eq!(i.run_main().unwrap_err().code, "E0403");
 }
 
@@ -194,7 +194,7 @@ fn contract_failure_at_runtime() {
 fn runtime_errors_are_diagnostics() {
     let run = |s: &str| {
         let items = check_source(s).0.unwrap();
-        let mut i = tato::interp::Interp::new(s, &items);
+        let mut i = tater::interp::Interp::new(s, &items);
         i.run_main().map_err(|d| d.code)
     };
     assert_eq!(run("fn main() -> Int { 1 / 0 }"), Err("E0406"));
@@ -209,8 +209,8 @@ fn runtime_errors_are_diagnostics() {
 
 #[test]
 fn syntax_errors() {
-    assert_eq!(codes(&golden("syntax_error.tato")), vec!["E0101"]);
-    assert_eq!(codes(&golden("line_comment.tato")), vec!["E0104"]);
+    assert_eq!(codes(&golden("syntax_error.tater")), vec!["E0101"]);
+    assert_eq!(codes(&golden("line_comment.tater")), vec!["E0104"]);
     assert_eq!(codes("fn f() -> Text { \"abc }"), vec!["E0102"]);
     assert_eq!(codes("fn f() -> Int { 1 @ 2 }"), vec!["E0103"]);
     assert_eq!(codes("fn f() -> Int { 99999999999999999999 }"), vec!["E0105"]);
@@ -227,7 +227,7 @@ fn record_literal_not_parsed_in_if_head() {
 
 #[test]
 fn names_and_misc_type_errors() {
-    let c = codes(&golden("names.tato"));
+    let c = codes(&golden("names.tater"));
     for want in ["E0207", "E0203", "E0302", "E0206", "E0202", "E0209", "E0208", "E0602"] {
         assert!(c.contains(&want), "missing {} in {:?}", want, c);
     }
@@ -237,7 +237,7 @@ fn names_and_misc_type_errors() {
 #[test]
 fn golden_json_snapshots() {
     let update = std::env::var("UPDATE_GOLDEN").is_ok();
-    let cases = files("tests/golden", "tato");
+    let cases = files("tests/golden", "tater");
     assert!(cases.len() >= 10);
     for p in cases {
         let src = fs::read_to_string(&p).unwrap();
@@ -258,18 +258,18 @@ fn golden_json_snapshots() {
 #[test]
 fn golden_matches_spec_sample() {
     let want = concat!(
-        r#"{"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tato","span":{"start":{"line":28,"col":3,"byte":730},"end":{"line":28,"col":33,"byte":760}},"notes":[{"message":"`charge` declares `uses {net}` here","span":{"start":{"line":23,"col":48,"byte":583},"end":{"line":23,"col":58,"byte":593}}}],"fixes":[{"title":"declare the effect on `checkout`","applicability":"safe","edits":[{"span":{"start":{"line":27,"col":72,"byte":725},"end":{"line":27,"col":72,"byte":725}},"insert":" uses {net}"}]}],"explain":"tato explain E0301"}"#,
+        r#"{"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tater","span":{"start":{"line":28,"col":3,"byte":730},"end":{"line":28,"col":33,"byte":760}},"notes":[{"message":"`charge` declares `uses {net}` here","span":{"start":{"line":23,"col":48,"byte":583},"end":{"line":23,"col":58,"byte":593}}}],"fixes":[{"title":"declare the effect on `checkout`","applicability":"safe","edits":[{"span":{"start":{"line":27,"col":72,"byte":725},"end":{"line":27,"col":72,"byte":725}},"insert":" uses {net}"}]}],"explain":"tater explain E0301"}"#,
         "\n",
         r#"{"summary":{"errors":1,"warnings":0,"ok":false}}"#,
         "\n"
     );
-    assert_eq!(check_json("shop.tato", &golden("shop.tato")), want);
+    assert_eq!(check_json("shop.tater", &golden("shop.tater")), want);
 }
 
 #[test]
 fn fix_round_trip_for_every_safe_fix() {
     let mut n_cases = 0;
-    for p in files("tests/golden", "tato") {
+    for p in files("tests/golden", "tater") {
         let src = fs::read_to_string(&p).unwrap();
         let (_, d) = check_source(&src);
         let safe: Vec<&str> = d.iter().filter(|d| d.fixes.iter().any(|f| f.applicability == Applicability::Safe)).map(|d| d.code).collect();
@@ -292,7 +292,7 @@ fn fix_round_trip_for_every_safe_fix() {
 
 #[test]
 fn every_code_has_an_explain_page() {
-    let known: Vec<&str> = tato::explain::CODES.iter().map(|c| c.code).collect();
+    let known: Vec<&str> = tater::explain::CODES.iter().map(|c| c.code).collect();
     // Every code the compiler can emit (any "E0nnn" literal in src/) has an entry.
     let mut used = std::collections::BTreeSet::new();
     for p in files("src", "rs") {
@@ -308,14 +308,14 @@ fn every_code_has_an_explain_page() {
     for c in &used {
         assert!(known.contains(&c.as_str()), "code {} has no explain page", c);
     }
-    for c in tato::explain::CODES {
+    for c in tater::explain::CODES {
         assert!(used.contains(c.code), "explain page {} is for a code nothing emits", c.code);
         assert!(c.text.len() > 40 && !c.slug.is_empty());
-        let r = tato::explain::render(c.code).unwrap();
+        let r = tater::explain::render(c.code).unwrap();
         // docs/explain/<code>.md mirrors the embedded text exactly.
         let doc =
             fs::read_to_string(root().join("docs/explain").join(format!("{}.md", c.code))).unwrap_or_else(|_| panic!("missing docs/explain/{}.md", c.code));
-        assert_eq!(doc, r, "docs/explain/{}.md is stale; regenerate with `tato explain {}`", c.code, c.code);
+        assert_eq!(doc, r, "docs/explain/{}.md is stale; regenerate with `tater explain {}`", c.code, c.code);
         // code ranges
         let range = &c.code[..3];
         assert!(["E01", "E02", "E03", "E04", "E05", "E06"].contains(&range));
@@ -324,7 +324,7 @@ fn every_code_has_an_explain_page() {
 
 #[test]
 fn glob_matching() {
-    use tato::check::glob_match;
+    use tater::check::glob_match;
     assert!(glob_match("price_*", "price_total"));
     assert!(glob_match("*", "x"));
     assert!(glob_match("a?c", "abc"));

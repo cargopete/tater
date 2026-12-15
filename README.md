@@ -1,24 +1,31 @@
-# tato
+# Tater
 
-**tato** is a small, agent-first programming language: a static checker plus a
-tree-walking interpreter in one Rust crate (deps: `serde`, `serde_json`).
+**The language agents write and read.**
 
-It is our pre-launch prediction of the agent-first programming language
-[Lauren Tan (@poteto)](https://x.com/poteto) announced she is building ("the language you
-choose is a form of agent harness", 9 Dec 2026), written down as a working v0.1 before
-hers ships, so we can grade our guesses against the real thing. It is a guess and an
-homage, not affiliated with her or her language. The thesis: **the compiler is the
-reviewer.** Agents write the code; the checker turns "is this change acceptable?"
-into mechanical answers with stable codes and machine-applicable fixes, and a human
-audits the *shape* of a program (types, effects, contracts, machines, rules) with
-`tato view` instead of reading bodies.
+Tater is a typed language for agents, and its agents are **tots**. The compiler is the reviewer: it
+proves what a tot can do (which tools, which effects, which state transitions) before it runs, and it
+answers every mistake with a stable code and a machine-applicable fix, so an agent can repair its own
+code in one pass and a human reviews the *shape* of a program with `tater view` instead of its bodies.
 
-There is no LLM or agent primitive in the language. It is a language for agents to
-write, not for writing agents.
+```tater
+/// Route a ticket to a lane. This tot may call a model and read orders, and nothing else.
+tot triage(t: Ticket) -> Lane uses {model, orders} {
+  think "Which lane does this ticket belong in? {t.body}"
+}
+```
 
-## Showcase: Raft in tato (`examples/raft/`)
+That snippet is the target syntax: `tot`, `think` and user-declared effects are on the
+[roadmap](https://github.com/cargopete/tater/issues/15) and do not parse yet. What runs today is the
+core underneath them: a static checker (types, effects, contracts, state machines, project rules) and a
+tree-walking interpreter, in one Rust crate whose only dependencies are `serde` and `serde_json`.
 
-The core of the [Raft consensus algorithm](https://raft.github.io/raft.pdf), rewritten in tato so the
+Inspired by the ideas of [Lauren Tan (@poteto)](https://x.com/poteto), in particular that the language
+you choose is a form of agent harness. Tater is an independent project, not affiliated with her or her
+work. It was renamed in December 2026; see the [CHANGELOG](CHANGELOG.md).
+
+## Showcase: Raft in Tater (`examples/raft/`)
+
+The core of the [Raft consensus algorithm](https://raft.github.io/raft.pdf), rewritten in Tater so the
 compiler reviews the parts that make consensus hard:
 
 - **Machines with `never` invariants, proven at check time**: `Role` (Follower / Candidate / Leader /
@@ -32,22 +39,22 @@ compiler reviews the parts that make consensus hard:
   `io`, `net` and `time`, checked transitively. Only `main` prints.
 - **A deterministic partition scenario**: two stale leaders, a truncated uncommitted write, the election
   restriction refusing a stale candidate, log backtracking, Figure 8. All three servers converge on one log.
-- **`broken_demo.tato`**: five classic Raft bugs (forgetting `votedFor` on restart, overwriting committed
-  entries, a wall clock in the core, an undeclared effect, an unhandled `InstallSnapshot`). `tato check --json`
-  catches all of them; `tato fix` repairs only the one that is safe to repair mechanically.
+- **`broken_demo.tater`**: five classic Raft bugs (forgetting `votedFor` on restart, overwriting committed
+  entries, a wall clock in the core, an undeclared effect, an unhandled `InstallSnapshot`). `tater check --json`
+  catches all of them; `tater fix` repairs only the one that is safe to repair mechanically.
 
 ```sh
 cargo build --release
-./target/release/tato test  examples/raft/raft.tato               # test result: ok. 10 passed; 0 failed
-./target/release/tato run   examples/raft/raft.tato               # 48 messages delivered, 11 lost to partitions
-./target/release/tato view  examples/raft/raft.tato --mermaid     # 3 machines, 6 rules, 68 contracts
-./target/release/tato check --json examples/raft/broken_demo.tato # 6 errors, on purpose
+./target/release/tater test  examples/raft/raft.tater               # test result: ok. 10 passed; 0 failed
+./target/release/tater run   examples/raft/raft.tater               # 48 messages delivered, 11 lost to partitions
+./target/release/tater view  examples/raft/raft.tater --mermaid     # 3 machines, 6 rules, 68 contracts
+./target/release/tater check --json examples/raft/broken_demo.tater # 6 errors, on purpose
 ```
 
 ```
-$ tato check examples/raft/broken_demo.tato
+$ tater check examples/raft/broken_demo.tater
 error[E0505] never-violated: `never Granted ~> Open` is violated by the path Granted --restart--> Open
-  --> broken_demo.tato:15:3
+  --> broken_demo.tater:15:3
 ```
 
 See [examples/raft/README.md](examples/raft/README.md) for the scenario trace, the Mermaid diagrams and
@@ -56,47 +63,47 @@ an honest list of simplifications.
 ## Showcase: `examples/nuthatch/`
 
 A mini Nuthatch-style on-chain indexer and Polymarket order-lifecycle alert engine written
-in tato: event sum types with exhaustive `match`, an order `machine` and an indexer
+in Tater: event sum types with exhaustive `match`, an order `machine` and an indexer
 `machine` with `never` safety invariants, pure handlers with `requires`/`ensures`
 (supply conservation, no negative balances, fills never exceed size), effectful
 `uses {io}`/`uses {net}` boundary functions, and `rule`s that forbid effects in handlers.
-`broken_demo.tato` breaks those rules on purpose so you can watch `tato check --json`
-catch it and `tato fix` repair the safe part. See [examples/nuthatch/README.md](examples/nuthatch/README.md).
+`broken_demo.tater` breaks those rules on purpose so you can watch `tater check --json`
+catch it and `tater fix` repair the safe part. See [examples/nuthatch/README.md](examples/nuthatch/README.md).
 
 ```sh
 cargo build --release
-./target/release/tato run  examples/nuthatch/indexer.tato
-./target/release/tato check --json examples/nuthatch/broken_demo.tato
+./target/release/tater run  examples/nuthatch/indexer.tater
+./target/release/tater check --json examples/nuthatch/broken_demo.tater
 ```
 
 ## Quickstart
 
 ```sh
 cargo build --release
-./target/release/tato check examples/shop.tato        # ok: shop.tato checks clean
-./target/release/tato test  examples/shop.tato        # runs every `test` block
-./target/release/tato run   examples/shop.tato        # runs `main`, contracts on
-./target/release/tato view  examples/shop.tato --mermaid
-./target/release/tato check tests/golden/shop.tato --json   # NDJSON diagnostics
-./target/release/tato fix   tests/golden/shop.tato --dry-run
-./target/release/tato explain E0301
+./target/release/tater check examples/shop.tater        # ok: shop.tater checks clean
+./target/release/tater test  examples/shop.tater        # runs every `test` block
+./target/release/tater run   examples/shop.tater        # runs `main`, contracts on
+./target/release/tater view  examples/shop.tater --mermaid
+./target/release/tater check tests/golden/shop.tater --json   # NDJSON diagnostics
+./target/release/tater fix   tests/golden/shop.tater --dry-run
+./target/release/tater explain E0301
 cargo test                                            # the whole suite
 ```
 
 | Command | Does |
 |---|---|
-| `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
-| `tato run <file>` | Check, then run `main` with contracts enabled |
-| `tato test <file> [--json]` | Check, then run every `test` block |
-| `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
-| `tato explain <code>` | Long-form explanation and example fix for a code |
-| `tato fix <file> [--dry-run]` | Apply all `safe` fixes in place, repeating until none are left (`--dry-run` prints a diff) |
+| `tater check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
+| `tater run <file>` | Check, then run `main` with contracts enabled |
+| `tater test <file> [--json]` | Check, then run every `test` block |
+| `tater view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
+| `tater explain <code>` | Long-form explanation and example fix for a code |
+| `tater fix <file> [--dry-run]` | Apply all `safe` fixes in place, repeating until none are left (`--dry-run` prints a diff) |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 
 ## Language tour
 
-```tato
+```tater
 type Money = { cents: Int }                 // records
 type Event = Pay | Ship | Cancel            // sum types (variants may carry values: Circle(Int))
 
@@ -135,7 +142,7 @@ test "paid orders ship, cancelled orders do not" {
 }
 ```
 
-(The `//` comments above are for this README only; tato itself rejects `//` with E0104.)
+(The `//` comments above are for this README only; Tater itself rejects `//` with E0104.)
 
 **Types.** `Int` (i64, overflow is a runtime error), `Bool`, `Text`, `Unit`, records,
 sum types, machines, and built-in `Option<T>`, `Result<T, E>`, `List<T>`. No `any`, no
@@ -175,7 +182,7 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
 
 Lists are processed by recursion over an index with `list.get`; see
-`examples/events.tato`, which replays a list of events through the `Order` machine.
+`examples/events.tater`, which replays a list of events through the `Order` machine.
 
 **Machines** generate a sum type (states are its variants, `Order.Draft` or bare
 `Draft` in patterns) and one function per event. The checker rejects unreachable
@@ -192,28 +199,28 @@ message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.p
 `--json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,
 then code), then a summary line. Lines/cols are 1-based, `byte` is 0-based, `end` is
 exclusive. Each diagnostic has a stable `code`, a `slug`, notes, and fixes with
-`applicability` `safe` (apply without review; `tato fix` does) or `suggested` (review first).
+`applicability` `safe` (apply without review; `tater fix` does) or `suggested` (review first).
 
 ```json
-{"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tato","span":{...},"notes":[...],"fixes":[{"title":"declare the effect on `checkout`","applicability":"safe","edits":[{"span":{...},"insert":" uses {net}"}]}],"explain":"tato explain E0301"}
+{"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tater","span":{...},"notes":[...],"fixes":[{"title":"declare the effect on `checkout`","applicability":"safe","edits":[{"span":{...},"insert":" uses {net}"}]}],"explain":"tater explain E0301"}
 {"summary":{"errors":1,"warnings":0,"ok":false}}
 ```
 
 **Fix round-trip guarantee:** for every diagnostic with a `safe` fix, applying the fix and
-re-checking removes that diagnostic, and `tato fix` reaches a clean file. `cargo test`
-enforces this over every golden case (`tests/golden/*.tato`, snapshots in `*.json`;
+re-checking removes that diagnostic, and `tater fix` reaches a clean file. `cargo test`
+enforces this over every golden case (`tests/golden/*.tater`, snapshots in `*.json`;
 regenerate with `UPDATE_GOLDEN=1 cargo test`).
 
 Codes never change meaning. Ranges: `E01xx` syntax, `E02xx` types, `E03xx` effects,
 `E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules. Every code has an
-explain page, embedded in the binary (`tato explain <code>`) and mirrored in
+explain page, embedded in the binary (`tater explain <code>`) and mirrored in
 `docs/explain/<code>.md`; a test fails if any emitted code lacks one.
 
 ## Non-goals for v0.1
 
 No user generics, traits, closures or higher-order functions; no mutation or loops; no
 modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
-LSP or concurrency; no FFI beyond the host bindings; no LLM primitives.
+LSP or concurrency; no FFI beyond the host bindings.
 
 ## Layout
 
@@ -223,8 +230,8 @@ src/parser.rs  recursive descent       src/interp.rs   interpreter + runtime con
 src/ast.rs     AST                     src/view.rs     human view / Mermaid
 src/diag.rs    diagnostics, NDJSON     src/explain.rs  code table + explain texts
 src/lib.rs     check/fix/test API      src/main.rs     CLI
-examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
+examples/      shop.tater (spec example + main), events.tater (lists + machine replay)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
-               nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
-tests/         lang.rs, cli.rs, nuthatch.rs, raft.rs, golden/, runtime/
+               nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see docs/history/PHASE2.md)
+tests/         lang.rs, cli.rs, nuthatch.rs, raft.rs, brand.rs, golden/, runtime/
 ```

@@ -1,8 +1,8 @@
 [package]
-name = "tato"
+name = "tater"
 version = "0.1.0"
 edition = "2021"
-description = "tato: a small agent-first language (checker + interpreter)"
+description = "Tater: the language agents write and read (checker + interpreter)"
 license = "MIT"
 
 [dependencies]
@@ -10,9 +10,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [[bin]]
-name = "tato"
+name = "tater"
 path = "src/main.rs"
 
 [lib]
-name = "tato"
+name = "tater"
 path = "src/lib.rs"
