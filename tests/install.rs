@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
-const CARGO_ROUTE: &str = "cargo install --locked --git https://github.com/cargopete/tato --bin tato";
+const CARGO_ROUTE: &str = "cargo install --locked --git https://github.com/cargopete/tato tato";
 
 /// Serves the files in `dir`. Anything else is a 404 with a body, which is what GitHub sends.
 fn serve(dir: PathBuf) -> String {

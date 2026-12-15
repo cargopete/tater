@@ -40,7 +40,7 @@ nothing if they differ. `TATO_VERSION` picks a release and `TATO_INSTALL_DIR` a 
 toolchain you can build it instead:
 
 ```sh
-cargo install --locked --git https://github.com/cargopete/tato --bin tato
+cargo install --locked --git https://github.com/cargopete/tato tato
 ```
 
 Not `cargo install tato`: that name on crates.io belongs to an unrelated crate.
