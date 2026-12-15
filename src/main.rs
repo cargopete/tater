@@ -1,9 +1,13 @@
+mod scaffold;
+
 use std::process::ExitCode;
 use tato::diag::{render_human, render_json, to_json, Applicability, LineMap};
 
 const USAGE: &str = "tato v0.1: an agent-first language
 
 usage:
+  tato --version                 print the version
+  tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
   tato run <file>                check, then run `main` with contracts enabled
   tato test <file> [--json]      check, then run every `test` block
@@ -13,11 +17,18 @@ usage:
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
       [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
+  tato fix <file> [--dry-run]    apply all `safe` fixes in place (or print a diff)
+  tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
+  tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
+        println!("tato {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
@@ -25,6 +36,26 @@ fn main() -> ExitCode {
         eprintln!("{}", USAGE);
         return ExitCode::from(2);
     };
+    if *cmd == "new" {
+        if pos.len() > 2 {
+            eprintln!("`tato new` takes one name\n\n{}", USAGE);
+            return ExitCode::from(2);
+        }
+        return match scaffold::create(std::path::Path::new(arg)) {
+            Ok(()) => {
+                let dir = arg.trim_end_matches('/');
+                println!(
+                    "created {}\n\n  cd {}\n  tato run main.tato\n  tato test main.tato\n\nThen try the two things README.md asks you to break.",
+                    dir, dir
+                );
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{}", e);
+                ExitCode::from(2)
+            }
+        };
+    }
     if *cmd == "explain" {
         return match tato::explain::render(arg) {
             Some(t) => {
@@ -32,7 +63,10 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             None => {
-                eprintln!("unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules", arg);
+                eprintln!(
+                    "unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules, E07xx tools",
+                    arg
+                );
                 ExitCode::from(1)
             }
         };
@@ -127,13 +161,48 @@ fn main() -> ExitCode {
             }
             exit
         }
-        "view" | "run" | "test" if !diags.is_empty() => {
+        "view" | "run" | "test" | "schema" | "call" if !diags.is_empty() => {
             report(&diags);
             ExitCode::from(1)
         }
         "view" => {
             print!("{}", tato::view::render(&src, items.as_ref().unwrap(), has("--mermaid")));
             ExitCode::SUCCESS
+        }
+        "schema" => {
+            println!("{}", serde_json::to_string_pretty(&tato::tool_schemas(items.as_ref().unwrap())).unwrap());
+            ExitCode::SUCCESS
+        }
+        "call" => {
+            let items = items.unwrap();
+            let names: Vec<&str> = tato::tools(&items).map(|f| f.name.as_str()).collect();
+            let Some(tool) = pos.get(2).and_then(|n| tato::tools(&items).find(|f| f.name == *n)) else {
+                eprintln!("usage: tato call <file> <tool> [json]; tools in {}: {}", file, if names.is_empty() { "none".to_string() } else { names.join(", ") });
+                return ExitCode::from(2);
+            };
+            let call = tato::call_tool(&src, &items, tool, pos.get(3).copied().unwrap_or("{}"));
+            for line in &call.output {
+                eprintln!("{}", line);
+            }
+            match call.result {
+                Ok(tato::ToolResult::Ok(v)) => {
+                    println!("{}", v);
+                    ExitCode::SUCCESS
+                }
+                Ok(tato::ToolResult::Err(e)) => {
+                    println!("{}", e);
+                    eprintln!("tool `{}` returned Err", tool.name);
+                    ExitCode::from(1)
+                }
+                Err(d) => {
+                    if json {
+                        print!("{}", render_json(&[d], &file, &src));
+                    } else {
+                        eprintln!("{}", render_human(&d, &file, &src));
+                    }
+                    ExitCode::from(1)
+                }
+            }
         }
         "run" => {
             let items = items.unwrap();

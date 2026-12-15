@@ -377,7 +377,7 @@ fn every_code_has_an_explain_page() {
         assert_eq!(doc, r, "docs/explain/{}.md is stale; regenerate with `tato explain {}`", c.code, c.code);
         // code ranges
         let range = &c.code[..3];
-        assert!(["E01", "E02", "E03", "E04", "E05", "E06"].contains(&range));
+        assert!(["E01", "E02", "E03", "E04", "E05", "E06", "E07"].contains(&range));
     }
 }
 

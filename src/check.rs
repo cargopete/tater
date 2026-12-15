@@ -122,6 +122,8 @@ pub struct Checker<'a> {
     sigs: HashMap<String, Sig>,
     rules: Vec<&'a Rule>,
     /// The last variant of each sum type, where another could be added.
+    /// Every item, to find the declaration behind a named type.
+    items: &'a [Item],
     variants: HashMap<String, Span>,
     /// Who calls each fn, for those who need to know.
     callers: OnceCell<HashMap<&'a str, Vec<&'a FnDecl>>>,
@@ -149,6 +151,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         sigs: HashMap::new(),
         variants: HashMap::new(),
         rules: items.iter().filter_map(|it| if let Item::Rule(r) = it { Some(r) } else { None }).collect(),
+        items,
         callers: OnceCell::new(),
         words: OnceCell::new(),
         free: RefCell::default(),
@@ -243,8 +246,11 @@ impl<'a> Checker<'a> {
                     self.err("E0207", f.name_span, msg, self.duplicate_fn(f));
                     continue;
                 }
-                let params = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
+                let params: Vec<Ty> = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
                 let ret = self.resolve(&f.ret, &type_names);
+                if f.tool {
+                    self.check_tool(f, &params, &ret);
+                }
                 if let Some(u) = &f.uses {
                     for (i, (e, s)) in u.effects.iter().enumerate() {
                         if !EFFECTS.contains(&e.as_str()) {
@@ -469,6 +475,83 @@ impl<'a> Checker<'a> {
             found.push(d);
         }
         self.diags.extend(found);
+    }
+
+    fn check_tool(&mut self, f: &FnDecl, params: &[Ty], ret: &Ty) {
+        if f.doc.is_empty() {
+            let kw = self.src[..f.name_span.start].rfind("tool").unwrap_or(f.name_span.start);
+            let line_start = self.src[..kw].rfind('\n').map_or(0, |i| i + 1);
+            let indent: String = self.src[line_start..kw].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+            let doc = format!("{}/// Describe what `{}` does and when to call it.\n", indent, f.name);
+            let fixes = vec![Fix::suggested(format!("add a `///` doc above `{}`", f.name), vec![Edit::insert(line_start, doc)])];
+            self.err("E0701", f.name_span, format!("tool `{}` has no `///` doc; it is the description a model reads to decide when to call it", f.name), fixes);
+        }
+        let sites = f.params.iter().zip(params).map(|(p, t)| (format!("parameter `{}`", p.name), p.ty.span, t, &p.ty));
+        for (what, span, ty, expr) in sites.chain(std::iter::once(("the return type".to_string(), f.ret.span, ret, &f.ret))) {
+            if let Some(bad) = self.nested_option(ty, &mut BTreeSet::new()) {
+                let fixes = self.encodable_fix(expr, &mut BTreeSet::new()).into_iter().collect();
+                self.err(
+                    "E0702",
+                    span,
+                    format!("tool `{}` cannot cross the JSON boundary: {} contains `{}`, whose `None` and `Some` would both encode as null", f.name, what, bad),
+                    fixes,
+                );
+            }
+        }
+    }
+
+    /// A `suggested` rewrite of the first `Option<Option<_>>` or `Option<Unit>` reachable from `t`, searched the way
+    /// `nested_option` searches: `Option<Option<T>>` becomes `Option<T>`, and `Option<Unit>` becomes `Option<Bool>`.
+    fn encodable_fix(&self, t: &TypeExpr, seen: &mut BTreeSet<String>) -> Option<Fix> {
+        let slice = |s: Span| self.src[s.start..s.end].to_string();
+        if t.name == "Option" && t.args.len() == 1 {
+            let inner = &t.args[0];
+            if inner.name == "Option" && inner.args.len() == 1 {
+                let edit = Edit::replace(t.span, format!("Option<{}>", slice(inner.args[0].span)));
+                return Some(Fix::suggested(format!("replace `{}` with `Option<{}>`", slice(t.span), slice(inner.args[0].span)), vec![edit]));
+            }
+            if inner.name == "Unit" {
+                return Some(Fix::suggested("replace `Option<Unit>` with `Option<Bool>`", vec![Edit::replace(t.span, "Option<Bool>")]));
+            }
+        }
+        for a in &t.args {
+            if let Some(fix) = self.encodable_fix(a, seen) {
+                return Some(fix);
+            }
+        }
+        if seen.insert(t.name.clone()) {
+            let decl = self.items.iter().find_map(|it| match it {
+                Item::Type(d) if d.name == t.name => Some(d),
+                _ => None,
+            });
+            if let Some(d) = decl {
+                let inner: Vec<&TypeExpr> = match &d.body {
+                    TypeBody::Record(fs) => fs.iter().map(|f| &f.ty).collect(),
+                    TypeBody::Sum(vs) => vs.iter().flat_map(|v| v.fields.iter()).collect(),
+                };
+                for e in inner {
+                    if let Some(fix) = self.encodable_fix(e, seen) {
+                        return Some(fix);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// The first `Option<Option<_>>` or `Option<Unit>` reachable from `t`, through record fields and variant payloads.
+    fn nested_option(&self, t: &Ty, seen: &mut BTreeSet<String>) -> Option<Ty> {
+        match t {
+            Ty::Option(inner) if matches!(**inner, Ty::Option(_) | Ty::Unit) => Some(t.clone()),
+            Ty::Option(x) | Ty::List(x) => self.nested_option(x, seen),
+            Ty::Result(a, b) => self.nested_option(a, seen).or_else(|| self.nested_option(b, seen)),
+            Ty::Named(n) if seen.insert(n.clone()) => {
+                let fields = self.records.get(n).into_iter().flatten().map(|(_, t)| t);
+                let payloads = self.sums.get(n).into_iter().flatten().flat_map(|(_, ts)| ts);
+                fields.chain(payloads).find_map(|t| self.nested_option(t, seen))
+            }
+            _ => None,
+        }
     }
 
     fn check_machine(&mut self, m: &Machine) {

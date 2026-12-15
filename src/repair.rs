@@ -5,7 +5,7 @@
 use crate::diag::{Diag, Edit, Fix, Span};
 use crate::lexer::{Tok, Token, FOREIGN, KEYWORDS};
 
-pub const ITEMS: &[&str] = &["type", "fn", "machine", "rule", "test"];
+pub const ITEMS: &[&str] = &["type", "fn", "tool", "machine", "rule", "test"];
 
 /// What the parser needed at the token it stopped on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,7 +38,7 @@ impl Want {
         match self {
             Want::Punct(t) | Want::Kw(t) => format!("`{}`", t),
             Want::Body(why) => format!("`{{` {}", why),
-            Want::Item => "an item (`type`, `fn`, `machine`, `rule` or `test`)".into(),
+            Want::Item => "an item (`type`, `fn`, `tool`, `machine`, `rule` or `test`)".into(),
             Want::Name | Want::Binding => "a snake_case name".into(),
             Want::Type | Want::Upper => "an UpperCamelCase name".into(),
             Want::Text => "a string literal".into(),

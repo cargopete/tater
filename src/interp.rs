@@ -135,6 +135,16 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// Call fn `name` with decoded arguments, contracts on. The caller checks that it exists.
+    pub fn call_named(&mut self, name: &str, args: Vec<Value>) -> Result<Value, Diag> {
+        let f = self.fns[name];
+        big_stack(|| match self.call_fn(f, args, f.name_span) {
+            Ok(v) => Ok(v),
+            Err(Ctrl::Fail(d)) => Err(d),
+            Err(Ctrl::Propagate(v)) => Ok(Value::Variant("Err".into(), vec![v])),
+        })
+    }
+
     pub fn run_test(&mut self, t: &Test) -> Result<(), Diag> {
         big_stack(|| self.run_test_inner(t))
     }

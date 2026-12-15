@@ -1,20 +1,69 @@
 # tato
 
-**tato** is a small, agent-first programming language: a static checker plus a
-tree-walking interpreter in one Rust crate (deps: `serde`, `serde_json`).
+**The language agents write and read.**
 
-It is our pre-launch prediction of the agent-first programming language
-[Lauren Tan (@poteto)](https://x.com/poteto) announced she is building ("the language you
-choose is a form of agent harness", 9 Dec 2026), written down as a working v0.1 before
-hers ships, so we can grade our guesses against the real thing. It is a guess and an
-homage, not affiliated with her or her language. The thesis: **the compiler is the
-reviewer.** Agents write the code; the checker turns "is this change acceptable?"
-into mechanical answers with stable codes and machine-applicable fixes, and a human
-audits the *shape* of a program (types, effects, contracts, machines, rules) with
-`tato view` instead of reading bodies.
+tato is a typed language for agents, and its agents are **tots**. The compiler is the reviewer: before
+anything runs it works out which effects a function can reach and which states a tot can end up in, and
+holds the code to what its signatures and machines say. Every mistake gets a stable code, and `tato fix`
+applies the repairs that need no review. A human reads the *shape* of a program (types, effects,
+contracts, machines, rules) with `tato view` instead of reading bodies.
 
-There is no LLM or agent primitive in the language. It is a language for agents to
-write, not for writing agents.
+```tato
+/// Route a ticket to a lane. This tot may call a model and read orders, and nothing else.
+tot triage(t: Ticket) -> Lane uses {model, orders} {
+  think "Which lane does this ticket belong in? {t.body}"
+}
+```
+
+That is where it is going. `tot`, `think` and user-declared effects are on the [roadmap](docs/roadmap.md)
+and do not parse yet. What runs today is the core underneath them: a static checker and a tree-walking
+interpreter, in one Rust crate (deps: `serde`, `serde_json`).
+
+Inspired by the ideas of [Lauren Tan (@poteto)](https://x.com/poteto), in particular that the language you
+choose is a form of agent harness. tato is an independent project, with no affiliation.
+
+## Quickstart
+
+macOS or Linux, on arm64 or x86_64:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/cargopete/tato/main/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+tato new hello-tot
+cd hello-tot
+tato run main.tato     # hello, world. I am a tot.
+tato test main.tato    # test result: ok. 3 passed; 0 failed
+```
+
+The installer downloads one binary, checks it against the SHA-256 published beside it, and installs
+nothing if they differ. `TATO_VERSION` picks a release and `TATO_INSTALL_DIR` a directory. With a Rust
+toolchain you can build it instead:
+
+```sh
+cargo install --locked --git https://github.com/cargopete/tato
+```
+
+Not `cargo install tato`: that name on crates.io belongs to an unrelated crate.
+
+Now break it. Delete ` uses {io}` from `greet` in `main.tato`. The function still prints, but its
+signature no longer says so, and the compiler will not have it:
+
+```
+$ tato check main.tato
+error[E0301] effect-not-declared: fn `greet` calls `io.print`, which uses `io`, but `greet` declares no effects
+  --> main.tato:25:3
+   |
+25 |   io.print(think_reply(name));
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = fix (safe): declare the effect on `greet`
+   = see: tato explain E0301
+
+1 error(s) in main.tato
+
+$ tato fix main.tato
+main.tato:25:3 E0301 (safe): declare the effect on `greet`
+applied 1 safe edit(s) to main.tato
+```
 
 ## Showcase: Raft in tato (`examples/raft/`)
 
@@ -69,7 +118,9 @@ cargo build --release
 ./target/release/tato check --json examples/nuthatch/broken_demo.tato
 ```
 
-## Quickstart
+## Commands
+
+From a checkout:
 
 ```sh
 cargo build --release
@@ -85,6 +136,7 @@ cargo test                                            # the whole suite
 
 | Command | Does |
 |---|---|
+| `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
 | `tato run <file>` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json]` | Check, then run every `test` block |
@@ -92,6 +144,9 @@ cargo test                                            # the whole suite
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
+| `tato fix <file> [--dry-run]` | Apply all `safe` fixes in place, repeating until none are left (`--dry-run` prints a diff) |
+| `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
+| `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 
@@ -184,6 +239,27 @@ states (E0501), stuck non-final states (E0502), transitions out of final states 
 duplicate `(state, event)` pairs (E0504), violated `never A ~> B` properties with the
 offending path printed (E0505), and unknown states (E0506).
 
+**Tools** are functions declared with `tool` instead of `fn`. Inside tato they are ordinary
+functions; they are also exported across a JSON boundary, with a schema derived from their types.
+
+```tato
+/// Look up an order by id. Read-only.
+tool lookup_order(id: Int) -> Result<Order, Text> requires id > 0 { ... }
+```
+
+```sh
+tato schema examples/tools/orders.tato                         # name, description, inputSchema, outputSchema
+tato call examples/tools/orders.tato lookup_order '{"id": 1001}'
+tato call examples/tools/orders.tato lookup_order '{"id": "1001"}'   # E0703 at `$.id`
+```
+
+The `///` doc is the tool's description and is required (E0701). Records become objects with
+exactly their fields (an `Option` field may be omitted), machine states and payload-free variants
+become strings, `V(x)` becomes `{"V": x}` and `V(x, y)` becomes `{"V": [x, y]}`. Types with no single
+JSON form (`Option<Option<T>>`, `Option<Unit>`) are rejected in tool signatures (E0702). For a tool
+returning `Result`, `tato call` prints the `Ok` value and exits 0, or prints the `Err` value and exits 1.
+Pure tools are annotated `readOnlyHint`. See `examples/tools/orders.tato`.
+
 **Rules** `rule "name": forbid effect E in "glob"` fail the build (E0601) when any function
 whose name matches the glob (`*`, `?`) has effect E directly or transitively; the
 message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.post\``.
@@ -220,7 +296,7 @@ With hundreds of errors in one file, or many megabytes of source, the compiler s
 after a fixed amount of work and offers the remaining fixes untried. `safe` is then not proven.
 
 Codes never change meaning. Ranges: `E01xx` syntax, `E02xx` types, `E03xx` effects,
-`E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules. Every code has an
+`E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules, `E07xx` tools. Every code has an
 explain page, embedded in the binary (`tato explain <code>`) and mirrored in
 `docs/explain/<code>.md`; a test fails if any emitted code lacks one.
 
@@ -245,11 +321,13 @@ llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -st -n 1000 -p 
 
 No user generics, traits, closures or higher-order functions; no mutation or loops; no
 modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
-LSP or concurrency; no FFI beyond the host bindings; no LLM primitives.
+LSP or concurrency; no FFI beyond the host bindings.
 
 ## Layout
 
 ```
+install.sh     checksummed installer   scripts/        release binaries, the quickstart on clean machines
+src/scaffold.rs `tato new`, which writes examples/hello-tot/
 src/lexer.rs   tokens + spans          src/check.rs    types, effects, contracts, machines, rules
 src/parser.rs  recursive descent       src/interp.rs   interpreter + runtime contracts
 src/ast.rs     AST                     src/view.rs     human view / Mermaid
@@ -258,9 +336,11 @@ src/repair.rs  fixes for syntax errors src/check/      fixits.rs: fixes for what
 src/recover.rs tries them, all errors  src/fix.rs      applies them
 src/grammar.rs grammar exports         docs/grammar/   the grammar and its exports
 src/lib.rs     check/fix/test API      src/main.rs     CLI
+src/schema.rs  tool JSON Schema, JSON encode/decode
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
+               tools/ (typed tools: `tato schema`, `tato call`)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
-tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, golden/, runtime/,
-               fixeval/ (broken programs, and each after one pass of fixes)
+tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, golden/, runtime/,
+               schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
