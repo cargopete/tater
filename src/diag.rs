@@ -191,6 +191,9 @@ pub struct JNote {
 #[derive(Serialize)]
 pub struct JEdit {
     pub span: JSpan,
+    /// What stands at `span` now, for readers that cannot count bytes and writers that want to be sure of the place.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub delete: String,
     pub insert: String,
 }
 
@@ -220,6 +223,9 @@ impl LineMap {
         let (l2, c2) = self.line_col(s.end);
         JSpan { start: JPos { line: l1, col: c1, byte: s.start }, end: JPos { line: l2, col: c2, byte: s.end } }
     }
+    pub fn jedit(&self, e: &Edit) -> JEdit {
+        JEdit { span: self.jspan(e.span), delete: self.src[e.span.start..e.span.end].to_string(), insert: e.insert.clone() }
+    }
 }
 
 pub fn to_json(d: &Diag, file: &str, lm: &LineMap) -> JDiag {
@@ -234,11 +240,7 @@ pub fn to_json(d: &Diag, file: &str, lm: &LineMap) -> JDiag {
         fixes: d
             .fixes
             .iter()
-            .map(|f| JFix {
-                title: f.title.clone(),
-                applicability: f.applicability.as_str(),
-                edits: f.edits.iter().map(|e| JEdit { span: lm.jspan(e.span), insert: e.insert.clone() }).collect(),
-            })
+            .map(|f| JFix { title: f.title.clone(), applicability: f.applicability.as_str(), edits: f.edits.iter().map(|e| lm.jedit(e)).collect() })
             .collect(),
         explain: format!("tato explain {}", d.code),
     }

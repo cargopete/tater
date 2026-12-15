@@ -114,6 +114,23 @@ fn safe_fixes_remove_their_error_and_add_none() {
     assert!(n > 80, "only {} safe fixes tried", n);
 }
 
+/// A page says what kind of fix to expect, or that there is none and why.
+#[test]
+fn explain_pages_tell_of_the_fixes() {
+    let mut levels: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (_, src) in broken().iter().chain(&programs("tests/golden")).chain(&programs("examples")) {
+        for d in check_source(src).1 {
+            levels.entry(d.code).or_default().extend(d.fixes.iter().map(|f| f.applicability.as_str()));
+        }
+    }
+    for c in explain::CODES {
+        assert_eq!(c.text.contains("There is no mechanical fix"), NO_FIX.contains(&c.code), "{}", c.code);
+        for level in levels.get(c.code).into_iter().flatten() {
+            assert!(c.text.contains(&format!("`{}`", level)), "{} has a {} fix and its page does not say so", c.code, level);
+        }
+    }
+}
+
 /// Damages `src` the way slips do: a word lost, doubled, swapped, replaced or misspelt, or the end cut off.
 fn damage(src: &str, words: &[String], rng: &mut Rng) -> String {
     let toks: Vec<_> = tato::lexer::lex(src).unwrap().into_iter().filter(|t| t.span.start < t.span.end).map(|t| t.span).collect();
