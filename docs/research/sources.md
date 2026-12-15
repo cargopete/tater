@@ -24,7 +24,7 @@ The evidence also goes against one plan. [#22] looks for cheaper syntax, but the
 
 ## Lauren Tan (@poteto)
 
-On 9 December she [said](https://x.com/poteto/status/2130810986537885779) that she is making a programming language, because "the language you choose is a form of agent harness". No design, syntax, name or date was public at the time of reading. What follows comes from what she says about working with agents, not from her language.
+On 9 December she [said](https://x.com/poteto/status/2130810986537885779) that she is making a programming language, because "the language you choose is a form of agent harness". No design, syntax, name or date could be found at the time of reading. What follows comes from what she says about working with agents, not from her language.
 
 ### Posts and talks
 
@@ -63,7 +63,7 @@ On 9 December she [said](https://x.com/poteto/status/2130810986537885779) that s
 
 ## Armin Ronacher
 
-[A Language For Agents](https://lucumr.pocoo.org/2026/2/9/a-language-for-agents/), from February, is the most useful single list of what agents need from a language that turned up. [A Language For Nobody](https://lucumr.pocoo.org/2026/12/13/a-language-for-nobody/), from 13 December, looks at what has been built since.
+[A Language For Agents](https://lucumr.pocoo.org/2026/2/9/a-language-for-agents/), from February, is the most useful list found of what agents need from a language. [A Language For Nobody](https://lucumr.pocoo.org/2026/12/13/a-language-for-nobody/), from 13 December, looks at what has been built since.
 
 | Idea | Why it matters to an agent | In tato |
 |---|---|---|
@@ -169,7 +169,7 @@ The claim that terse languages are cheaper comes from a widely cited comparison 
 For tato this means:
 
 - **Hold [#22] until the bench says otherwise.** Count the tokens, but do not change the syntax to save them until tato-bench shows the saving on tasks of a real size.
-- **tato starts behind.** No model has seen it, and unpopular languages do worse. `tato guide` ([#38]) is the cheapest way to catch up, and its effect can be measured.
+- **tato starts behind.** No model was trained on it, and unpopular languages do worse. `tato guide` ([#38]) is the cheapest way to catch up, and its effect can be measured.
 - **Spend on checks.** The gain in Akita's data came from tests. That is the direction of [#72], [#65] and [#63].
 - **[#21] needs a fresh environment for each attempt**, as well as the hidden tests it already plans, and a written guess at the result before the first run.
 
@@ -200,7 +200,7 @@ For tato this means:
 
 - Likes on X are private, reposts and full reply threads need a login, and the Nitter mirrors that were tried turned automated readers away. Two replies above were seen only in search results, and say so.
 - Long posts are cut short by the public embeds they were read through. This affects the posts by Lauren Tan of 16 August, 26 October, 3, 5 and 14 November, and 3 December. Only what was visible is quoted.
-- Her two-part guide to pstack is a pair of X articles, and only [the](https://x.com/poteto/status/2094457600259842065) [previews](https://x.com/poteto/status/2097732320606507506) could be read. The skills themselves were read in full in the repository.
+- Her two-part guide to pstack is a pair of X articles, and only [the](https://x.com/poteto/status/2094457600259842065) [previews](https://x.com/poteto/status/2097732320606507506) could be read. The skills quoted here were read in the repository.
 - The detail from her AI Engineer talk comes from [an index of her talks](https://poteto.fyi/en/), and was not checked against the recording.
 - John De Goes also wrote [about languages for agents](https://x.com/jdegoes/status/2126322477395562615). Only the opening could be read, so nothing here is based on it.
 
