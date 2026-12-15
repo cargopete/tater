@@ -1,0 +1,24 @@
+title = "Stack machine"
+prompt = """
+`run(ops)` executes a program on an empty stack and returns the final stack, bottom first. `Push` puts
+a value on top. `Plus` and `Times` replace the top two values with their sum or product. `Dup` copies
+the top value, `Drop` removes it, `Swap` exchanges the top two. When an op needs more values than the
+stack holds, stop with `Underflow` and the zero-based position of that op."""
+types = [
+  'Op = Push(value: Int) | Plus | Times | Dup | Drop | Swap',
+  'VmError = Underflow(at: Int)',
+]
+fns = [
+  'run(ops: List<Op>) -> Result<List<Int>, VmError>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['run([Push(2), Push(3), Plus])', 'Ok([5])'],
+  ['run([Push(2), Dup, Times, Push(1)])', 'Ok([4, 1])'],
+  ['run([Push(1), Push(2), Push(3), Swap, Drop])', 'Ok([1, 3])'],
+  ['run([])', 'Ok([])'],
+  ['run([Push(1), Plus])', 'Err(Underflow(1))'],
+  ['run([Dup])', 'Err(Underflow(0))'],
+  ['run([Push(1), Drop, Drop, Push(2)])', 'Err(Underflow(2))'],
+]

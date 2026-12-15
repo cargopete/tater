@@ -1,0 +1,26 @@
+fn area(shape: Shape) -> Int {
+  match shape {
+    Circle(radius) => radius * radius * 355 / 113,
+    Rect(width, height) => width * height,
+    Square(side) => side * side
+  }
+}
+
+fn area_from(shapes: List<Shape>, i: Int) -> Int {
+  match list.get(shapes, i) {
+    Some(shape) => area(shape) + area_from(shapes, i + 1),
+    None => 0
+  }
+}
+
+fn total_area(shapes: List<Shape>) -> Int {
+  area_from(shapes, 0)
+}
+
+fn scale(shape: Shape, by: Int) -> Shape {
+  match shape {
+    Circle(radius) => Circle(radius * by),
+    Rect(width, height) => Rect(width * by, height * by),
+    Square(side) => Square(side * by)
+  }
+}

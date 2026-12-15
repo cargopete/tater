@@ -1,0 +1,88 @@
+fn better(side: Side, a: Order, b: Order) -> Bool {
+  match side {
+    Buy => a.price > b.price,
+    Sell => a.price < b.price
+  }
+}
+
+fn best_from(resting: List<Order>, side: Side, i: Int, best: Option<Order>) -> Option<Order> {
+  match list.get(resting, i) {
+    Some(order) => best_from(resting, side, i + 1, if order.side != side {
+      best
+    } else {
+      match best {
+        Some(old) => if better(side, order, old) { Some(order) } else { best },
+        None => Some(order)
+      }
+    }),
+    None => best
+  }
+}
+
+fn best_price(market: Market, side: Side) -> Option<Int> {
+  match best_from(market.resting, side, 0, None) {
+    Some(order) => Some(order.price),
+    None => None
+  }
+}
+
+fn with_qty(order: Order, qty: Int) -> Order {
+  Order { id: order.id, side: order.side, price: order.price, qty: qty }
+}
+
+/// The resting orders with the one for `id` cut down to `qty`, or gone when that is 0.
+fn resize_from(resting: List<Order>, id: Int, qty: Int, i: Int, done: List<Order>) -> List<Order> {
+  match list.get(resting, i) {
+    Some(order) => {
+      let next = if order.id != id { list.push(done, order) } else if qty == 0 { done } else { list.push(done, with_qty(order, qty)) };
+      resize_from(resting, id, qty, i + 1, next)
+    },
+    None => done
+  }
+}
+
+fn cancel(market: Market, id: Int) -> Market {
+  Market { resting: resize_from(market.resting, id, 0, 0, []), trades: market.trades }
+}
+
+fn other_side(side: Side) -> Side {
+  match side {
+    Buy => Sell,
+    Sell => Buy
+  }
+}
+
+fn crosses(order: Order, resting: Order) -> Bool {
+  match order.side {
+    Buy => order.price >= resting.price,
+    Sell => resting.price >= order.price
+  }
+}
+
+fn trade(order: Order, resting: Order, qty: Int) -> Trade {
+  match order.side {
+    Buy => Trade { buy_id: order.id, sell_id: resting.id, price: resting.price, qty: qty },
+    Sell => Trade { buy_id: resting.id, sell_id: order.id, price: resting.price, qty: qty }
+  }
+}
+
+fn place(market: Market, order: Order) -> Market {
+  let rest = Market { resting: list.push(market.resting, order), trades: market.trades };
+  if order.qty == 0 {
+    market
+  } else {
+    match best_from(market.resting, other_side(order.side), 0, None) {
+      Some(found) => if crosses(order, found) {
+        let qty = if order.qty < found.qty { order.qty } else { found.qty };
+        let after = Market {
+          resting: resize_from(market.resting, found.id, found.qty - qty, 0, []),
+          trades: list.push(market.trades, trade(order, found, qty))
+        };
+        place(after, with_qty(order, order.qty - qty))
+      } else {
+        rest
+      },
+      None => rest
+    }
+  }
+}

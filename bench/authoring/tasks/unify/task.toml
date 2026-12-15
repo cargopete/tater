@@ -1,0 +1,33 @@
+title = "Unification"
+tier = "hard"
+prompt = """
+`unified(left, right)` makes two terms equal by replacing variables with terms and returns the term both
+become, with every replaced variable replaced everywhere. Two `Fun` terms match when they have the same
+name and the same number of arguments and their arguments match pairwise, from left to right, with
+earlier replacements already applied; otherwise the error is `Clash`. A variable matches itself. When two
+different variables meet, the one with the larger id is replaced by the other. Otherwise the variable is
+replaced by the other term, unless that term contains the variable: then the error is `Occurs` with its
+id. Return the first error met. `variables(term)` lists the ids in a term in order of first appearance,
+each once."""
+types = [
+  'Term = Var(id: Int) | Fun(name: Text, args: List<Term>)',
+  'UnifyError = Clash | Occurs(id: Int)',
+]
+fns = [
+  'unified(left: Term, right: Term) -> Result<Term, UnifyError>',
+  'variables(term: Term) -> List<Int>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['unified(Fun("f", [Var(0), Var(1)]), Fun("f", [Var(1), Fun("a", [])]))', 'Ok(Fun("f", [Fun("a", []), Fun("a", [])]))'],
+  ['unified(Var(3), Var(1))', 'Ok(Var(1))'],
+  ['unified(Var(2), Var(2))', 'Ok(Var(2))'],
+  ['unified(Fun("f", [Var(0)]), Fun("g", [Var(0)]))', 'Err(Clash)'],
+  ['unified(Fun("f", [Var(0)]), Fun("f", []))', 'Err(Clash)'],
+  ['unified(Var(0), Fun("f", [Var(0)]))', 'Err(Occurs(0))'],
+  ['unified(Fun("p", [Var(0), Var(1)]), Fun("p", [Fun("f", [Var(1)]), Fun("g", [Var(0)])]))', 'Err(Occurs(1))'],
+  ['unified(Fun("p", [Var(0), Var(1), Var(2)]), Fun("p", [Fun("f", [Var(1)]), Fun("g", [Var(2)]), Fun("a", [])]))', 'Ok(Fun("p", [Fun("f", [Fun("g", [Fun("a", [])])]), Fun("g", [Fun("a", [])]), Fun("a", [])]))'],
+  ['variables(Fun("f", [Var(3), Fun("g", [Var(1), Var(3)]), Var(0)]))', '[3, 1, 0]'],
+  ['variables(Fun("a", []))', '[]'],
+]

@@ -1,0 +1,22 @@
+fn refill(bucket: Bucket, now: Int) -> Bucket {
+  if now < bucket.updated_at {
+    bucket
+  } else {
+    let full = bucket.tokens + bucket.per_second * (now - bucket.updated_at);
+    Bucket {
+      tokens: if full > bucket.capacity { bucket.capacity } else { full },
+      capacity: bucket.capacity,
+      per_second: bucket.per_second,
+      updated_at: now
+    }
+  }
+}
+
+fn take(bucket: Bucket, now: Int, cost: Int) -> Result<Bucket, Int> {
+  let ready = refill(bucket, now);
+  if ready.tokens >= cost {
+    Ok(Bucket { tokens: ready.tokens - cost, capacity: ready.capacity, per_second: ready.per_second, updated_at: ready.updated_at })
+  } else {
+    Err((cost - ready.tokens + ready.per_second - 1) / ready.per_second)
+  }
+}

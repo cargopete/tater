@@ -1,0 +1,48 @@
+fn turn_left(heading: Heading) -> Heading {
+  match heading {
+    North => West,
+    West => South,
+    South => East,
+    East => North
+  }
+}
+
+fn turn_right(heading: Heading) -> Heading {
+  match heading {
+    North => East,
+    East => South,
+    South => West,
+    West => North
+  }
+}
+
+fn forward(robot: Robot) -> Robot {
+  match robot.heading {
+    North => Robot { x: robot.x, y: robot.y + 1, heading: North },
+    East => Robot { x: robot.x + 1, y: robot.y, heading: East },
+    South => Robot { x: robot.x, y: robot.y - 1, heading: South },
+    West => Robot { x: robot.x - 1, y: robot.y, heading: West }
+  }
+}
+
+fn follow(robot: Robot, step: Move, width: Int, height: Int) -> Robot {
+  match step {
+    Left => Robot { x: robot.x, y: robot.y, heading: turn_left(robot.heading) },
+    Right => Robot { x: robot.x, y: robot.y, heading: turn_right(robot.heading) },
+    Forward => {
+      let moved = forward(robot);
+      if moved.x >= 0 && moved.x < width && moved.y >= 0 && moved.y < height { moved } else { robot }
+    }
+  }
+}
+
+fn drive_from(robot: Robot, moves: List<Move>, width: Int, height: Int, i: Int) -> Robot {
+  match list.get(moves, i) {
+    Some(step) => drive_from(follow(robot, step, width, height), moves, width, height, i + 1),
+    None => robot
+  }
+}
+
+fn drive(robot: Robot, moves: List<Move>, width: Int, height: Int) -> Robot {
+  drive_from(robot, moves, width, height, 0)
+}

@@ -1,0 +1,24 @@
+title = "Shape areas"
+prompt = """
+`area(shape)` is width times height for a rectangle, side times side for a square, and
+`radius * radius * 355 / 113` rounded down for a circle. `total_area(shapes)` adds up the areas.
+`scale(shape, by)` returns the same shape with every length multiplied by `by`."""
+types = [
+  'Shape = Circle(radius: Int) | Rect(width: Int, height: Int) | Square(side: Int)',
+]
+fns = [
+  'area(shape: Shape) -> Int',
+  'total_area(shapes: List<Shape>) -> Int',
+  'scale(shape: Shape, by: Int) -> Shape',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['area(Circle(10))', '314'],
+  ['area(Rect(3, 4))', '12'],
+  ['area(Square(5))', '25'],
+  ['total_area([Square(2), Rect(1, 3), Circle(1)])', '10'],
+  ['total_area([])', '0'],
+  ['scale(Rect(2, 3), 3)', 'Rect(6, 9)'],
+  ['scale(Circle(2), 5)', 'Circle(10)'],
+]

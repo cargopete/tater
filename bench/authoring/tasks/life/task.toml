@@ -1,0 +1,26 @@
+title = "Game of life"
+tier = "hard"
+prompt = """
+The grid is a list of rows of equal length; true is a live cell. Each cell has up to eight neighbours,
+and cells outside the grid are dead. In the next generation a live cell stays alive with two or three
+live neighbours, and a dead cell comes alive with exactly three. `next_generation(grid)` computes one
+step, `after(grid, generations)` that many steps, and `population(grid)` counts the live cells."""
+types = []
+fns = [
+  'next_generation(grid: List<List<Bool>>) -> List<List<Bool>>',
+  'after(grid: List<List<Bool>>, generations: Int) -> List<List<Bool>>',
+  'population(grid: List<List<Bool>>) -> Int',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['next_generation([[false, true, false], [false, true, false], [false, true, false]])', '[[false, false, false], [true, true, true], [false, false, false]]'],
+  ['next_generation([[true, true], [true, true]])', '[[true, true], [true, true]]'],
+  ['next_generation([[true]])', '[[false]]'],
+  ['next_generation([])', '[]'],
+  ['after([[false, true, false], [false, true, false], [false, true, false]], 2)', '[[false, true, false], [false, true, false], [false, true, false]]'],
+  ['after([[true, false]], 0)', '[[true, false]]'],
+  ['population([[true, false], [true, true]])', '3'],
+  ['population([])', '0'],
+  ['population(after([[false, true, false, false, false], [false, false, true, false, false], [true, true, true, false, false], [false, false, false, false, false], [false, false, false, false, false]], 4))', '5'],
+]

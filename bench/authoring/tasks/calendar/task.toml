@@ -1,0 +1,24 @@
+title = "Days in a month"
+prompt = """
+Gregorian calendar. `is_leap(year)` is true when the year is divisible by 4, except centuries, which
+are leap years only when divisible by 400. `days_in_month(year, month)` returns the number of days in
+the month (1 is January), or nothing when `month` is not in 1 to 12."""
+types = []
+fns = [
+  'is_leap(year: Int) -> Bool',
+  'days_in_month(year: Int, month: Int) -> Option<Int>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['is_leap(2024)', 'true'],
+  ['is_leap(1900)', 'false'],
+  ['is_leap(2000)', 'true'],
+  ['is_leap(2023)', 'false'],
+  ['days_in_month(2024, 2)', 'Some(29)'],
+  ['days_in_month(2023, 2)', 'Some(28)'],
+  ['days_in_month(2026, 11)', 'Some(30)'],
+  ['days_in_month(2026, 12)', 'Some(31)'],
+  ['days_in_month(2026, 13)', 'None'],
+  ['days_in_month(2026, 0)', 'None'],
+]

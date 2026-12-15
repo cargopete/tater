@@ -1,0 +1,26 @@
+title = "Merge time spans"
+prompt = """
+A span covers `start` up to but not including `end`, and `start` is less than `end`. `overlaps(a, b)`
+is true when the two share some time; spans that only touch do not overlap. `merge_spans(spans)` takes
+spans ordered by `start` and joins those that overlap or touch, keeping the order. `covered(spans)` is
+the total time covered by spans ordered by `start`, counting shared time once."""
+types = [
+  'Span = { start: Int, end: Int }',
+]
+fns = [
+  'overlaps(a: Span, b: Span) -> Bool',
+  'merge_spans(spans: List<Span>) -> List<Span>',
+  'covered(spans: List<Span>) -> Int',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['overlaps(Span { start: 1, end: 5 }, Span { start: 4, end: 9 })', 'true'],
+  ['overlaps(Span { start: 1, end: 5 }, Span { start: 5, end: 9 })', 'false'],
+  ['overlaps(Span { start: 6, end: 9 }, Span { start: 1, end: 5 })', 'false'],
+  ['merge_spans([Span { start: 1, end: 5 }, Span { start: 5, end: 7 }, Span { start: 9, end: 10 }])', '[Span { start: 1, end: 7 }, Span { start: 9, end: 10 }]'],
+  ['merge_spans([Span { start: 1, end: 10 }, Span { start: 2, end: 3 }])', '[Span { start: 1, end: 10 }]'],
+  ['merge_spans([])', '[]'],
+  ['covered([Span { start: 1, end: 5 }, Span { start: 4, end: 9 }, Span { start: 20, end: 21 }])', '9'],
+  ['covered([])', '0'],
+]

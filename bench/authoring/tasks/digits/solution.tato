@@ -1,0 +1,15 @@
+fn digit_sum(n: Int) -> Int {
+  if n < 10 { n } else { n - n / 10 * 10 + digit_sum(n / 10) }
+}
+
+fn reverse_onto(n: Int, done: Int) -> Int {
+  if n == 0 { done } else { reverse_onto(n / 10, done * 10 + n - n / 10 * 10) }
+}
+
+fn reversed_digits(n: Int) -> Int {
+  reverse_onto(n, 0)
+}
+
+fn is_palindrome(n: Int) -> Bool {
+  reversed_digits(n) == n
+}

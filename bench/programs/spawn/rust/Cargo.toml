@@ -1,0 +1,11 @@
+[package]
+name = "spawn"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync"] }
+
+# Not part of tato: keeps tokio out of the compiler's dependency tree.
+[workspace]

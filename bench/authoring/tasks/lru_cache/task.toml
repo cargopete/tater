@@ -1,0 +1,26 @@
+title = "Least recently used cache"
+prompt = """
+The cache is a list of entries with the most recently used last; keys are unique. `get(cache, key)`
+returns the value, or nothing when the key is absent. `touch(cache, key)` moves the entry to the end,
+or returns the cache unchanged when the key is absent. `put(cache, capacity, key, value)` stores the
+entry at the end, replacing any entry with the same key, then drops entries from the front until no
+more than `capacity` remain. `capacity` is at least 1."""
+types = [
+  'Entry = { key: Int, value: Int }',
+]
+fns = [
+  'get(cache: List<Entry>, key: Int) -> Option<Int>',
+  'touch(cache: List<Entry>, key: Int) -> List<Entry>',
+  'put(cache: List<Entry>, capacity: Int, key: Int, value: Int) -> List<Entry>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['get([Entry { key: 1, value: 10 }], 1)', 'Some(10)'],
+  ['get([], 1)', 'None'],
+  ['touch([Entry { key: 1, value: 10 }, Entry { key: 2, value: 20 }], 1)', '[Entry { key: 2, value: 20 }, Entry { key: 1, value: 10 }]'],
+  ['touch([Entry { key: 1, value: 10 }], 5)', '[Entry { key: 1, value: 10 }]'],
+  ['put([Entry { key: 1, value: 10 }, Entry { key: 2, value: 20 }], 2, 3, 30)', '[Entry { key: 2, value: 20 }, Entry { key: 3, value: 30 }]'],
+  ['put([Entry { key: 1, value: 10 }, Entry { key: 2, value: 20 }], 2, 1, 11)', '[Entry { key: 2, value: 20 }, Entry { key: 1, value: 11 }]'],
+  ['put(put(put([], 2, 1, 1), 2, 2, 2), 2, 3, 3)', '[Entry { key: 2, value: 2 }, Entry { key: 3, value: 3 }]'],
+]

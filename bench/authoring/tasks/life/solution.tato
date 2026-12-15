@@ -1,0 +1,55 @@
+fn alive(grid: List<List<Bool>>, y: Int, x: Int) -> Int {
+  match list.get(grid, y) {
+    Some(row) => if list.get(row, x) == Some(true) { 1 } else { 0 },
+    None => 0
+  }
+}
+
+fn three(grid: List<List<Bool>>, y: Int, x: Int) -> Int {
+  alive(grid, y, x - 1) + alive(grid, y, x) + alive(grid, y, x + 1)
+}
+
+fn next_cell(grid: List<List<Bool>>, y: Int, x: Int, live: Bool) -> Bool {
+  let around = three(grid, y - 1, x) + three(grid, y, x) + three(grid, y + 1, x) - alive(grid, y, x);
+  around == 3 || live && around == 2
+}
+
+fn next_row(grid: List<List<Bool>>, y: Int, row: List<Bool>, x: Int, done: List<Bool>) -> List<Bool> {
+  match list.get(row, x) {
+    Some(live) => next_row(grid, y, row, x + 1, list.push(done, next_cell(grid, y, x, live))),
+    None => done
+  }
+}
+
+fn next_rows(grid: List<List<Bool>>, y: Int, done: List<List<Bool>>) -> List<List<Bool>> {
+  match list.get(grid, y) {
+    Some(row) => next_rows(grid, y + 1, list.push(done, next_row(grid, y, row, 0, []))),
+    None => done
+  }
+}
+
+fn next_generation(grid: List<List<Bool>>) -> List<List<Bool>> {
+  next_rows(grid, 0, [])
+}
+
+fn after(grid: List<List<Bool>>, generations: Int) -> List<List<Bool>> {
+  if generations <= 0 { grid } else { after(next_generation(grid), generations - 1) }
+}
+
+fn row_population(row: List<Bool>, x: Int) -> Int {
+  match list.get(row, x) {
+    Some(live) => (if live { 1 } else { 0 }) + row_population(row, x + 1),
+    None => 0
+  }
+}
+
+fn population_from(grid: List<List<Bool>>, y: Int) -> Int {
+  match list.get(grid, y) {
+    Some(row) => row_population(row, 0) + population_from(grid, y + 1),
+    None => 0
+  }
+}
+
+fn population(grid: List<List<Bool>>) -> Int {
+  population_from(grid, 0)
+}
