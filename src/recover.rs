@@ -259,27 +259,29 @@ struct Mender<'a> {
 
 /// Every error in `src`, given what the checker says if it got that far.
 pub fn diagnose(src: &str, checked: Option<Vec<Diag>>) -> Vec<Diag> {
-    let mut budget = BUDGET;
+    within(BUDGET, src, checked)
+}
+
+fn within(mut budget: usize, src: &str, checked: Option<Vec<Diag>>) -> Vec<Diag> {
     let mut out = run(src, checked, &mut budget);
     let before = tally(&out);
     let mut tried: Vec<(Vec<Edit>, Tally)> = vec![];
     for d in &mut out {
         for (i, f) in d.fixes.iter_mut().enumerate().filter(|(_, f)| f.applicability == Applicability::Safe) {
             // `safe` promises that the error goes away and that no other comes in its place.
-            let known = tried.iter().position(|(e, _)| *e == f.edits);
-            let after = match known {
-                Some(k) => &tried[k].1,
-                None if budget > 0 => {
-                    tried.push((f.edits.clone(), tally(&run(&splice(src, &f.edits.iter().collect::<Vec<_>>()), None, &mut budget))));
-                    &tried[tried.len() - 1].1
+            if budget > 0 && !tried.iter().any(|(e, _)| *e == f.edits) {
+                let left = run(&splice(src, &f.edits.iter().collect::<Vec<_>>()), None, &mut budget);
+                // A trial that was cut short has not seen every error.
+                if budget > 0 {
+                    tried.push((f.edits.clone(), tally(&left)));
                 }
+            }
+            let Some((_, after)) = tried.iter().find(|(e, _)| *e == f.edits) else {
                 // Out of time: a fix that is only part of a longer one is the kind that breaks the promise.
-                None => {
-                    if i > 0 {
-                        f.applicability = Applicability::Suggested;
-                    }
-                    continue;
+                if i > 0 {
+                    f.applicability = Applicability::Suggested;
                 }
+                continue;
             };
             let of = |t: &Tally, k: &(&'static str, String)| t.get(k).copied().unwrap_or(0);
             let key = (d.code, d.message.clone());
@@ -589,6 +591,21 @@ impl Mender<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whenever the time runs out, no second fix may look safer than it does with all the time in the world.
+    #[test]
+    fn a_trial_that_was_cut_short_is_no_proof() {
+        let states = "  states Queued, Running, Done\n";
+        let src = format!("machine Job {{\n{}{}  initial Queued\n  final Done\n  on start: Queued -> Running\n  on abort: _ -> Done\n}}\n", states, states);
+        let safe = |budget: usize| {
+            let others = within(budget, &src, None).into_iter().flat_map(|d| d.fixes.into_iter().skip(1));
+            others.filter(|f| f.applicability == Applicability::Safe).map(|f| f.edits).collect::<Vec<_>>()
+        };
+        let all = safe(usize::MAX);
+        for budget in (0..50_000).step_by(100) {
+            assert!(safe(budget).iter().all(|f| all.contains(f)), "{} is too little to tell", budget);
+        }
+    }
 
     /// Edits made one after another have to come to the same as all of them at once, or fixes would garble programs.
     #[test]
