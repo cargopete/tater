@@ -216,8 +216,8 @@ On an Apple M5 Pro, [full results here](bench/results/2026-12-15-m5-pro.md):
 
 | | tato | Python | TypeScript | Rust |
 |---|---:|---:|---:|---:|
-| Type-check the same program, 100k lines of tato | 83.0 ms | 348 ms (`ty`) | 244 ms (`tsc`) | 1,180 ms (`rustc`) |
-| Source to first output, types checked | 1.87 ms | 31.5 ms | 117 ms | 58.4 ms |
+| Type-check the same program, 100k lines of tato | 75.3 ms | 325 ms (`ty`) | 218 ms (`tsc`) | 1,090 ms (`rustc`) |
+| Source to first output, types checked | 1.66 ms | 29.8 ms | 116 ms | 52.4 ms |
 | Model-written programs that compile first try | 78/80 | 79/80 | 80/80 | 80/80 |
 
 The speed is the front end's: nothing here generates code, and tato's checker has less to do than the others.
