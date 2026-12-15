@@ -10,7 +10,7 @@
 set -eu
 
 repo=https://github.com/cargopete/tato
-from_source="With a Rust toolchain: cargo install --locked --git $repo"
+from_source="With a Rust toolchain: cargo install --locked --git $repo --bin tato"
 
 die() {
   echo "tato was not installed: $*" >&2
