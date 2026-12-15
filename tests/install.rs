@@ -155,14 +155,15 @@ fn a_checksum_mismatch_installs_nothing_and_keeps_the_old_binary() {
     let m = Machine::new("mismatch");
     m.pretend("Linux", "x86_64", "exit 1");
     m.publish("x86_64-unknown-linux-musl", &this_tato());
-    let mut tampered = this_tato();
-    *tampered.last_mut().unwrap() ^= 1;
-    fs::write(m.dir.join("release/tato-x86_64-unknown-linux-musl"), tampered).unwrap();
+    let ran = m.dir.join("ran");
+    let swapped = format!("#!/bin/sh\ntouch '{}'\n", ran.display());
+    fs::write(m.dir.join("release/tato-x86_64-unknown-linux-musl"), swapped).unwrap();
 
     let (code, out) = m.install();
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("tato was not installed: checksum mismatch"), "{out}");
     m.assert_nothing_installed("mismatch");
+    assert!(!ran.exists(), "ran a binary that failed its checksum");
 
     fs::write(m.bin().join("tato"), "old").unwrap();
     assert_eq!(m.install().0, 1);
