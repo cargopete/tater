@@ -9,6 +9,8 @@ pub mod interp;
 pub mod jit;
 pub mod lexer;
 pub mod parser;
+#[cfg(feature = "tots")]
+pub mod tots;
 pub mod view;
 
 use diag::{Applicability, Diag};

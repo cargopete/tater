@@ -85,10 +85,12 @@ pub struct Interp<'a> {
     depth: usize,
 }
 
-/// Deep recursion is the only loop in tato, so evaluate on a thread with a large stack.
+/// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
+pub(crate) const STACK: usize = 1 << 30;
+
 fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|s| {
-        std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, f).expect("spawn interpreter thread").join().expect("interpreter thread panicked")
+        std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, f).expect("spawn interpreter thread").join().expect("interpreter thread panicked")
     })
 }
 
