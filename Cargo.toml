@@ -5,9 +5,23 @@ edition = "2021"
 description = "tato: a small agent-first language (checker + interpreter)"
 license = "MIT"
 
+[features]
+default = ["jit", "tots"]
+# `tato run --jit`: the Cranelift backend. Needs rustc 1.97 or newer.
+jit = ["dep:cranelift-codegen", "dep:cranelift-frontend", "dep:cranelift-jit", "dep:cranelift-module", "dep:cranelift-native"]
+# `tato::tots`: the green-task runtime.
+tots = ["dep:bumpalo", "dep:crossbeam-deque"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+bumpalo = { version = "3", optional = true }
+cranelift-codegen = { version = "0.138", optional = true }
+cranelift-frontend = { version = "0.138", optional = true }
+cranelift-jit = { version = "0.138", optional = true }
+cranelift-module = { version = "0.138", optional = true }
+cranelift-native = { version = "0.138", optional = true }
+crossbeam-deque = { version = "0.8", optional = true }
 
 [[bin]]
 name = "tato"

@@ -1,10 +1,12 @@
-//! tato: a small agent-first language. Checker, interpreter, test runner, human view and fixer.
+//! tato: a small agent-first language. Checker, interpreter, JIT, test runner, human view and fixer.
 
 pub mod ast;
 pub mod check;
 pub mod diag;
 pub mod explain;
 pub mod interp;
+#[cfg(feature = "jit")]
+pub mod jit;
 pub mod lexer;
 pub mod parser;
 pub mod view;
@@ -102,10 +104,16 @@ pub struct TestOutcome {
 
 /// Run every `test` block (contracts enabled). Assumes the program checked clean.
 pub fn run_tests(src: &str, items: &[ast::Item]) -> Vec<TestOutcome> {
+    run_tests_with(src, items, None)
+}
+
+/// As `run_tests`, with compiled functions for the interpreter to use.
+pub fn run_tests_with(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>) -> Vec<TestOutcome> {
     let mut out = vec![];
     for it in items {
         if let ast::Item::Test(t) = it {
             let mut i = interp::Interp::new(src, items);
+            i.native = native;
             out.push(TestOutcome { name: t.name.clone(), result: i.run_test(t) });
         }
     }
