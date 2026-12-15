@@ -1,0 +1,35 @@
+# Both the JIT and the runtime for tots depend on the processor, and a plain `cargo test` leaves the JIT out.
+name: native
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: JIT and tots (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: uname -sm && rustc --version
+      - run: cargo test --locked --all-features
+      - name: Optimised, with 5,000 random programs
+        run: cargo test --locked --release --all-features --test jit --test tots -- --nocapture
+        env:
+          TATO_FUZZ: 5000
