@@ -20,7 +20,7 @@ Start with these five. None of them waits for another issue.
 | [#53] Swap an effect's handler in a test | A test cannot control the clock or the network, and fault runs ([#65]) wait for it |
 | [#51] Laws in a file the tot cannot touch | A tot that can edit a contract can always get to green by deleting it |
 
-The evidence also goes against one plan. [#22] looks for cheaper syntax, but two people measured whether shorter code costs an agent less, and neither found a clear link. What did help was tests. See [Measurements](#measurements).
+The evidence also goes against one plan. [#22] looks for cheaper syntax, but the two measurements made on larger tasks found no clear link between shorter code and lower cost. What did help was tests. See [Measurements](#measurements).
 
 ## Lauren Tan (@poteto)
 
@@ -137,7 +137,7 @@ On 26 November Mark Kretschmann (mark_k) [asked](https://x.com/mark_k/status/212
 - **Go further than Rust.** Mark's answer, also seen only in search results, is that such a language could do more, with formal verification as the example ([#62]).
 - **Use one that exists.** Scott Hanselman's whole reply was ["c#"](https://x.com/shanselman/status/2126377018866762161). It is the strongest objection here: models already know C#. tato-bench ([#21]) has to answer it with numbers.
 
-A month earlier Matt Pocock [wished for](https://x.com/mattpocockuk/status/2114407583167705279) a language "As fast as Rust", with "As little design space as Go" and "the strictest type/verification system ever written". Lauren Tan [quoted the post](https://x.com/poteto/status/2114608724312752550), but the three goals are his, not hers. For tato, the second one means a single layout ([#55]) and a grammar small enough to constrain a model with ([#18]).
+A month earlier Matt Pocock [wished for](https://x.com/mattpocockuk/status/2114407583167705279) a language "As fast as Rust", with "As little design space as Go" and "the strictest type/verification system ever written". Lauren Tan [quoted the post](https://x.com/poteto/status/2114608724312752550), but the three goals are Pocock's, not hers. For tato, the second one means a single layout ([#55]) and a grammar small enough to constrain a model with ([#18]).
 
 ## Other languages made for agents
 
@@ -162,13 +162,13 @@ A month earlier Matt Pocock [wished for](https://x.com/mattpocockuk/status/21144
 
 Two people tested the claims that languages like this one make.
 
-[Dan Luu](https://danluu.com/pl-tokens/) had agents build larger programs in many languages. Neither dense syntax nor dynamic typing had a strong effect on success or on cost. Less popular languages tended to do worse and to cost more, though the link was weak to moderate. He also shows how one benchmark behind the opposite claim went wrong. It had no hidden tests, and one agent pointed a broken path at its own program, so every later test of that path ran that program, whatever language it was meant to test.
+The claim that terse languages are cheaper comes from a widely cited comparison in which C needed 2.6 times the tokens of Clojure, and J fewer still. [Dan Luu](https://danluu.com/pl-tokens/) points out that its problems came from Rosetta Code and averaged 109 tokens in Clojure, and had agents write a Zstd decoder and a version of Pandoc in many languages instead. There, neither dense syntax nor dynamic typing had a strong effect on success or on cost. Less popular languages tended to do worse and to cost more, though the link was weak to moderate. Luu also shows how a second comparison went wrong: one agent pointed a broken path at its own program, and every later test of that path ran that program, whatever language it was meant to test.
 
-[Fabio Akita](https://akitaonrails.com/en/2026/10/11/are-there-better-languages-for-programming-with-llms/) ran 112 attempts at one task, in seven languages with four models, and calls it a small sample. In his words, "concise language saved no tokens": Ruby used about as many as Rust with one model, and more than any other language with another. The attempts he audited had "zero compilation-error repair cycles". With tests provided, the two weaker models went from 16 correct programs to 24, which he calls descriptive, not causal.
+[Fabio Akita](https://akitaonrails.com/en/2026/10/11/are-there-better-languages-for-programming-with-llms/) ran 112 attempts at one task, in seven languages with four models, and calls it a small sample. The result: "concise language saved no tokens". Ruby used about as many as Rust with one model, and more than any other language with another. The audited attempts had "zero compilation-error repair cycles". With tests provided, the two weaker models went from 16 correct programs to 24, which Akita calls descriptive, not causal.
 
 For tato this means:
 
-- **Hold [#22] until the bench says otherwise.** Count the tokens, but do not change the syntax to save them on a theory that neither author could confirm.
+- **Hold [#22] until the bench says otherwise.** Count the tokens, but do not change the syntax to save them until tato-bench shows the saving on tasks of a real size.
 - **tato starts behind.** No model has seen it, and unpopular languages do worse. `tato guide` ([#38]) is the cheapest way to catch up, and its effect can be measured.
 - **Spend on checks.** The gain in Akita's data came from tests. That is the direction of [#72], [#65] and [#63].
 - **[#21] needs a fresh environment for each attempt**, as well as the hidden tests it already plans, and a written guess at the result before the first run.
