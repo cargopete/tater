@@ -30,18 +30,6 @@ fn main() -> ExitCode {
         eprintln!("{}", USAGE);
         return ExitCode::from(2);
     };
-    if *cmd == "explain" {
-        return match tato::explain::render(arg) {
-            Some(t) => {
-                print!("{}", t);
-                ExitCode::SUCCESS
-            }
-            None => {
-                eprintln!("unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules", arg);
-                ExitCode::from(1)
-            }
-        };
-    }
     if *cmd == "new" {
         if pos.len() > 2 {
             eprintln!("`tato new` takes one name\n\n{}", USAGE);
@@ -59,6 +47,18 @@ fn main() -> ExitCode {
             Err(e) => {
                 eprintln!("{}", e);
                 ExitCode::from(2)
+            }
+        };
+    }
+    if *cmd == "explain" {
+        return match tato::explain::render(arg) {
+            Some(t) => {
+                print!("{}", t);
+                ExitCode::SUCCESS
+            }
+            None => {
+                eprintln!("unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules", arg);
+                ExitCode::from(1)
             }
         };
     }
