@@ -225,6 +225,9 @@ fn syntax_errors() {
 fn a_hole_can_stand_for_anything() {
     assert!(codes("fn f() -> Int { match todo() { Some(x) => x, None => 0 } }").is_empty());
     assert!(codes("fn f(b: Bool) -> Int { let x = todo(); if b { x } else { todo() } }").is_empty());
+    assert!(codes("fn f() -> Int { let order = todo(); order.total }").is_empty());
+    assert!(codes("fn f() -> Result<Int, Text> { let n = todo()?; Ok(n + 1) }").is_empty());
+    assert_eq!(codes("fn f() -> Int { todo()? }"), vec!["E0208"]);
 }
 
 #[test]

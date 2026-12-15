@@ -654,7 +654,7 @@ impl<'a> Checker<'a> {
                             Ty::Unknown
                         }
                     },
-                    Ty::Unknown => Ty::Unknown,
+                    Ty::Unknown | Ty::Never => Ty::Unknown,
                     t => {
                         let at = Span::new(e.span.end - name.len(), e.span.end);
                         self.err("E0206", at, format!("type `{}` has no field `{}`", t, name), self.no_field(e, base, t, name, cx));
@@ -667,7 +667,7 @@ impl<'a> Checker<'a> {
                 let t = self.expr(inner, env, cx);
                 let (ok, er) = match t {
                     Ty::Result(a, b) => (*a, *b),
-                    Ty::Unknown => (Ty::Unknown, Ty::Unknown),
+                    Ty::Unknown | Ty::Never => (Ty::Unknown, Ty::Unknown),
                     other => {
                         let mut fixes = self.bad_try(e, inner, None, None, None);
                         if matches!(other, Ty::Option(_)) {
