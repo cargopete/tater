@@ -11,10 +11,10 @@ Neither is ready for production. Part by part:
 
 | Part | State | What is missing |
 |---|---|---|
-| Native code does what the interpreter does | Ready, for what it compiles | A run on x86-64 hardware: so far only under emulation |
+| Native code does what the interpreter does | Ready, for what it compiles | Nothing known |
 | What the JIT compiles | Spike | Every value that needs a heap, and host calls. Real programs do not get faster yet |
 | Compile speed | Spike | One core reaches a quarter of the target, and nothing is kept between runs (#24) |
-| Mailboxes and work stealing | Close | A model checker for the memory orderings, and x86-64 hardware |
+| Mailboxes and work stealing | Close | A model checker for the memory orderings |
 | Tots in tato programs | Missing | `tot`, `spawn` and `await` (#10). Today a tot is a Rust type |
 | Tots that wait for the world | Missing | Timers, I/O and model calls |
 | Tots that go wrong | Missing | Supervision, bounded mailboxes, a way to stop one that computes for ever |
@@ -69,8 +69,8 @@ Cranelift's.
 output, every test and every diagnostic: all programs in this repo, the edges written out by hand,
 and random well-typed programs. For this page that was 20,000 random programs, which called native
 code 707,013 times, without a difference. 19 mistakes made in the compiler on purpose, one at a time,
-were each caught. All of it passes on aarch64 macOS and Linux. As x86-64 it has only run under QEMU:
-every test, and 1,200 of the random programs.
+were each caught. CI runs the tests and 5,000 random programs on x86-64 and arm64, each with Linux and
+macOS (`.github/workflows/native.yml`).
 
 **What it buys.** `main` of each program in `benches/programs`, and of two examples, contracts on:
 
@@ -123,7 +123,7 @@ compiled into states.
 rings, rallies and fork-join trees on one to many workers. Of 19 mistakes made in the runtime on
 purpose it catches 18, and the last one under Miri, in 53 of 64 schedules. Without them Miri finds
 nothing in eight schedules of every test. That is with tree borrows; with stacked borrows it objects
-to `crossbeam-epoch` itself.
+to `crossbeam-epoch` itself. CI runs the tests on the same four machines as the JIT's, but not Miri.
 
 **What it costs.**
 
@@ -165,7 +165,6 @@ Tokio is there as a yardstick, not a rival: its tasks can wait anywhere, and do 
 
 1. Records in the JIT, passed as their fields, then `Text` and `List` in the tot's arena. Until then it
    has little to do in real programs.
-2. Both halves in CI, on x86-64 hardware too.
-3. `tot`, `spawn` and `await` (#10), compiled to states on this runtime.
-4. Timers and I/O that arrive as messages, so that a tot can wait for a model.
-5. A loom model of the mailbox and of falling asleep.
+2. `tot`, `spawn` and `await` (#10), compiled to states on this runtime.
+3. Timers and I/O that arrive as messages, so that a tot can wait for a model.
+4. Miri in CI, and a loom model of the mailbox and of falling asleep.
