@@ -237,7 +237,7 @@ pub fn gbnf() -> String {
             "IDENT" => ident_after(""),
             "INT" => format!("\"0\" | [1-9] [0-9]{{0,17}} | {}", at_most(&i64::MAX.to_string())),
             t if is_token(t) => chars(n),
-            _ => spaced(n, &edges, &mut Edge::new(), true),
+            _ => syntax(&spaced(n, &edges, &mut Edge::new()), gbnf_name),
         };
         out.push_str(&format!("{} ::= {}\n", gbnf_name(name), body));
     }
@@ -266,40 +266,28 @@ fn chars(n: &Node) -> String {
 
 /// A syntax rule with the whitespace written in: before each token, unless it starts the rule. `left` is every
 /// token that may come directly before, and becomes every token that may come directly after.
-fn spaced(n: &Node, e: &Edges, left: &mut Edge, top: bool) -> String {
+fn spaced(n: &Node, e: &Edges, left: &mut Edge) -> Node {
     match n {
         Node::Lit(_) | Node::Ref(_) => {
             let right = e.of(n, true).0;
-            let gap = match () {
-                _ if left.is_empty() => "",
-                _ if left.iter().any(|l| right.iter().any(|r| glued(l, r))) => "ws1 ",
-                _ => "ws ",
-            };
+            let must = left.iter().any(|l| right.iter().any(|r| glued(l, r)));
+            let starts = left.is_empty();
             *left = e.of(n, false).0;
-            let text = match n {
-                Node::Ref(r) => gbnf_name(r),
-                n => chars(n),
-            };
-            format!("{}{}", gap, text)
-        }
-        Node::Seq(v) => v.iter().map(|n| spaced(n, e, left, false)).collect::<Vec<_>>().join(" "),
-        Node::Alt(v) => {
-            let mut after = Edge::new();
-            let alts: Vec<String> = v
-                .iter()
-                .map(|n| {
-                    let mut l = left.clone();
-                    let s = spaced(n, e, &mut l, false);
-                    after.extend(l);
-                    s
-                })
-                .collect();
-            *left = after;
-            if top {
-                alts.join(" | ")
-            } else {
-                format!("( {} )", alts.join(" | "))
+            if starts {
+                return n.clone();
             }
+            Node::Seq(vec![Node::Ref(if must { "ws1" } else { "ws" }.into()), n.clone()])
+        }
+        Node::Seq(v) => Node::Seq(v.iter().map(|n| spaced(n, e, left)).collect()),
+        Node::Alt(v) => {
+            let before = std::mem::take(left);
+            let alt = |n| {
+                let mut l = before.clone();
+                let s = spaced(n, e, &mut l);
+                left.extend(l);
+                s
+            };
+            Node::Alt(v.iter().map(alt).collect())
         }
         Node::Rep(n, op) => {
             assert!(!left.is_empty(), "tato.ebnf: a rule may not start with an optional part; use a recursive alternative");
@@ -307,10 +295,26 @@ fn spaced(n: &Node, e: &Edges, left: &mut Edge, top: bool) -> String {
             if *op != '?' {
                 l.extend(e.of(n, false).0);
             }
-            let s = spaced(n, e, &mut l, true);
+            let s = spaced(n, e, &mut l);
             left.extend(l);
-            format!("( {} ){}", s, op)
+            Node::Rep(Box::new(s), *op)
         }
+        Node::Class(_) => unreachable!("character class outside a token rule"),
+    }
+}
+
+/// A syntax rule as text. GBNF and Lark write the same but for the names.
+fn syntax(n: &Node, name: fn(&str) -> String) -> String {
+    let list = |v: &[Node], sep: &str| {
+        let part = |n: &Node| if matches!(n, Node::Alt(_)) { format!("( {} )", syntax(n, name)) } else { syntax(n, name) };
+        v.iter().map(part).collect::<Vec<_>>().join(sep)
+    };
+    match n {
+        Node::Lit(s) => quote(s),
+        Node::Ref(r) => name(r),
+        Node::Seq(v) => list(v, " "),
+        Node::Alt(v) => list(v, " | "),
+        Node::Rep(n, op) => format!("( {} ){}", syntax(n, name), op),
         Node::Class(_) => unreachable!("character class outside a token rule"),
     }
 }
@@ -354,35 +358,40 @@ fn at_most(max: &str) -> String {
     format!("[{}-{}]{} | {}", least, d - 1, if rest.is_empty() { String::new() } else { format!(" [0-9]{{{}}}", rest.len()) }, equal)
 }
 
-/// Lark, the form llguidance takes (the guidance backend of vLLM and SGLang). Its lexer does the whitespace.
+/// Lark, the form llguidance takes (the guidance backend of vLLM and SGLang). The whitespace is the GBNF's: what
+/// `%ignore` skips is never required, so `fnsize` would do for `fn size`.
 pub fn lark() -> String {
     // The GBNF of a token is a regex once the spaces and quotes are gone.
     let regex = |gbnf: String| gbnf.replace("ident-rest", "[a-z0-9_]*").replace([' ', '"'], "");
+    let rules = rules();
+    let edges = Edges::new(&rules);
     let mut out = String::from("// Generated from docs/grammar/tato.ebnf by `tato grammar lark`. Do not edit.\n");
-    out.push_str("start: item+\n");
-    for (name, n) in rules().iter().filter(|(name, _)| name != "program") {
+    out.push_str("start: ws item ( NL item )* ws\n");
+    for (name, n) in rules.iter().filter(|(name, _)| name != "program") {
         let body = match name.as_str() {
             "IDENT" => format!("/{}/", regex(ident_after(""))),
             "INT" => format!("/0|[1-9][0-9]{{0,17}}|{}/", regex(at_most(&i64::MAX.to_string()))),
             "DOC" => "/\\/\\/\\/[^\\n]*\\n/".to_string(),
-            _ => lark_node(n),
+            t if is_token(t) => lark_token(n),
+            _ => syntax(&spaced(n, &edges, &mut Edge::new()), str::to_string),
         };
         out.push_str(&format!("{}: {}\n", name, body));
     }
-    out.push_str("%ignore /[ \\t\\n]+/\n");
+    out.push_str("ws: ( \" \" | NL )?\n");
+    out.push_str("ws1: \" \" | NL\n");
+    out.push_str("NL: /\\n{1,3}[ \\t]{0,40}/\n");
     out
 }
 
-fn lark_node(n: &Node) -> String {
-    let list = |v: &[Node], sep: &str| v.iter().map(lark_node).collect::<Vec<_>>().join(sep);
+fn lark_token(n: &Node) -> String {
+    let list = |v: &[Node], sep: &str| v.iter().map(lark_token).collect::<Vec<_>>().join(sep);
     match n {
         Node::Lit(s) => quote(s),
-        Node::Ref(r) => r.clone(),
         Node::Class(c) => format!("/{}/", c),
         Node::Seq(v) => list(v, " "),
         Node::Alt(v) => format!("( {} )", list(v, " | ")),
-        Node::Rep(n, op) if matches!(**n, Node::Seq(_)) => format!("( {} ){}", lark_node(n), op),
-        Node::Rep(n, op) => format!("{}{}", lark_node(n), op),
+        Node::Rep(n, op) => format!("{}{}", lark_token(n), op),
+        Node::Ref(r) => panic!("token rules do not nest: {}", r),
     }
 }
 

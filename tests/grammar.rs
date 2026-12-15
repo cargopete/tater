@@ -33,6 +33,21 @@ fn exports_are_current() {
     assert!(grammar::export("yacc").is_none());
 }
 
+/// Nothing here can read Lark, so its syntax is held to that of the GBNF, whitespace included.
+#[test]
+fn lark_says_what_the_gbnf_says() {
+    let rules = |format: &str, is: &str| -> Vec<(String, String)> {
+        let text = grammar::export(format).unwrap().to_lowercase().replace('_', "-");
+        let rule = |l: &str| l.split_once(is).map(|(name, body)| (name.to_string(), body.to_string()));
+        text.lines().filter_map(rule).filter(|(_, body)| !body.contains(['[', '/'])).collect()
+    };
+    let (gbnf, mut lark) = (rules("gbnf", " ::= "), rules("lark", ": "));
+    assert_eq!(lark[0].0, "start");
+    lark[0].0 = "root".into();
+    assert_eq!(gbnf, lark);
+    assert!(gbnf.len() > 30);
+}
+
 /// A keyword or operator added to the lexer has to reach the grammar too.
 #[test]
 fn grammar_and_lexer_know_the_same_words() {
