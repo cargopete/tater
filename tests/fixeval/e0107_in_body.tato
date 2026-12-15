@@ -1,0 +1,4 @@
+fn inc(n: Int) -> Int {
+  /// one more
+  n + 1
+}

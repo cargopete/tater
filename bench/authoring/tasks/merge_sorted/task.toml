@@ -1,0 +1,21 @@
+title = "Merge sorted lists"
+prompt = """
+`merge(xs, ys)` combines two ascending lists into one ascending list with every element of both.
+`is_ascending(xs)` is true when no element is smaller than the one before it."""
+types = []
+fns = [
+  'merge(xs: List<Int>, ys: List<Int>) -> List<Int>',
+  'is_ascending(xs: List<Int>) -> Bool',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['merge([1, 4], [2, 3, 5])', '[1, 2, 3, 4, 5]'],
+  ['merge([], [1])', '[1]'],
+  ['merge([1], [])', '[1]'],
+  ['merge([2, 2], [2])', '[2, 2, 2]'],
+  ['merge([], [])', '[]'],
+  ['is_ascending([1, 1, 2])', 'true'],
+  ['is_ascending([2, 1])', 'false'],
+  ['is_ascending([])', 'true'],
+]

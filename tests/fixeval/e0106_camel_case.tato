@@ -1,0 +1,6 @@
+fn addTax(netPrice: Int) -> Int {
+  let withTax = netPrice * 120 / 100;
+  withTax
+}
+
+fn total() -> Int { addTax(100) }

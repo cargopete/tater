@@ -1,0 +1,7 @@
+machine Order {
+  states Draft, Paid, Shipped
+  initial Draft
+  final Shipped
+  on pay: Draft -> Paid
+  on ship: Paid -> Shipped
+}

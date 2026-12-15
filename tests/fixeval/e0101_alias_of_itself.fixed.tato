@@ -1,0 +1,6 @@
+type Record = { key: Text, value: Text }
+
+
+fn first(records: List<Record>, others: List<Text>) -> Option<Record> {
+  list.get(records, 0)
+}

@@ -1,0 +1,20 @@
+fn subtotal_from(items: List<Item>, i: Int) -> Int {
+  match list.get(items, i) {
+    Some(item) => item.unit_cents * item.qty + subtotal_from(items, i + 1),
+    None => 0
+  }
+}
+
+fn subtotal(items: List<Item>) -> Int {
+  subtotal_from(items, 0)
+}
+
+fn total(items: List<Item>, coupon: Coupon) -> Int {
+  let before = subtotal(items);
+  let after = match coupon {
+    NoCoupon => before,
+    PercentOff(percent) => before - before * percent / 100,
+    CentsOff(cents) => before - cents
+  };
+  if after < 0 { 0 } else { after }
+}

@@ -1,0 +1,35 @@
+title = "First-fit allocator"
+tier = "hard"
+prompt = """
+Memory has addresses 0 to `capacity - 1`. `blocks` lists what is in use, ordered by `start`. A gap is a
+stretch of free addresses with nothing free directly next to it. `largest_gap(blocks, capacity)` is the
+size of the largest one, 0 when memory is full. `serve(blocks, capacity, request)`: `Alloc` places a
+block of the given size (at least 1) at the start of the first gap that is large enough, and returns the
+blocks, still ordered by `start`. The error is `AlreadyAllocated` when that owner has a block, and
+otherwise `OutOfMemory` with the size of the largest gap when no gap fits. `Free` removes the owner's
+block; the error is `NotAllocated` when there is none. `serve_all(capacity, requests)` starts with empty
+memory and stops at the first error."""
+types = [
+  'Block = { owner: Int, start: Int, size: Int }',
+  'Request = Alloc(owner: Int, size: Int) | Free(owner: Int)',
+  'AllocError = OutOfMemory(largest: Int) | NotAllocated(owner: Int) | AlreadyAllocated(owner: Int)',
+]
+fns = [
+  'largest_gap(blocks: List<Block>, capacity: Int) -> Int',
+  'serve(blocks: List<Block>, capacity: Int, request: Request) -> Result<List<Block>, AllocError>',
+  'serve_all(capacity: Int, requests: List<Request>) -> Result<List<Block>, AllocError>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['largest_gap([], 10)', '10'],
+  ['largest_gap([Block { owner: 1, start: 2, size: 3 }, Block { owner: 2, start: 9, size: 1 }], 10)', '4'],
+  ['largest_gap([Block { owner: 1, start: 0, size: 10 }], 10)', '0'],
+  ['serve([Block { owner: 1, start: 2, size: 3 }, Block { owner: 2, start: 9, size: 1 }], 12, Alloc(5, 3))', 'Ok([Block { owner: 1, start: 2, size: 3 }, Block { owner: 5, start: 5, size: 3 }, Block { owner: 2, start: 9, size: 1 }])'],
+  ['serve([Block { owner: 1, start: 2, size: 3 }], 6, Alloc(1, 9))', 'Err(AlreadyAllocated(1))'],
+  ['serve([Block { owner: 1, start: 2, size: 3 }], 6, Alloc(2, 3))', 'Err(OutOfMemory(2))'],
+  ['serve([Block { owner: 1, start: 2, size: 3 }], 6, Free(4))', 'Err(NotAllocated(4))'],
+  ['serve_all(10, [Alloc(1, 4), Alloc(2, 4), Free(1), Alloc(3, 2), Alloc(4, 2), Alloc(5, 2)])', 'Ok([Block { owner: 3, start: 0, size: 2 }, Block { owner: 4, start: 2, size: 2 }, Block { owner: 2, start: 4, size: 4 }, Block { owner: 5, start: 8, size: 2 }])'],
+  ['serve_all(4, [Alloc(1, 3), Alloc(2, 2), Free(1)])', 'Err(OutOfMemory(1))'],
+  ['serve_all(4, [])', 'Ok([])'],
+]

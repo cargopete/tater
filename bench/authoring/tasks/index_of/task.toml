@@ -1,0 +1,21 @@
+title = "Find in a list"
+prompt = """
+`first_index(xs, target)` and `last_index(xs, target)` return the zero-based position of the first and
+last element equal to `target`, or nothing when there is none. `count_of(xs, target)` is how many
+elements equal `target`."""
+types = []
+fns = [
+  'first_index(xs: List<Int>, target: Int) -> Option<Int>',
+  'last_index(xs: List<Int>, target: Int) -> Option<Int>',
+  'count_of(xs: List<Int>, target: Int) -> Int',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['first_index([4, 7, 4], 4)', 'Some(0)'],
+  ['first_index([4, 7, 4], 9)', 'None'],
+  ['last_index([4, 7, 4], 4)', 'Some(2)'],
+  ['last_index([], 1)', 'None'],
+  ['count_of([4, 7, 4], 4)', '2'],
+  ['count_of([], 4)', '0'],
+]

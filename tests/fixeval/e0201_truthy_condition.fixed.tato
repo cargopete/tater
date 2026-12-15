@@ -1,0 +1,1 @@
+fn some(n: Int) -> Text { if n != 0 { "some" } else { "none" } }

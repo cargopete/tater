@@ -1,0 +1,5 @@
+fn price_of(n: Int) -> Int {
+  n * 3
+}
+
+rule "pricing is pure": forbid effect io in "price_*"

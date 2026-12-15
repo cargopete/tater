@@ -1,0 +1,3 @@
+fn wait(n: Int) -> Int uses {time} requires n > 0 {
+  time.now() + n
+}

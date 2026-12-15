@@ -1,0 +1,1 @@
+fn price(n: Int) -> Int { n - discount(n) }

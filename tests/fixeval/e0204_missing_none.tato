@@ -1,0 +1,1 @@
+fn get(o: Option<Int>) -> Int { match o { Some(n) => n } }

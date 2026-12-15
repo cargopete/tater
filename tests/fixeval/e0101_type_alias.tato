@@ -1,0 +1,5 @@
+type Cents = List<Int>
+
+fn count(c: Cents) -> Int { list.len(c) }
+
+fn none() -> Cents { [] }

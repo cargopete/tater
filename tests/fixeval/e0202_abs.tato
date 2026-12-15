@@ -1,0 +1,1 @@
+fn gap(a: Int, b: Int) -> Int { abs(a - b) }

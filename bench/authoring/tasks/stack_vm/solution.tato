@@ -1,0 +1,48 @@
+fn keep_from(stack: List<Int>, count: Int, i: Int, done: List<Int>) -> List<Int> {
+  if i >= count {
+    done
+  } else {
+    match list.get(stack, i) {
+      Some(x) => keep_from(stack, count, i + 1, list.push(done, x)),
+      None => done
+    }
+  }
+}
+
+/// The stack without its top `count` values.
+fn without(stack: List<Int>, count: Int) -> List<Int> {
+  keep_from(stack, list.len(stack) - count, 0, [])
+}
+
+/// The value `down` places below the top.
+fn peek(stack: List<Int>, down: Int, at: Int) -> Result<Int, VmError> {
+  match list.get(stack, list.len(stack) - 1 - down) {
+    Some(x) => Ok(x),
+    None => Err(Underflow(at))
+  }
+}
+
+fn execute(op: Op, stack: List<Int>, at: Int) -> Result<List<Int>, VmError> {
+  match op {
+    Push(value) => Ok(list.push(stack, value)),
+    Plus => Ok(list.push(without(stack, 2), peek(stack, 1, at)? + peek(stack, 0, at)?)),
+    Times => Ok(list.push(without(stack, 2), peek(stack, 1, at)? * peek(stack, 0, at)?)),
+    Dup => Ok(list.push(stack, peek(stack, 0, at)?)),
+    Drop => {
+      peek(stack, 0, at)?;
+      Ok(without(stack, 1))
+    },
+    Swap => Ok(list.push(list.push(without(stack, 2), peek(stack, 0, at)?), peek(stack, 1, at)?))
+  }
+}
+
+fn run_from(ops: List<Op>, i: Int, stack: List<Int>) -> Result<List<Int>, VmError> {
+  match list.get(ops, i) {
+    Some(op) => run_from(ops, i + 1, execute(op, stack, i)?),
+    None => Ok(stack)
+  }
+}
+
+fn run(ops: List<Op>) -> Result<List<Int>, VmError> {
+  run_from(ops, 0, [])
+}

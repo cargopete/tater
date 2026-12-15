@@ -1,0 +1,1 @@
+fn between(n: Int) -> Bool { n >= 1 && n <= 10 }

@@ -1,0 +1,27 @@
+title = "Robot on a grid"
+prompt = """
+The grid has x from 0 to `width - 1` and y from 0 to `height - 1`; north is towards larger y and east
+towards larger x. `turn_left(heading)` and `turn_right(heading)` turn a quarter. `drive(robot, moves,
+width, height)` follows the moves in order: `Left` and `Right` turn, `Forward` moves one cell, and a
+`Forward` that would leave the grid is ignored."""
+types = [
+  'Heading = North | East | South | West',
+  'Move = Left | Right | Forward',
+  'Robot = { x: Int, y: Int, heading: Heading }',
+]
+fns = [
+  'turn_left(heading: Heading) -> Heading',
+  'turn_right(heading: Heading) -> Heading',
+  'drive(robot: Robot, moves: List<Move>, width: Int, height: Int) -> Robot',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['turn_left(North)', 'West'],
+  ['turn_right(West)', 'North'],
+  ['turn_right(turn_left(South))', 'South'],
+  ['drive(Robot { x: 0, y: 0, heading: North }, [Forward, Right, Forward, Forward], 5, 5)', 'Robot { x: 2, y: 1, heading: East }'],
+  ['drive(Robot { x: 0, y: 0, heading: West }, [Forward, Left, Forward], 3, 3)', 'Robot { x: 0, y: 0, heading: South }'],
+  ['drive(Robot { x: 2, y: 2, heading: North }, [Forward, Forward], 3, 3)', 'Robot { x: 2, y: 2, heading: North }'],
+  ['drive(Robot { x: 1, y: 1, heading: East }, [], 3, 3)', 'Robot { x: 1, y: 1, heading: East }'],
+]

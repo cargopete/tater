@@ -1,0 +1,23 @@
+title = "Signup validation"
+prompt = """
+`problems(form)` lists everything wrong with a form, in this order: `NameMissing` when `name_len` is
+0; `TooYoung` with how many years short of 16 the age is; `PasswordTooShort` with how many characters
+short of 12 the password is; `TermsNotAccepted`. `is_valid(form)` is true when there are none."""
+types = [
+  'Signup = { name_len: Int, age: Int, password_len: Int, accepted_terms: Bool }',
+  'Problem = NameMissing | TooYoung(years_short: Int) | PasswordTooShort(missing: Int) | TermsNotAccepted',
+]
+fns = [
+  'problems(form: Signup) -> List<Problem>',
+  'is_valid(form: Signup) -> Bool',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['problems(Signup { name_len: 0, age: 14, password_len: 5, accepted_terms: false })', '[NameMissing, TooYoung(2), PasswordTooShort(7), TermsNotAccepted]'],
+  ['problems(Signup { name_len: 3, age: 16, password_len: 12, accepted_terms: true })', '[]'],
+  ['problems(Signup { name_len: 3, age: 40, password_len: 11, accepted_terms: true })', '[PasswordTooShort(1)]'],
+  ['problems(Signup { name_len: 1, age: 15, password_len: 20, accepted_terms: false })', '[TooYoung(1), TermsNotAccepted]'],
+  ['is_valid(Signup { name_len: 3, age: 16, password_len: 12, accepted_terms: true })', 'true'],
+  ['is_valid(Signup { name_len: 0, age: 16, password_len: 12, accepted_terms: true })', 'false'],
+]

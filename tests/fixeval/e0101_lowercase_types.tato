@@ -1,0 +1,3 @@
+fn label(n: int, name: string) -> string {
+  name + text.from_int(n)
+}

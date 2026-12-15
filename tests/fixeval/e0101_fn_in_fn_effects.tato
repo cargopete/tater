@@ -1,0 +1,8 @@
+fn post_all(url: Text, message: Text) -> Result<Unit, Text> uses {net} {
+  /// Posts one part.
+  fn post_one(part: Text) -> Result<Unit, Text> uses {net} {
+    net.post(url, part)
+  }
+  post_one(message)?;
+  post_one("end")
+}

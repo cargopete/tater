@@ -1,0 +1,5 @@
+type Point = { x: Int, y: Int }
+
+impl Point {
+  fn sum(p: Point) -> Int { p.x + p.y }
+}

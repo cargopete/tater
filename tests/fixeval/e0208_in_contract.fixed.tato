@@ -1,0 +1,3 @@
+fn f(n: Int) -> Result<Int, Text> { Ok(n) }
+
+fn g(n: Int) -> Int requires (match f(n) { Ok(x) => x, Err(_) => todo() }) > 0 { n }

@@ -1,0 +1,30 @@
+title = "Inventory ledger"
+prompt = """
+`apply(stock, movement)` updates the stock list. `Received` adds to the quantity, `Sold` subtracts,
+`Counted` sets it. A sku that is not in the list has quantity 0; `Received` and `Counted` append it at
+the end, and every other entry keeps its place. A sale that would go below zero is `Oversold` with the
+sku and how many units are missing. `replay(movements)` starts from an empty list and stops at the
+first error. `level(stock, sku)` is the quantity, 0 when unknown."""
+types = [
+  'Stock = { sku: Int, qty: Int }',
+  'Movement = Received(sku: Int, qty: Int) | Sold(sku: Int, qty: Int) | Counted(sku: Int, qty: Int)',
+  'LedgerError = Oversold(sku: Int, missing: Int)',
+]
+fns = [
+  'apply(stock: List<Stock>, movement: Movement) -> Result<List<Stock>, LedgerError>',
+  'replay(movements: List<Movement>) -> Result<List<Stock>, LedgerError>',
+  'level(stock: List<Stock>, sku: Int) -> Int',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['apply([Stock { sku: 1, qty: 5 }, Stock { sku: 2, qty: 3 }], Received(1, 4))', 'Ok([Stock { sku: 1, qty: 9 }, Stock { sku: 2, qty: 3 }])'],
+  ['apply([Stock { sku: 1, qty: 5 }], Received(7, 2))', 'Ok([Stock { sku: 1, qty: 5 }, Stock { sku: 7, qty: 2 }])'],
+  ['apply([Stock { sku: 1, qty: 5 }], Sold(1, 5))', 'Ok([Stock { sku: 1, qty: 0 }])'],
+  ['apply([Stock { sku: 1, qty: 5 }], Sold(1, 8))', 'Err(Oversold(1, 3))'],
+  ['apply([], Sold(4, 2))', 'Err(Oversold(4, 2))'],
+  ['replay([Received(1, 5), Counted(1, 2), Counted(9, 1), Sold(1, 1)])', 'Ok([Stock { sku: 1, qty: 1 }, Stock { sku: 9, qty: 1 }])'],
+  ['replay([Received(1, 1), Sold(1, 2), Received(1, 9)])', 'Err(Oversold(1, 1))'],
+  ['level([Stock { sku: 1, qty: 5 }], 1)', '5'],
+  ['level([], 1)', '0'],
+]

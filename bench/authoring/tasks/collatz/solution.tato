@@ -1,0 +1,18 @@
+fn steps(n: Int) -> Int {
+  if n == 1 {
+    0
+  } else if n / 2 * 2 == n {
+    1 + steps(n / 2)
+  } else {
+    1 + steps(3 * n + 1)
+  }
+}
+
+fn longest_start(limit: Int) -> Int {
+  if limit <= 1 {
+    1
+  } else {
+    let best = longest_start(limit - 1);
+    if steps(limit) > steps(best) { limit } else { best }
+  }
+}

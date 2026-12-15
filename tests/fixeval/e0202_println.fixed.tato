@@ -1,0 +1,1 @@
+fn hi(name: Text) -> Unit uses {io} { io.print("hi " + name) }

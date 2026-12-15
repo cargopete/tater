@@ -1,0 +1,24 @@
+title = "Cart with a coupon"
+prompt = """
+`subtotal(items)` is the sum of `unit_cents * qty`. `total(items, coupon)` applies the coupon to the
+subtotal: `PercentOff` takes off `subtotal * percent / 100` rounded down, `CentsOff` takes off a fixed
+amount. The total is never below zero."""
+types = [
+  'Item = { name: Text, unit_cents: Int, qty: Int }',
+  'Coupon = NoCoupon | PercentOff(percent: Int) | CentsOff(cents: Int)',
+]
+fns = [
+  'subtotal(items: List<Item>) -> Int',
+  'total(items: List<Item>, coupon: Coupon) -> Int',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['subtotal([Item { name: "tea", unit_cents: 250, qty: 2 }, Item { name: "cup", unit_cents: 999, qty: 1 }])', '1499'],
+  ['subtotal([])', '0'],
+  ['total([Item { name: "tea", unit_cents: 250, qty: 2 }], NoCoupon)', '500'],
+  ['total([Item { name: "cup", unit_cents: 999, qty: 1 }], PercentOff(10))', '900'],
+  ['total([Item { name: "cup", unit_cents: 999, qty: 1 }], CentsOff(100))', '899'],
+  ['total([Item { name: "cup", unit_cents: 999, qty: 1 }], CentsOff(2000))', '0'],
+  ['total([], PercentOff(50))', '0'],
+]

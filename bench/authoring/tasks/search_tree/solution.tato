@@ -1,0 +1,41 @@
+fn insert(tree: Tree, value: Int) -> Tree {
+  match tree {
+    Leaf => Node(Leaf, value, Leaf),
+    Node(left, here, right) => if value < here {
+      Node(insert(left, value), here, right)
+    } else if value > here {
+      Node(left, here, insert(right, value))
+    } else {
+      tree
+    }
+  }
+}
+
+fn contains(tree: Tree, value: Int) -> Bool {
+  match tree {
+    Leaf => false,
+    Node(left, here, right) => value == here || contains(if value < here { left } else { right }, value)
+  }
+}
+
+fn walk(tree: Tree, done: List<Int>) -> List<Int> {
+  match tree {
+    Leaf => done,
+    Node(left, here, right) => walk(right, list.push(walk(left, done), here))
+  }
+}
+
+fn in_order(tree: Tree) -> List<Int> {
+  walk(tree, [])
+}
+
+fn height(tree: Tree) -> Int {
+  match tree {
+    Leaf => 0,
+    Node(left, _, right) => {
+      let a = height(left);
+      let b = height(right);
+      1 + (if a > b { a } else { b })
+    }
+  }
+}

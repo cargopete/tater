@@ -1,0 +1,3 @@
+type Order = { id: Int }
+
+fn id(o: Ordr) -> Int { o.id }

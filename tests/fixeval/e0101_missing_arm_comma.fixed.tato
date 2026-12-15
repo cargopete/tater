@@ -1,0 +1,8 @@
+type Coin = Heads | Tails
+
+fn value(c: Coin) -> Int {
+  match c {
+    Heads => 1,
+    Tails => 0
+  }
+}

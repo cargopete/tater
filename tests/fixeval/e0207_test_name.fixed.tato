@@ -1,0 +1,5 @@
+fn one() -> Int { 1 }
+
+test "one" { assert(one() == 1) }
+
+test "one 2" { assert(one() > 0) }

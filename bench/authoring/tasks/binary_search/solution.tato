@@ -1,0 +1,20 @@
+fn point_between(xs: List<Int>, target: Int, low: Int, high: Int) -> Int {
+  if low >= high {
+    low
+  } else {
+    let middle = (low + high) / 2;
+    match list.get(xs, middle) {
+      Some(x) => if x < target { point_between(xs, target, middle + 1, high) } else { point_between(xs, target, low, middle) },
+      None => low
+    }
+  }
+}
+
+fn insertion_point(xs: List<Int>, target: Int) -> Int {
+  point_between(xs, target, 0, list.len(xs))
+}
+
+fn find(xs: List<Int>, target: Int) -> Option<Int> {
+  let at = insertion_point(xs, target);
+  if list.get(xs, at) == Some(target) { Some(at) } else { None }
+}

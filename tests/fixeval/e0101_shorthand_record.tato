@@ -1,0 +1,3 @@
+type Point = { x: Int, y: Int }
+
+fn at(x: Int, y: Int) -> Point { Point { x, y } }

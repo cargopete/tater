@@ -1,0 +1,13 @@
+machine Lift {
+  states Idle, Moving, Stopped
+  initial Idle
+  final Idle
+  on open: Idle -> Stopped
+  on close: Stopped -> Idle
+  on move: Stopped -> Moving
+  on arrive: Moving -> Stopped
+}
+
+test "opens" {
+  assert(Lift.open(Lift.Idle) == Ok(Lift.Stopped))
+}
