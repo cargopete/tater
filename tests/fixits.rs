@@ -68,6 +68,7 @@ fn a_big_file_full_of_errors_does_not_take_for_ever() {
         ("types", lines(|i| format!("fn f{}(x: Int) -> Int {{ x + \"a\" }}\n", i))),
         ("effects", lines(|i| format!("fn f{}() -> Unit {{ io.print(\"x\") }}\n", i))),
         ("states", format!("{}{}  never S0 ~> S500\n}}\n", chain, lines(|i| format!("  on e{}: S{} -> S{}\n", i, i, i + 1)))),
+        ("loose states", format!("machine M {{\n  states {}S2000\n  initial S0\n  final S0\n}}\n", (0..2000).map(|i| format!("S{}, ", i)).collect::<String>())),
     ] {
         let start = std::time::Instant::now();
         let diags = check_source(&src).1;

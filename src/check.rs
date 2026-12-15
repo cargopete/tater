@@ -5,7 +5,7 @@ mod fixits;
 
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
-use fixits::{hole, tail, Call};
+use fixits::{hole, tail, Call, Place};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -465,11 +465,11 @@ impl<'a> Checker<'a> {
     }
 
     fn check_machine(&mut self, m: &Machine) {
-        let states: Vec<&str> = m.states.iter().map(|s| s.0.as_str()).collect();
+        let places = Place::all(m);
         // `line` is what to remove if the name cannot be saved.
         let known = |me: &mut Self, (n, s): &(String, Span), line: Option<Span>| {
-            if !states.contains(&n.as_str()) {
-                me.err("E0506", *s, format!("`{}` is not a state of machine `{}`", n, m.name), me.unknown_state(m, n, *s, line));
+            if !places.get(n.as_str()).is_some_and(|p| p.listed.is_some()) {
+                me.err("E0506", *s, format!("`{}` is not a state of machine `{}`", n, m.name), me.unknown_state(m, &places, n, *s, line));
                 false
             } else {
                 true
@@ -495,13 +495,13 @@ impl<'a> Checker<'a> {
         for t in &m.trans {
             if finals.contains(t.from.0.as_str()) {
                 let msg = format!("transition `{}` leaves `{}`, which is a final state", t.event, t.from.0);
-                let at = m.finals.iter().find(|f| f.0 == t.from.0).unwrap().1;
-                let d = Diag::error("E0503", t.span, msg, self.leaves_final(whole, t));
+                let at = whole.finals[places[t.from.0.as_str()].last.unwrap()].1;
+                let d = Diag::error("E0503", t.span, msg, self.leaves_final(whole, &places, t));
                 self.diags.push(d.note(format!("`{}` is declared final here", t.from.0), at));
             }
             if let Some(prev) = seen.get(&(t.from.0.as_str(), t.event.as_str())) {
                 let msg = format!("machine `{}` already handles event `{}` in state `{}`", m.name, t.event, t.from.0);
-                self.diags.push(Diag::error("E0504", t.span, msg, self.handled_twice(whole, t)).note("first transition is here", *prev));
+                self.diags.push(Diag::error("E0504", t.span, msg, self.handled_twice(&places, t)).note("first transition is here", *prev));
             } else {
                 seen.insert((t.from.0.as_str(), t.event.as_str()), t.span);
             }
@@ -509,36 +509,48 @@ impl<'a> Checker<'a> {
         let reach = Reach::new(m);
         let from_init = reach.from(&m.initial.0);
         let lost = |x: &str| x != m.initial.0 && !from_init.contains_key(x);
+        let names = || m.states.iter().map(|s| s.0.as_str());
+        let roots = reach.roots(names().filter(|s| lost(s)));
+        let open: Vec<(usize, &str)> = names().enumerate().filter(|(_, x)| !finals.contains(x) && !lost(x)).collect();
+        let mut ways_in: HashMap<&str, Option<&str>> = HashMap::new();
+        let mut work = 8 * (m.states.len() + m.trans.len() + m.nevers.len());
         for (s, sp) in &m.states {
             if lost(s) {
-                let root = m.states.iter().map(|x| x.0.as_str()).find(|x| lost(x) && reach.from(x).contains_key(s.as_str())).unwrap_or(s);
-                let allowed = |x: &&str| !m.nevers.iter().any(|n| reach.gets(&n.from.0, x) && reach.gets(root, &n.to.0));
-                // States are listed in the order things happen, so the one before is the likeliest to lead here.
-                let at = m.states.iter().position(|x| x.0 == *root).unwrap_or(0);
-                let order = m.states[..at].iter().rev().chain(&m.states[at..]).map(|x| x.0.as_str());
-                let from = order.filter(|x| !finals.contains(x) && reach.gets(&m.initial.0, x)).find(allowed);
+                let root = roots.get(s.as_str()).copied().unwrap_or(s);
+                let from = *ways_in.entry(root).or_insert_with(|| {
+                    let barred: Vec<&Never> = m.nevers.iter().filter(|n| reach.gets(root, &n.to.0)).collect();
+                    // States are listed in the order things happen, so the one before is the likeliest to lead here.
+                    let (before, after) = open.split_at(open.partition_point(|(i, _)| *i < places[root].listed.unwrap()));
+                    let mut order = before.iter().rev().chain(after).map(|(_, x)| *x);
+                    order.find(|x| {
+                        work += 1 + barred.len();
+                        !barred.iter().any(|n| reach.gets(&n.from.0, x))
+                    })
+                });
                 let msg = format!("state `{}` of machine `{}` is unreachable from initial state `{}`", s, m.name, m.initial.0);
-                self.err("E0501", *sp, msg, self.unreachable(whole, s, root, from));
+                self.err("E0501", *sp, msg, self.unreachable(whole, &places, s, root, from));
+                work += 128;
             }
             if !finals.contains(s.as_str()) && !reach.out.contains_key(s.as_str()) {
                 let msg = format!("state `{}` is not final but has no outgoing transition; mark it `final` or add an `on` transition", s);
-                let mut fixes = self.stuck(whole, s);
+                let mut fixes = self.stuck(whole, &places, s);
                 if lost(s) {
-                    fixes.extend(self.unreachable(whole, s, s, None));
+                    fixes.extend(self.unreachable(whole, &places, s, s, None));
                 }
                 self.err("E0502", *sp, msg, fixes);
+                work += 128;
             }
         }
         for n in &m.nevers {
             if let Some(path) = reach.path(&n.from.0, &n.to.0) {
                 let steps: Vec<String> = path.iter().map(|t| format!("--{}--> {}", t.event, t.to.0)).collect();
                 let msg = format!("`never {} ~> {}` is violated by the path {} {}", n.from.0, n.to.0, n.from.0, steps.join(" "));
-                let spans: Vec<Span> = path.iter().map(|t| t.span).collect();
-                let d = Diag::error("E0505", n.span, msg, self.never_broken(whole, &spans));
+                let d = Diag::error("E0505", n.span, msg, self.never_broken(whole, &places, &path));
+                work += 8 * path.len();
                 self.diags.push(d.note("the path starts with this transition", path[0].span));
             }
         }
-        self.work.set(self.work.get() + 8 * reach.work());
+        self.work.set(self.work.get() + work + 8 * reach.work());
     }
 
     fn lookup(env: &[(String, Ty)], n: &str) -> Option<Ty> {
@@ -1165,6 +1177,24 @@ impl<'m> Reach<'m> {
     }
     fn gets(&self, from: &'m str, to: &str) -> bool {
         from == to || self.from(from).contains_key(to)
+    }
+    /// For each state that one of `lost` gets to, the first of them that does.
+    fn roots(&self, lost: impl Iterator<Item = &'m str>) -> HashMap<&'m str, &'m str> {
+        let mut roots = HashMap::new();
+        for root in lost {
+            // Wherever a state with a root gets to, the root got first.
+            let mut todo = if roots.contains_key(root) { vec![] } else { vec![root] };
+            while let Some(x) = todo.pop() {
+                for t in self.out.get(x).into_iter().flatten() {
+                    let to = t.to.0.as_str();
+                    if !roots.contains_key(to) {
+                        roots.insert(to, root);
+                        todo.push(to);
+                    }
+                }
+            }
+        }
+        roots
     }
     /// The shortest way.
     fn path(&self, from: &'m str, to: &str) -> Option<Vec<&'m Trans>> {

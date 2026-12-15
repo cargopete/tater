@@ -91,6 +91,46 @@ fn unlist(list: &[(String, Span)], i: usize) -> Edit {
     })
 }
 
+/// Where a name occurs in a machine. Searching the machine for every state that is wrong takes for ever in a big one.
+#[derive(Default)]
+pub(super) struct Place<'m> {
+    /// Its index in `states`, if it is a state, and in `finals`.
+    pub listed: Option<usize>,
+    pub last: Option<usize>,
+    trans: Vec<&'m Trans>,
+    nevers: Vec<&'m Never>,
+    name: &'m str,
+}
+pub(super) type Places<'m> = HashMap<&'m str, Place<'m>>;
+
+impl<'m> Place<'m> {
+    pub fn all(m: &'m Machine) -> Places<'m> {
+        let mut all = Places::new();
+        let mut at = |name: &'m (String, Span), add: &mut dyn FnMut(&mut Place<'m>)| {
+            add(all.entry(&name.0).or_insert_with(|| Place { name: &name.0, ..Place::default() }));
+        };
+        m.states.iter().enumerate().for_each(|(i, s)| at(s, &mut |p| _ = p.listed.get_or_insert(i)));
+        m.finals.iter().enumerate().for_each(|(i, f)| at(f, &mut |p| _ = p.last.get_or_insert(i)));
+        for t in &m.trans {
+            at(&t.from, &mut |p| p.trans.push(t));
+            if t.to.0 != t.from.0 {
+                at(&t.to, &mut |p| p.trans.push(t));
+            }
+        }
+        for n in &m.nevers {
+            at(&n.from, &mut |p| p.nevers.push(n));
+            if n.to.0 != n.from.0 {
+                at(&n.to, &mut |p| p.nevers.push(n));
+            }
+        }
+        all
+    }
+    /// The transitions out of it.
+    fn out(&self) -> impl Iterator<Item = &'m Trans> + '_ {
+        self.trans.iter().copied().filter(|t| t.from.0 == self.name)
+    }
+}
+
 impl Checker<'_> {
     fn slice(&self, s: Span) -> &str {
         &self.src[s.start..s.end]
@@ -996,7 +1036,7 @@ impl Checker<'_> {
     // ---- E05xx: machines ----
 
     fn add_line(&self, m: &Machine, line: String) -> Edit {
-        let last = m.trans.iter().map(|t| t.span).chain(m.finals.iter().map(|f| f.1)).max_by_key(|s| s.end).unwrap();
+        let last = m.trans.last().map_or(m.finals[m.finals.len() - 1].1, |t| t.span);
         let start = m.trans.last().map_or(m.finals[0].1.start, |t| t.span.start);
         let from = self.src[..start].rfind('\n').map_or(0, |i| i + 1);
         let lead = &self.src[from..start];
@@ -1007,32 +1047,33 @@ impl Checker<'_> {
         Edit::insert(m.finals.last().unwrap().1.end, format!(", {}", s))
     }
     /// A state other than `s` to be final instead: one with no way out, or else the last.
-    fn way_out<'m>(&self, m: &'m Machine, s: &str) -> Option<&'m str> {
+    fn way_out<'m>(&self, m: &'m Machine, places: &Places, s: &str) -> Option<&'m str> {
         let others = || m.states.iter().map(|x| x.0.as_str()).filter(|x| *x != s);
-        let leaves = |x: &str| m.trans.iter().any(|t| t.from.0 == x && t.to.0 != s);
+        let leaves = |x: &str| places[x].out().any(|t| t.to.0 != s);
         others().find(|x| !leaves(x)).or(others().next_back())
     }
     /// `root` is where the cut-off part of the machine starts: a way in there reaches the rest of it.
-    pub(super) fn unreachable(&self, m: &Machine, s: &str, root: &str, from: Option<&str>) -> Vec<Fix> {
-        let mentioned = m.trans.iter().any(|t| t.from.0 == s || t.to.0 == s) || m.finals.iter().any(|f| f.0 == s);
+    pub(super) fn unreachable(&self, m: &Machine, places: &Places, s: &str, root: &str, from: Option<&str>) -> Vec<Fix> {
+        let place = &places[s];
+        let mentioned = !place.trans.is_empty() || place.last.is_some();
         let event = format!("to_{}", snake(root));
         let enter = from.map(|from| {
             let edits = vec![self.add_line(m, format!("on {}: {} -> {}", event, from, root))];
             Fix::suggested(format!("add a transition into `{}`", root), edits)
         });
-        let (mut title, mut edits) = (format!("remove `{}`", s), vec![unlist(&m.states, m.states.iter().position(|x| x.0 == s).unwrap())]);
-        if let Some(i) = m.finals.iter().position(|f| f.0 == s) {
+        let (mut title, mut edits) = (format!("remove `{}`", s), vec![unlist(&m.states, place.listed.unwrap())]);
+        if let Some(i) = place.last {
             // A machine has at least one final state.
-            edits.push(match self.way_out(m, s) {
-                Some(other) if m.finals.len() == 1 => {
+            let other = if m.finals.len() == 1 { self.way_out(m, places, s) } else { None };
+            edits.push(match other {
+                Some(other) => {
                     title += &format!(" and make `{}` final", other);
                     Edit::replace(m.finals[0].1, other)
                 }
-                _ => unlist(&m.finals, i),
+                None => unlist(&m.finals, i),
             });
         }
-        edits.extend(m.trans.iter().filter(|t| t.from.0 == s || t.to.0 == s).map(|t| self.cut(t.span)));
-        edits.extend(m.nevers.iter().filter(|n| n.from.0 == s || n.to.0 == s).map(|n| self.cut(n.span)));
+        edits.extend(place.trans.iter().map(|t| t.span).chain(place.nevers.iter().map(|n| n.span)).map(|line| self.cut(line)));
         let remove = Fix::suggested(title, edits);
         match enter {
             Some(enter) if mentioned => vec![enter, remove],
@@ -1040,25 +1081,26 @@ impl Checker<'_> {
             None => vec![remove],
         }
     }
-    pub(super) fn stuck(&self, m: &Machine, s: &str) -> Vec<Fix> {
+    pub(super) fn stuck(&self, m: &Machine, places: &Places, s: &str) -> Vec<Fix> {
+        let is_state = |f: &&(String, Span)| places[f.0.as_str()].listed.is_some();
         // A `final` that names no state was most likely meant for this one.
-        let stray = m.finals.iter().find(|f| !m.states.iter().any(|x| x.0 == f.0));
+        let stray = m.finals.iter().find(|f| !is_state(f));
         let mut v = match stray {
             Some((_, span)) => renames(*span, [s]),
             None => vec![Fix::suggested("make it `final`", vec![self.mark_final(m, s)])],
         };
-        if let Some((end, _)) = m.finals.iter().find(|f| m.states.iter().any(|x| x.0 == f.0)) {
+        if let Some((end, _)) = m.finals.iter().find(is_state) {
             let out = self.add_line(m, format!("on finish: {} -> {}", s, end));
             v.push(Fix::suggested(format!("add a transition to `{}`", end), vec![out]));
         }
         v
     }
-    pub(super) fn leaves_final(&self, m: &Machine, t: &Trans) -> Vec<Fix> {
+    pub(super) fn leaves_final(&self, m: &Machine, places: &Places, t: &Trans) -> Vec<Fix> {
         let mut v = vec![Fix::suggested("remove the transition", vec![self.cut(t.span)])];
         if m.finals.len() > 1 {
-            let i = m.finals.iter().position(|f| f.0 == t.from.0).unwrap();
+            let i = places[t.from.0.as_str()].last.unwrap();
             v.push(Fix::suggested(format!("make `{}` not final", t.from.0), vec![unlist(&m.finals, i)]));
-        } else if let Some(other) = self.way_out(m, &t.from.0).filter(|x| !m.trans.iter().any(|t| t.from.0 == *x)) {
+        } else if let Some(other) = self.way_out(m, places, &t.from.0).filter(|x| places[x].out().next().is_none()) {
             v.push(Fix::suggested(format!("make `{}` final instead", other), vec![Edit::replace(m.finals[0].1, other)]));
         } else {
             // It goes round for ever, so ending takes a state of its own.
@@ -1069,25 +1111,24 @@ impl Checker<'_> {
         }
         v
     }
-    pub(super) fn handled_twice(&self, m: &Machine, t: &Trans) -> Vec<Fix> {
+    pub(super) fn handled_twice(&self, places: &Places, t: &Trans) -> Vec<Fix> {
         let remove = vec![self.cut(t.span)];
-        if m.trans.iter().any(|u| u.span.start < t.span.start && u.event == t.event && u.from.0 == t.from.0 && u.to.0 == t.to.0) {
+        if places[t.from.0.as_str()].out().any(|u| u.span.start < t.span.start && u.event == t.event && u.to.0 == t.to.0) {
             return vec![Fix::safe("remove the repeated line", remove)];
         }
         let name = self.src[t.span.start..].find(&t.event).map_or(t.span.start, |i| t.span.start + i);
         vec![Fix::suggested("remove the second one", remove), self.rename(&t.event, Span::new(name, name + t.event.len()))]
     }
     /// The property is the spec, so it is the path that has to go.
-    pub(super) fn never_broken(&self, m: &Machine, path: &[Span]) -> Vec<Fix> {
-        let mut order: Vec<&Span> = path.iter().collect();
+    pub(super) fn never_broken(&self, m: &Machine, places: &Places, path: &[&Trans]) -> Vec<Fix> {
+        let mut order = path.to_vec();
         // The first step or the last is likelier to be wrong than one in between.
         if path.len() > 2 {
             order.swap(1, path.len() - 1);
         }
-        let without = |s: &Span| {
-            let t = m.trans.iter().find(|t| t.span == *s).unwrap();
-            let (mut title, mut edits) = (format!("remove the transition `{}`", t.event), vec![self.cut(*s)]);
-            if !m.trans.iter().any(|u| u.span != *s && u.from.0 == t.from.0) && !m.finals.is_empty() {
+        let without = |t: &Trans| {
+            let (mut title, mut edits) = (format!("remove the transition `{}`", t.event), vec![self.cut(t.span)]);
+            if places[t.from.0.as_str()].out().all(|u| u.span == t.span) && !m.finals.is_empty() {
                 title += &format!(" and make `{}` final", t.from.0);
                 edits.push(self.mark_final(m, &t.from.0));
             }
@@ -1095,10 +1136,10 @@ impl Checker<'_> {
         };
         order.into_iter().map(without).collect()
     }
-    pub(super) fn unknown_state(&self, m: &Machine, s: &str, span: Span, line: Option<Span>) -> Vec<Fix> {
+    pub(super) fn unknown_state(&self, m: &Machine, places: &Places, s: &str, span: Span, line: Option<Span>) -> Vec<Fix> {
         let mut v = renames(span, self.near(s, m.states.iter().map(|x| x.0.as_str())));
         if m.finals.iter().any(|f| f.1 == span) {
-            let ends = m.states.iter().map(|x| x.0.as_str()).filter(|x| !m.trans.iter().any(|t| t.from.0 == *x) && !m.finals.iter().any(|f| f.0 == *x));
+            let ends = m.states.iter().map(|x| x.0.as_str()).filter(|x| places[x].last.is_none() && places[x].out().next().is_none());
             v.extend(renames(span, ends));
         }
         if !self.variant_of.contains_key(s) {
