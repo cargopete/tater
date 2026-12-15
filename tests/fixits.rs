@@ -183,8 +183,9 @@ fn damaged_programs_can_be_mended() {
 #[ignore = "measurement over recorded programs: TATO_SAMPLES=file.jsonl cargo test --release --test fixits -- --ignored --nocapture"]
 fn rates_on_recorded_programs() {
     let path = std::env::var("TATO_SAMPLES").expect("TATO_SAMPLES");
-    let (mut broken, mut panics, mut in_one, mut in_the_end, mut errors) = (0, 0, 0, 0, 0);
+    let (mut broken, mut panics, mut in_one, mut with_holes, mut in_the_end, mut errors) = (0, 0, 0, 0, 0, 0);
     let mut left: BTreeMap<String, usize> = BTreeMap::new();
+    let holes = |src: &str| src.matches("todo()").count();
     for line in fs::read_to_string(path).unwrap().lines() {
         let r: serde_json::Value = serde_json::from_str(line).unwrap();
         if r["condition"] != "free" || r["finished"] != true {
@@ -200,17 +201,21 @@ fn rates_on_recorded_programs() {
         }
         broken += 1;
         errors += diags.len();
-        let after = check_source(&once(src, &diags, Applicability::Suggested).0).1;
+        let mended = once(src, &diags, Applicability::Suggested).0;
+        let after = check_source(&mended).1;
         in_one += after.is_empty() as usize;
+        with_holes += (after.is_empty() && holes(&mended) > holes(src)) as usize;
         let show = |d: &Diag| format!("{} {}", d.code, d.message);
         if std::env::var("SHOW").is_ok() && !after.is_empty() {
-            println!("==== {} {}\n{}\n---- after one pass\n{}", r["task"], r["seed"], src, once(src, &diags, Applicability::Suggested).0);
+            println!("==== {} {}\n{}\n---- after one pass\n{}", r["task"], r["seed"], src, mended);
             after.iter().for_each(|d| println!("     {}", show(d)));
         }
         let end = check_source(&fix(src, Applicability::Suggested).0).1;
         in_the_end += end.is_empty() as usize;
         end.iter().for_each(|d| *left.entry(show(d)).or_default() += 1);
     }
-    println!("{} broken programs, {} errors: {} clean after one pass, {} after `tato fix --suggested`, {} panics", broken, errors, in_one, in_the_end, panics);
+    println!("{} broken programs, {} errors, {} panics", broken, errors, panics);
+    println!("{} clean after one pass, {} of them with a `todo()` left to fill", in_one, with_holes);
+    println!("{} clean after `tato fix --suggested`", in_the_end);
     println!("{:#?}", left);
 }

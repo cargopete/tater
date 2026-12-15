@@ -233,9 +233,12 @@ structural tag for tato inside a Markdown answer. The parser is still written by
 hold the two to the same language, token by token. See
 [docs/grammar/README.md](docs/grammar/README.md).
 
+The grammar keeps a model to the syntax but does not teach it the language, so give it this
+README as well:
+
 ```sh
 tato grammar gbnf > tato.gbnf
-llama-cli -m model.gguf --grammar-file tato.gbnf -p "..."
+llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -p "Write a tato program that ..."
 ```
 
 ## Non-goals for v0.1

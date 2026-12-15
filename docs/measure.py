@@ -230,7 +230,9 @@ def report(path):
         done = [r for r in rs if r["finished"]]
         found = [[d["code"] for d in check(r["program"])] for r in done]
         syntax = sum(any(c.startswith("E01") for c in cs) for cs in found)
-        print(f"{condition}: {len(done)} finished of {len(rs)}; {syntax} with syntax errors, {sum(not cs for cs in found)} clean")
+        clean = [r["program"] for r, cs in zip(done, found) if not cs]
+        holes = sum("todo()" in p for p in clean)
+        print(f"{condition}: {len(done)} finished of {len(rs)}; {syntax} with syntax errors, {len(clean)} clean, {holes} of them with a todo()")
 
 
 if __name__ == "__main__":
