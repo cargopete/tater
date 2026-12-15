@@ -1,0 +1,1 @@
+fn add(xs: List<Int>, x: Int) -> List<Int> { xs.push(x) }

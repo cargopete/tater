@@ -1,0 +1,17 @@
+type Cart = { total: Int }
+
+fn bump(n: Int) -> Int {
+  if n == 1 {
+    n = 2;
+  }
+  if n > 5 { n -= 1 + 2; } else if n > 3 { n++; } else { n = 0; }
+  n
+}
+
+fn discount(cart: Cart, off: Int) -> Cart {
+  if off > 0 {
+    let half = off / 2;
+    cart.total = cart.total - half;
+  }
+  cart
+}

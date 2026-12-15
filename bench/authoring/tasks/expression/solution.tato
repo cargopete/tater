@@ -1,0 +1,27 @@
+fn evaluate(e: Expr) -> Result<Int, Text> {
+  match e {
+    Num(value) => Ok(value),
+    Add(left, right) => Ok(evaluate(left)? + evaluate(right)?),
+    Mul(left, right) => Ok(evaluate(left)? * evaluate(right)?),
+    Div(left, right) => {
+      let top = evaluate(left)?;
+      let bottom = evaluate(right)?;
+      if bottom == 0 { Err("division by zero") } else { Ok(top / bottom) }
+    },
+    Neg(inner) => Ok(-evaluate(inner)?)
+  }
+}
+
+fn deeper(a: Int, b: Int) -> Int {
+  if a > b { a } else { b }
+}
+
+fn depth(e: Expr) -> Int {
+  match e {
+    Num(_) => 1,
+    Add(left, right) => 1 + deeper(depth(left), depth(right)),
+    Mul(left, right) => 1 + deeper(depth(left), depth(right)),
+    Div(left, right) => 1 + deeper(depth(left), depth(right)),
+    Neg(inner) => 1 + depth(inner)
+  }
+}

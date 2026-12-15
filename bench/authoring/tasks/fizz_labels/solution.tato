@@ -1,0 +1,19 @@
+fn divides(by: Int, n: Int) -> Bool {
+  n / by * by == n
+}
+
+fn label(n: Int) -> Text {
+  if divides(15, n) {
+    "fizzbuzz"
+  } else if divides(3, n) {
+    "fizz"
+  } else if divides(5, n) {
+    "buzz"
+  } else {
+    text.from_int(n)
+  }
+}
+
+fn labels(count: Int) -> List<Text> {
+  if count <= 0 { [] } else { list.push(labels(count - 1), label(count)) }
+}

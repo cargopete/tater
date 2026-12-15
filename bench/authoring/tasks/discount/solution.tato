@@ -1,0 +1,7 @@
+fn clamp(n: Int, low: Int, high: Int) -> Int {
+  if n < low { low } else if n > high { high } else { n }
+}
+
+fn discounted(cents: Int, percent: Int) -> Int {
+  cents - cents * clamp(percent, 0, 100) / 100
+}

@@ -1,0 +1,47 @@
+fn level_from(stock: List<Stock>, sku: Int, i: Int) -> Int {
+  match list.get(stock, i) {
+    Some(entry) => if entry.sku == sku { entry.qty } else { level_from(stock, sku, i + 1) },
+    None => 0
+  }
+}
+
+fn level(stock: List<Stock>, sku: Int) -> Int {
+  level_from(stock, sku, 0)
+}
+
+fn store_from(stock: List<Stock>, entry: Stock, i: Int, placed: Bool, done: List<Stock>) -> List<Stock> {
+  match list.get(stock, i) {
+    Some(old) => if old.sku == entry.sku {
+      store_from(stock, entry, i + 1, true, list.push(done, entry))
+    } else {
+      store_from(stock, entry, i + 1, placed, list.push(done, old))
+    },
+    None => if placed { done } else { list.push(done, entry) }
+  }
+}
+
+fn store(stock: List<Stock>, sku: Int, qty: Int) -> List<Stock> {
+  store_from(stock, Stock { sku: sku, qty: qty }, 0, false, [])
+}
+
+fn apply(stock: List<Stock>, movement: Movement) -> Result<List<Stock>, LedgerError> {
+  match movement {
+    Received(sku, qty) => Ok(store(stock, sku, level(stock, sku) + qty)),
+    Counted(sku, qty) => Ok(store(stock, sku, qty)),
+    Sold(sku, qty) => {
+      let left = level(stock, sku) - qty;
+      if left < 0 { Err(Oversold(sku, -left)) } else { Ok(store(stock, sku, left)) }
+    }
+  }
+}
+
+fn replay_from(movements: List<Movement>, i: Int, stock: List<Stock>) -> Result<List<Stock>, LedgerError> {
+  match list.get(movements, i) {
+    Some(movement) => replay_from(movements, i + 1, apply(stock, movement)?),
+    None => Ok(stock)
+  }
+}
+
+fn replay(movements: List<Movement>) -> Result<List<Stock>, LedgerError> {
+  replay_from(movements, 0, [])
+}

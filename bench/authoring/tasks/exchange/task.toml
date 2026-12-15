@@ -1,0 +1,38 @@
+title = "Exchange with price-time priority"
+tier = "hard"
+prompt = """
+`resting` holds the open orders in the order they arrived. `place(market, order)` trades the new order
+against resting orders of the other side while the prices allow it, that is while the buyer's price is at
+least the seller's. It takes the best price first (the lowest sell, the highest buy) and, at the same
+price, the order that arrived first. A trade happens at the resting order's price, for as many units as
+both orders still have, and is appended to `trades`. Resting orders that are used up are removed, partly
+used ones keep their place with the remaining quantity, and whatever is left of the new order is added
+at the end of `resting`. `cancel(market, id)` removes the resting order with that id, if there is one.
+`best_price(market, side)` is the highest resting buy price or the lowest resting sell price, nothing
+when that side has no orders."""
+types = [
+  'Side = Buy | Sell',
+  'Order = { id: Int, side: Side, price: Int, qty: Int }',
+  'Trade = { buy_id: Int, sell_id: Int, price: Int, qty: Int }',
+  'Market = { resting: List<Order>, trades: List<Trade> }',
+]
+fns = [
+  'place(market: Market, order: Order) -> Market',
+  'cancel(market: Market, id: Int) -> Market',
+  'best_price(market: Market, side: Side) -> Option<Int>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['place(Market { resting: [], trades: [] }, Order { id: 1, side: Buy, price: 10, qty: 5 })', 'Market { resting: [Order { id: 1, side: Buy, price: 10, qty: 5 }], trades: [] }'],
+  ['place(Market { resting: [Order { id: 1, side: Sell, price: 12, qty: 5 }, Order { id: 2, side: Sell, price: 10, qty: 4 }, Order { id: 3, side: Sell, price: 10, qty: 4 }], trades: [] }, Order { id: 9, side: Buy, price: 11, qty: 6 })', 'Market { resting: [Order { id: 1, side: Sell, price: 12, qty: 5 }, Order { id: 3, side: Sell, price: 10, qty: 2 }], trades: [Trade { buy_id: 9, sell_id: 2, price: 10, qty: 4 }, Trade { buy_id: 9, sell_id: 3, price: 10, qty: 2 }] }'],
+  ['place(Market { resting: [Order { id: 1, side: Buy, price: 8, qty: 2 }, Order { id: 2, side: Buy, price: 9, qty: 2 }], trades: [] }, Order { id: 5, side: Sell, price: 8, qty: 5 })', 'Market { resting: [Order { id: 5, side: Sell, price: 8, qty: 1 }], trades: [Trade { buy_id: 2, sell_id: 5, price: 9, qty: 2 }, Trade { buy_id: 1, sell_id: 5, price: 8, qty: 2 }] }'],
+  ['place(Market { resting: [Order { id: 1, side: Sell, price: 12, qty: 5 }], trades: [] }, Order { id: 2, side: Buy, price: 11, qty: 1 })', 'Market { resting: [Order { id: 1, side: Sell, price: 12, qty: 5 }, Order { id: 2, side: Buy, price: 11, qty: 1 }], trades: [] }'],
+  ['place(Market { resting: [Order { id: 1, side: Sell, price: 10, qty: 3 }], trades: [] }, Order { id: 2, side: Buy, price: 10, qty: 3 })', 'Market { resting: [], trades: [Trade { buy_id: 2, sell_id: 1, price: 10, qty: 3 }] }'],
+  ['place(Market { resting: [Order { id: 1, side: Buy, price: 9, qty: 2 }, Order { id: 2, side: Buy, price: 9, qty: 2 }], trades: [] }, Order { id: 5, side: Sell, price: 9, qty: 2 })', 'Market { resting: [Order { id: 2, side: Buy, price: 9, qty: 2 }], trades: [Trade { buy_id: 1, sell_id: 5, price: 9, qty: 2 }] }'],
+  ['cancel(Market { resting: [Order { id: 1, side: Sell, price: 12, qty: 5 }, Order { id: 2, side: Buy, price: 3, qty: 1 }], trades: [] }, 1)', 'Market { resting: [Order { id: 2, side: Buy, price: 3, qty: 1 }], trades: [] }'],
+  ['cancel(Market { resting: [], trades: [] }, 1)', 'Market { resting: [], trades: [] }'],
+  ['best_price(Market { resting: [Order { id: 1, side: Buy, price: 8, qty: 2 }, Order { id: 2, side: Buy, price: 9, qty: 2 }, Order { id: 3, side: Sell, price: 12, qty: 1 }], trades: [] }, Buy)', 'Some(9)'],
+  ['best_price(Market { resting: [Order { id: 1, side: Sell, price: 14, qty: 2 }, Order { id: 3, side: Sell, price: 12, qty: 1 }], trades: [] }, Sell)', 'Some(12)'],
+  ['best_price(Market { resting: [], trades: [] }, Sell)', 'None'],
+]

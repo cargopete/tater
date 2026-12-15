@@ -1,0 +1,10 @@
+machine Job {
+  states Queued, Running, Done
+  initial Queued
+  final Done
+  on start: Queued -> Running
+  on abort: Queued -> Done
+  on abort: Running -> Done
+  never Done ~> Queued
+  never Done ~> Running
+}

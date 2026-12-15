@@ -1,0 +1,7 @@
+fn total(xs: List<Int>) -> Int {
+  let sum = 0;
+  for x in xs {
+    sum = sum + x;
+  }
+  sum
+}

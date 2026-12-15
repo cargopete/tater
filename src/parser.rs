@@ -1,31 +1,29 @@
-//! Recursive-descent parser. Stops at the first syntax error (E01xx).
+//! Recursive-descent parser. Stops at the first syntax error (E01xx); `recover` goes on from there.
 
 use crate::ast::*;
 use crate::diag::{Diag, Span};
 use crate::lexer::{lex, Tok, Token};
+use crate::repair::{self, Want};
 
 pub fn parse(src: &str) -> Result<Vec<Item>, Diag> {
-    let toks = lex(src)?;
-    let mut p = Parser { toks, pos: 0 };
-    p.program()
+    parse_tokens(src, lex(src)?)
 }
 
-struct Parser {
+pub fn parse_tokens(src: &str, toks: Vec<Token>) -> Result<Vec<Item>, Diag> {
+    Parser { src, toks, pos: 0 }.program()
+}
+
+struct Parser<'a> {
+    src: &'a str,
     toks: Vec<Token>,
     pos: usize,
 }
 
 type PResult<T> = Result<T, Diag>;
 
-impl Parser {
+impl Parser<'_> {
     fn peek(&self) -> &Tok {
         &self.toks[self.pos].tok
-    }
-    fn peek_at(&self, n: usize) -> &Tok {
-        &self.toks[(self.pos + n).min(self.toks.len() - 1)].tok
-    }
-    fn span(&self) -> Span {
-        self.toks[self.pos].span
     }
     fn prev_span(&self) -> Span {
         self.toks[self.pos.saturating_sub(1)].span
@@ -43,39 +41,35 @@ impl Parser {
     fn is_kw(&self, k: &str) -> bool {
         matches!(self.peek(), Tok::Kw(x) if *x == k)
     }
-    fn err<T>(&self, expected: &str) -> PResult<T> {
-        Err(Diag::new(
-            "E0101",
-            self.span(),
-            format!("expected {}, found {}", expected, self.peek().describe()),
-        ))
+    fn err<T>(&self, want: Want) -> PResult<T> {
+        Err(repair::syntax(self.src, &self.toks, self.pos, want))
     }
-    fn expect_p(&mut self, p: &str) -> PResult<Span> {
+    fn expect_p(&mut self, p: &'static str) -> PResult<Span> {
         if self.is_p(p) {
             Ok(self.bump().span)
         } else {
-            self.err(&format!("`{}`", p))
+            self.err(Want::Punct(p))
         }
     }
-    fn expect_kw(&mut self, k: &str) -> PResult<Span> {
+    fn expect_kw(&mut self, k: &'static str) -> PResult<Span> {
         if self.is_kw(k) {
             Ok(self.bump().span)
         } else {
-            self.err(&format!("`{}`", k))
+            self.err(Want::Kw(k))
         }
     }
     fn ident(&mut self) -> PResult<(String, Span)> {
         if let Tok::Ident(s) = self.peek().clone() {
             Ok((s, self.bump().span))
         } else {
-            self.err("a snake_case name")
+            self.err(Want::Name)
         }
     }
     fn uident(&mut self) -> PResult<(String, Span)> {
         if let Tok::UIdent(s) = self.peek().clone() {
             Ok((s, self.bump().span))
         } else {
-            self.err("an UpperCamelCase name")
+            self.err(Want::Upper)
         }
     }
     fn string(&mut self) -> PResult<String> {
@@ -83,7 +77,7 @@ impl Parser {
             self.bump();
             Ok(s)
         } else {
-            self.err("a string literal")
+            self.err(Want::Text)
         }
     }
 
@@ -97,17 +91,18 @@ impl Parser {
             }
             if matches!(self.peek(), Tok::Eof) {
                 if !doc.is_empty() {
-                    return Err(Diag::new("E0107", self.prev_span(), "`///` doc line must sit directly above an item"));
+                    self.pos -= doc.len();
+                    return self.err(Want::Item);
                 }
                 break;
             }
             let item = match self.peek() {
                 Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
-                Tok::Kw("fn") => Item::Fn(self.fn_decl(doc)?),
+                Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
-                _ => return self.err("an item (`type`, `fn`, `machine`, `rule` or `test`)"),
+                _ => return self.err(Want::Item),
             };
             items.push(item);
         }
@@ -115,7 +110,8 @@ impl Parser {
     }
 
     fn ty(&mut self) -> PResult<TypeExpr> {
-        let (name, span) = self.uident()?;
+        let Tok::UIdent(name) = self.peek().clone() else { return self.err(Want::Type) };
+        let span = self.bump().span;
         let mut args = vec![];
         let mut end = span;
         if self.is_p("<") {
@@ -182,7 +178,8 @@ impl Parser {
     }
 
     fn fn_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
-        self.expect_kw("fn")?;
+        let tool = self.is_kw("tool");
+        self.bump();
         let (name, name_span) = self.ident()?;
         self.expect_p("(")?;
         let mut params = vec![];
@@ -225,10 +222,10 @@ impl Parser {
             }
         }
         if !self.is_p("{") {
-            return self.err("`{` to start the function body");
+            return self.err(Want::Body("to start the function body"));
         }
         let body = self.block()?;
-        Ok(FnDecl { name, name_span, params, ret, uses, requires, ensures, body, doc })
+        Ok(FnDecl { tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
     }
 
     fn ulist(&mut self) -> PResult<Vec<(String, Span)>> {
@@ -274,7 +271,7 @@ impl Parser {
             }
         }
         if !self.is_p("}") {
-            return self.err("`on`, `never` or `}` in machine");
+            return self.err(Want::Line);
         }
         self.bump();
         Ok(Machine { name, name_span, states, initial, finals, trans, nevers, doc })
@@ -296,7 +293,7 @@ impl Parser {
         let s = self.expect_kw("test")?;
         let name = self.string()?;
         if !self.is_p("{") {
-            return self.err("`{` to start the test body");
+            return self.err(Want::Body("to start the test body"));
         }
         let body = self.block()?;
         let span = s.to(body.span);
@@ -323,11 +320,7 @@ impl Parser {
                 continue;
             }
             if self.is_p("}") {
-                return Err(Diag::new(
-                    "E0108",
-                    self.span(),
-                    "block must end with an expression (remove the trailing `;` or add `()`)",
-                ));
+                return self.err(Want::Tail);
             }
             let e = self.expr(false)?;
             if self.is_p(";") {
@@ -335,7 +328,10 @@ impl Parser {
                 stmts.push(Stmt::Expr(e));
                 continue;
             }
-            let end = self.expect_p("}")?;
+            if !self.is_p("}") {
+                return self.err(Want::End);
+            }
+            let end = self.bump().span;
             return Ok(Expr { kind: ExprKind::Block(stmts, Box::new(e)), span: s.to(end) });
         }
     }
@@ -346,7 +342,7 @@ impl Parser {
             let s = self.bump().span;
             let c = self.expr(true)?;
             if !self.is_p("{") {
-                return self.err("`{` after `if` condition");
+                return self.err(Want::Body("after `if` condition"));
             }
             let t = self.block()?;
             self.expect_kw("else")?;
@@ -383,7 +379,8 @@ impl Parser {
         if self.is_p("_") {
             return Ok(Pattern::Wild(self.bump().span));
         }
-        let (name, s) = self.uident().or_else(|_| self.err("a pattern (`Variant`, `Variant(x)` or `_`)"))?;
+        let Tok::UIdent(name) = self.peek().clone() else { return self.err(Want::Pattern) };
+        let s = self.bump().span;
         let mut binds = vec![];
         let mut end = s;
         if self.is_p("(") {
@@ -392,8 +389,11 @@ impl Parser {
                 if self.is_p("_") {
                     self.bump();
                     binds.push("_".to_string());
+                } else if let Tok::Ident(n) = self.peek().clone() {
+                    self.bump();
+                    binds.push(n);
                 } else {
-                    binds.push(self.ident()?.0);
+                    return self.err(Want::Binding);
                 }
                 if self.is_p(",") {
                     self.bump();
@@ -470,7 +470,7 @@ impl Parser {
                 self.bump();
                 let (name, s) = match self.peek().clone() {
                     Tok::Ident(n) | Tok::UIdent(n) => (n, self.bump().span),
-                    _ => return self.err("a field or member name after `.`"),
+                    _ => return self.err(Want::Member),
                 };
                 let span = e.span.to(s);
                 e = Expr { kind: ExprKind::Field(Box::new(e), name), span };
@@ -511,7 +511,7 @@ impl Parser {
             }
             Tok::UIdent(n) => {
                 self.bump();
-                if !ns && self.is_p("{") && matches!(self.peek_at(1), Tok::Ident(_)) && self.peek_at(2) == &Tok::Punct(":") {
+                if !ns && self.is_p("{") {
                     self.bump();
                     let mut fields = vec![];
                     loop {
@@ -561,7 +561,7 @@ impl Parser {
                 mk(ExprKind::List(items), t.span.to(end))
             }
             Tok::Punct("{") => self.block(),
-            _ => self.err("an expression"),
+            _ => self.err(Want::Value),
         }
     }
 }

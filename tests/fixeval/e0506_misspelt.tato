@@ -1,0 +1,6 @@
+machine Order {
+  states Draft, Paid
+  initial Draft
+  final Payed
+  on pay: Draft -> Paid
+}

@@ -1,0 +1,3 @@
+fn main() -> Unit uses {io} {
+  io.print("hello")
+}

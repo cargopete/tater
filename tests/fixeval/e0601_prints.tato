@@ -1,0 +1,6 @@
+fn price_of(n: Int) -> Int uses {io} {
+  io.print("pricing");
+  n * 3
+}
+
+rule "pricing is pure": forbid effect io in "price_*"

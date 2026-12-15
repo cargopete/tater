@@ -1,0 +1,2 @@
+
+fn good() -> Bool { is_ok(Ok(1)) }

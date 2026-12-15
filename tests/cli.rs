@@ -115,6 +115,51 @@ fn fix_dry_run_then_in_place() {
 }
 
 #[test]
+fn fix_suggested_goes_on_until_it_checks() {
+    let p = tmp_copy("tests/golden/non_exhaustive.tato", "guess");
+    let ps = p.to_str().unwrap();
+    let (c, out, _) = tato(&["fix", ps, "--suggested"]);
+    assert_eq!(c, 0);
+    assert!(out.contains("safe or suggested edit(s) to shop.tato"), "{}", out);
+    assert_eq!(tato(&["check", ps]).0, 0);
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+}
+
+#[test]
+fn fix_json_says_what_was_applied_and_what_is_left() {
+    let lines = |out: &str| -> Vec<serde_json::Value> { out.lines().map(|l| serde_json::from_str(l).unwrap()).collect() };
+    let p = tmp_copy("tests/golden/shop.tato", "fix-json");
+    let ps = p.to_str().unwrap();
+    let before = std::fs::read_to_string(&p).unwrap();
+    let (c, out, _) = tato(&["fix", ps, "--json", "--dry-run"]);
+    assert_eq!(c, 0);
+    let l = lines(&out);
+    assert_eq!(l.len(), 2);
+    assert_eq!((&l[0]["applied"]["code"], &l[0]["applied"]["applicability"]), (&"E0301".into(), &"safe".into()));
+    assert_eq!(l[0]["applied"]["at"]["line"], lines(&tato(&["check", ps, "--json"]).1)[0]["span"]["start"]["line"]);
+    assert_eq!(l[1]["summary"]["ok"], true);
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), before, "dry run must not write");
+    std::fs::copy(root().join("tests/golden/non_exhaustive.tato"), &p).unwrap();
+    let (c, out, _) = tato(&["fix", ps, "--json"]);
+    assert_eq!(c, 1);
+    let l = lines(&out);
+    assert_eq!(l[0]["code"], "E0204", "nothing safe to apply, so straight on to what is left");
+    assert_eq!(l[l.len() - 1]["summary"]["errors"], 2);
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+}
+
+#[test]
+fn grammar_command() {
+    for (format, file) in [("ebnf", "tato.ebnf"), ("gbnf", "tato.gbnf"), ("lark", "tato.lark"), ("structural-tag", "tato.structural-tag.json")] {
+        let (c, out, _) = tato(&["grammar", format]);
+        assert_eq!((c, out), (0, std::fs::read_to_string(root().join("docs/grammar").join(file)).unwrap()), "{}", format);
+    }
+    let (c, _, err) = tato(&["grammar", "yacc"]);
+    assert_eq!(c, 2);
+    assert!(err.contains("ebnf, gbnf, lark, structural-tag"));
+}
+
+#[test]
 fn fix_leaves_suggested_fixes_alone() {
     let p = tmp_copy("tests/golden/non_exhaustive.tato", "sugg");
     let (c, out, err) = tato(&["fix", p.to_str().unwrap()]);

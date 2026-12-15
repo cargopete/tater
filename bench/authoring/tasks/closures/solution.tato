@@ -1,0 +1,41 @@
+type Value = Number(Int) | Closure(Term, List<Value>)
+
+/// The scope lists arguments from the outermost function in, so `Var(0)` is the last one.
+fn look_up(scope: List<Value>, index: Int) -> Result<Value, EvalError> {
+  match list.get(scope, list.len(scope) - 1 - index) {
+    Some(value) => Ok(value),
+    None => Err(Unbound(index))
+  }
+}
+
+fn number(value: Value) -> Result<Int, EvalError> {
+  match value {
+    Number(n) => Ok(n),
+    Closure(_, _) => Err(NotANumber)
+  }
+}
+
+fn eval_in(term: Term, scope: List<Value>) -> Result<Value, EvalError> {
+  match term {
+    Lit(value) => Ok(Number(value)),
+    Var(index) => look_up(scope, index),
+    Lam(body) => Ok(Closure(body, scope)),
+    App(callee, argument) => match eval_in(callee, scope)? {
+      Number(_) => Err(NotAFunction),
+      Closure(body, inner) => eval_in(body, list.push(inner, eval_in(argument, scope)?))
+    },
+    Sum(left, right) => {
+      let a = number(eval_in(left, scope)?)?;
+      let b = number(eval_in(right, scope)?)?;
+      Ok(Number(a + b))
+    },
+    IfZero(condition, zero, other) => {
+      let n = number(eval_in(condition, scope)?)?;
+      eval_in(if n == 0 { zero } else { other }, scope)
+    }
+  }
+}
+
+fn evaluate(term: Term) -> Result<Int, EvalError> {
+  number(eval_in(term, [])?)
+}

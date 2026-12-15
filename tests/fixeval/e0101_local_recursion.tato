@@ -1,0 +1,9 @@
+fn index_of(xs: List<Int>, target: Int) -> Option<Int> {
+  let rec go = fn(i: Int) -> Option<Int> {
+    match list.get(xs, i) {
+      Some(x) => if x == target { Some(i) } else { go(i + 1) },
+      None => None
+    }
+  };
+  go(0)
+}

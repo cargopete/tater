@@ -1,0 +1,4908 @@
+{
+ "schema": 1,
+ "fast": false,
+ "measured_at": "2026-12-15T05:27:38+00:00",
+ "hardware": {
+  "chip": "Apple M5 Pro",
+  "model": "Mac17,8",
+  "cores": 18,
+  "core_clusters": [
+   "6 Super",
+   "12 Performance"
+  ],
+  "memory_gb": 48,
+  "os": "macOS 26.5.1",
+  "arch": "arm64"
+ },
+ "tato_commit": "29ae18e",
+ "tools": {
+  "python": "Python 3.14.8",
+  "mypy": "mypy 2.4.1 (compiled: yes)",
+  "ty": "ty 1.4.0 (d4c667b08 2026-12-10)",
+  "node": "v26.11.1",
+  "tsc": "Version 7.0.2",
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01) (Homebrew)",
+  "tokio": "1.54.2"
+ },
+ "compile": {
+  "runs": 10,
+  "sizes": [
+   {
+    "units": 304,
+    "lines": {
+     "tato": 10114,
+     "python": 12526,
+     "typescript": 11633,
+     "rust": 12242
+    },
+    "answer": "657",
+    "checkers": {
+     "tato": {
+      "wall_ms": {
+       "n": 10,
+       "median": 8.956563,
+       "min": 8.788417,
+       "q1": 8.91470825,
+       "q3": 9.042458750000002
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 8.304499,
+       "min": 8.111,
+       "q1": 8.213750000000001,
+       "q3": 8.377999749999999
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 14.237696,
+       "min": 14.123008,
+       "q1": 14.221312,
+       "q3": 14.249984
+      }
+     },
+     "rustc": {
+      "wall_ms": {
+       "n": 10,
+       "median": 120.37533350000001,
+       "min": 118.478292,
+       "q1": 119.13552050000001,
+       "q3": 120.82792749999999
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 119.31450000000001,
+       "min": 117.441999,
+       "q1": 118.07825,
+       "q3": 119.80924925000001
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 120.291328,
+       "min": 120.209408,
+       "q1": 120.25856,
+       "q3": 120.36505600000001
+      }
+     },
+     "tsc": {
+      "wall_ms": {
+       "n": 10,
+       "median": 33.5505,
+       "min": 32.949125,
+       "q1": 33.21111474999999,
+       "q3": 34.12776025
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 82.8054995,
+       "min": 80.19,
+       "q1": 81.50049975,
+       "q3": 85.13175000000001
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 61.743104,
+       "min": 60.932096,
+       "q1": 61.56288,
+       "q3": 61.976576
+      }
+     },
+     "ty": {
+      "wall_ms": {
+       "n": 10,
+       "median": 48.2250625,
+       "min": 45.640625,
+       "q1": 46.980843750000005,
+       "q3": 49.00251
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 134.0614995,
+       "min": 130.768,
+       "q1": 133.16749975,
+       "q3": 137.1105
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 71.458816,
+       "min": 70.238208,
+       "q1": 70.770688,
+       "q3": 71.942144
+      }
+     },
+     "mypy": {
+      "wall_ms": {
+       "n": 10,
+       "median": 424.9081245,
+       "min": 419.09975,
+       "q1": 422.1097085,
+       "q3": 435.37580175000005
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 431.7724995,
+       "min": 426.255999,
+       "q1": 429.04625,
+       "q3": 442.01324999999997
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 139.44422400000002,
+       "min": 139.067392,
+       "q1": 139.329536,
+       "q3": 139.51795199999998
+      }
+     }
+    }
+   },
+   {
+    "units": 3008,
+    "lines": {
+     "tato": 100022,
+     "python": 123897,
+     "typescript": 115061,
+     "rust": 121078
+    },
+    "answer": "412",
+    "checkers": {
+     "tato": {
+      "wall_ms": {
+       "n": 10,
+       "median": 75.32325,
+       "min": 74.040375,
+       "q1": 74.874927,
+       "q3": 77.10255225
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 74.24449999999999,
+       "min": 72.964,
+       "q1": 73.73399925000001,
+       "q3": 75.96049925000001
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 109.53523200000001,
+       "min": 109.412352,
+       "q1": 109.46560000000001,
+       "q3": 109.576192
+      }
+     },
+     "rustc": {
+      "wall_ms": {
+       "n": 10,
+       "median": 1085.9987085,
+       "min": 1081.98125,
+       "q1": 1083.8595102499999,
+       "q3": 1088.14674975
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 1084.1615000000002,
+       "min": 1080.066,
+       "q1": 1081.91925,
+       "q3": 1086.2707500000001
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 512.65536,
+       "min": 512.0,
+       "q1": 512.577536,
+       "q3": 512.688128
+      }
+     },
+     "tsc": {
+      "wall_ms": {
+       "n": 10,
+       "median": 217.967166,
+       "min": 216.414083,
+       "q1": 217.14347899999999,
+       "q3": 219.13688524999998
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 345.84000000000003,
+       "min": 336.914999,
+       "q1": 341.29224999999997,
+       "q3": 352.35974975
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 218.365952,
+       "min": 214.253568,
+       "q1": 215.506944,
+       "q3": 221.24543999999997
+      }
+     },
+     "ty": {
+      "wall_ms": {
+       "n": 10,
+       "median": 325.3633955,
+       "min": 320.92625,
+       "q1": 322.50411425000004,
+       "q3": 326.7656765
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 1029.1234995,
+       "min": 1020.327999,
+       "q1": 1025.80325,
+       "q3": 1032.631499
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 385.78585599999997,
+       "min": 384.12288,
+       "q1": 384.413696,
+       "q3": 387.49388799999997
+      }
+     },
+     "mypy": {
+      "wall_ms": {
+       "n": 10,
+       "median": 2294.929771,
+       "min": 2277.652875,
+       "q1": 2287.55327075,
+       "q3": 2297.8300835
+      },
+      "cpu_ms": {
+       "n": 10,
+       "median": 2298.955,
+       "min": 2279.213,
+       "q1": 2289.62975,
+       "q3": 2299.7657500000005
+      },
+      "rss_mb": {
+       "n": 10,
+       "median": 639.6887039999999,
+       "min": 638.418944,
+       "q1": 638.5582079999999,
+       "q3": 640.69632
+      }
+     }
+    }
+   }
+  ],
+  "rows": [
+   {
+    "id": "tato",
+    "lang": "tato",
+    "label": "`tato check`",
+    "lines": 100022,
+    "wall_ms": {
+     "n": 10,
+     "median": 75.32325,
+     "min": 74.040375,
+     "q1": 74.874927,
+     "q3": 77.10255225
+    },
+    "cpu_ms": {
+     "n": 10,
+     "median": 74.24449999999999,
+     "min": 72.964,
+     "q1": 73.73399925000001,
+     "q3": 75.96049925000001
+    },
+    "rss_mb": {
+     "n": 10,
+     "median": 109.53523200000001,
+     "min": 109.412352,
+     "q1": 109.46560000000001,
+     "q3": 109.576192
+    },
+    "lines_per_s": 1327903.4029997378,
+    "marginal_lines_per_s": 1354715.807947442
+   },
+   {
+    "id": "rustc",
+    "lang": "rust",
+    "label": "`rustc --emit=metadata`",
+    "lines": 121078,
+    "wall_ms": {
+     "n": 10,
+     "median": 1085.9987085,
+     "min": 1081.98125,
+     "q1": 1083.8595102499999,
+     "q3": 1088.14674975
+    },
+    "cpu_ms": {
+     "n": 10,
+     "median": 1084.1615000000002,
+     "min": 1080.066,
+     "q1": 1081.91925,
+     "q3": 1086.2707500000001
+    },
+    "rss_mb": {
+     "n": 10,
+     "median": 512.65536,
+     "min": 512.0,
+     "q1": 512.577536,
+     "q3": 512.688128
+    },
+    "lines_per_s": 111490.00367342518,
+    "marginal_lines_per_s": 112710.61038678771
+   },
+   {
+    "id": "tsc",
+    "lang": "typescript",
+    "label": "`tsc --noEmit --strict`",
+    "lines": 115061,
+    "wall_ms": {
+     "n": 10,
+     "median": 217.967166,
+     "min": 216.414083,
+     "q1": 217.14347899999999,
+     "q3": 219.13688524999998
+    },
+    "cpu_ms": {
+     "n": 10,
+     "median": 345.84000000000003,
+     "min": 336.914999,
+     "q1": 341.29224999999997,
+     "q3": 352.35974975
+    },
+    "rss_mb": {
+     "n": 10,
+     "median": 218.365952,
+     "min": 214.253568,
+     "q1": 215.506944,
+     "q3": 221.24543999999997
+    },
+    "lines_per_s": 527882.2591105304,
+    "marginal_lines_per_s": 560838.6825516085
+   },
+   {
+    "id": "ty",
+    "lang": "python",
+    "label": "`ty check`",
+    "lines": 123897,
+    "wall_ms": {
+     "n": 10,
+     "median": 325.3633955,
+     "min": 320.92625,
+     "q1": 322.50411425000004,
+     "q3": 326.7656765
+    },
+    "cpu_ms": {
+     "n": 10,
+     "median": 1029.1234995,
+     "min": 1020.327999,
+     "q1": 1025.80325,
+     "q3": 1032.631499
+    },
+    "rss_mb": {
+     "n": 10,
+     "median": 385.78585599999997,
+     "min": 384.12288,
+     "q1": 384.413696,
+     "q3": 387.49388799999997
+    },
+    "lines_per_s": 380795.7554954887,
+    "marginal_lines_per_s": 401860.6837762858
+   },
+   {
+    "id": "mypy",
+    "lang": "python",
+    "label": "`mypy --strict`, cold cache",
+    "lines": 123897,
+    "wall_ms": {
+     "n": 10,
+     "median": 2294.929771,
+     "min": 2277.652875,
+     "q1": 2287.55327075,
+     "q3": 2297.8300835
+    },
+    "cpu_ms": {
+     "n": 10,
+     "median": 2298.955,
+     "min": 2279.213,
+     "q1": 2289.62975,
+     "q3": 2299.7657500000005
+    },
+    "rss_mb": {
+     "n": 10,
+     "median": 639.6887039999999,
+     "min": 638.418944,
+     "q1": 638.5582079999999,
+     "q3": 640.69632
+    },
+    "lines_per_s": 53987.27297263337,
+    "marginal_lines_per_s": 59555.99509152527
+   }
+  ]
+ },
+ "startup": {
+  "launch": {
+   "runs": 100,
+   "rows": [
+    {
+     "id": "floor",
+     "lang": null,
+     "label": "`true`",
+     "note": "an empty process, the floor for every row",
+     "wall_ms": {
+      "n": 100,
+      "median": 1.234313,
+      "min": 1.167208,
+      "q1": 1.21868775,
+      "q3": 1.2567085
+     },
+     "cpu_ms": {
+      "n": 100,
+      "median": 0.835999,
+      "min": 0.792,
+      "q1": 0.824,
+      "q3": 0.8514999999999999
+     },
+     "rss_mb": {
+      "n": 100,
+      "median": 1.294336,
+      "min": 1.294336,
+      "q1": 1.294336,
+      "q3": 1.294336
+     }
+    },
+    {
+     "id": "rust",
+     "lang": "rust",
+     "label": "`./hello`",
+     "note": "a binary compiled earlier",
+     "wall_ms": {
+      "n": 100,
+      "median": 1.3676045000000001,
+      "min": 1.288667,
+      "q1": 1.343416,
+      "q3": 1.3873125
+     },
+     "cpu_ms": {
+      "n": 100,
+      "median": 0.9715,
+      "min": 0.922,
+      "q1": 0.9549997499999999,
+      "q3": 0.9982497499999999
+     },
+     "rss_mb": {
+      "n": 100,
+      "median": 1.6384,
+      "min": 1.6384,
+      "q1": 1.6384,
+      "q3": 1.6384
+     }
+    },
+    {
+     "id": "tato",
+     "lang": "tato",
+     "label": "`tato run hello.tato`",
+     "note": "source, type-checked, then interpreted",
+     "wall_ms": {
+      "n": 100,
+      "median": 1.411333,
+      "min": 1.326792,
+      "q1": 1.3791565000000001,
+      "q3": 1.46653125
+     },
+     "cpu_ms": {
+      "n": 100,
+      "median": 1.01,
+      "min": 0.952999,
+      "q1": 0.987,
+      "q3": 1.06149925
+     },
+     "rss_mb": {
+      "n": 100,
+      "median": 2.146304,
+      "min": 2.146304,
+      "q1": 2.146304,
+      "q3": 2.146304
+     }
+    },
+    {
+     "id": "python",
+     "lang": "python",
+     "label": "`python hello.py`",
+     "note": "source, not type-checked",
+     "wall_ms": {
+      "n": 100,
+      "median": 12.8275,
+      "min": 12.537875,
+      "q1": 12.7744485,
+      "q3": 12.970010250000001
+     },
+     "cpu_ms": {
+      "n": 100,
+      "median": 11.889,
+      "min": 11.61,
+      "q1": 11.80699975,
+      "q3": 11.99475
+     },
+     "rss_mb": {
+      "n": 100,
+      "median": 15.302656,
+      "min": 15.23712,
+      "q1": 15.286272,
+      "q3": 15.31904
+     }
+    },
+    {
+     "id": "javascript",
+     "lang": "typescript",
+     "label": "`node hello.js`",
+     "note": "JavaScript compiled earlier",
+     "wall_ms": {
+      "n": 100,
+      "median": 34.5862295,
+      "min": 32.869375,
+      "q1": 34.044062249999996,
+      "q3": 35.2543745
+     },
+     "cpu_ms": {
+      "n": 100,
+      "median": 34.087,
+      "min": 32.395,
+      "q1": 33.464499249999996,
+      "q3": 34.69225
+     },
+     "rss_mb": {
+      "n": 100,
+      "median": 41.844736,
+      "min": 41.713664,
+      "q1": 41.811968,
+      "q3": 41.877504
+     }
+    },
+    {
+     "id": "typescript",
+     "lang": "typescript",
+     "label": "`node hello.ts`",
+     "note": "source, types stripped, not checked",
+     "wall_ms": {
+      "n": 100,
+      "median": 48.6276035,
+      "min": 46.83325,
+      "q1": 47.98979175,
+      "q3": 49.36103075
+     },
+     "cpu_ms": {
+      "n": 100,
+      "median": 53.5864995,
+      "min": 51.785,
+      "q1": 52.93724975,
+      "q3": 54.22125
+     },
+     "rss_mb": {
+      "n": 100,
+      "median": 67.485696,
+      "min": 67.25632,
+      "q1": 67.403776,
+      "q3": 67.534848
+     }
+    }
+   ]
+  },
+  "checked": {
+   "runs": 20,
+   "rows": [
+    {
+     "id": "tato",
+     "lang": "tato",
+     "label": "`tato run`",
+     "note": "",
+     "wall_ms": {
+      "n": 20,
+      "median": 1.6567500000000002,
+      "min": 1.526583,
+      "q1": 1.6351874999999998,
+      "q3": 1.69989625
+     },
+     "cpu_ms": {
+      "n": 20,
+      "median": 1.1844999999999999,
+      "min": 1.099999,
+      "q1": 1.17474925,
+      "q3": 1.22225
+     },
+     "rss_mb": {
+      "n": 20,
+      "median": 2.146304,
+      "min": 2.146304,
+      "q1": 2.146304,
+      "q3": 2.146304
+     }
+    },
+    {
+     "id": "rust",
+     "lang": "rust",
+     "label": "`rustc && ./hello`",
+     "note": "",
+     "wall_ms": {
+      "n": 20,
+      "median": 52.4146035,
+      "min": 51.232958,
+      "q1": 52.05642675,
+      "q3": 52.984011249999995
+     },
+     "cpu_ms": {
+      "n": 20,
+      "median": 103.1214995,
+      "min": 91.416999,
+      "q1": 99.33249975000001,
+      "q3": 105.31724825
+     },
+     "rss_mb": {
+      "n": 20,
+      "median": 78.061568,
+      "min": 77.955072,
+      "q1": 78.016512,
+      "q3": 78.086144
+     }
+    },
+    {
+     "id": "rust-first",
+     "lang": "rust",
+     "label": "`rustc && ./hello`, first launch of that binary",
+     "note": "",
+     "wall_ms": {
+      "n": 20,
+      "median": 184.06323,
+      "min": 178.886875,
+      "q1": 181.359448,
+      "q3": 187.01995825
+     },
+     "cpu_ms": {
+      "n": 20,
+      "median": 116.07749799999999,
+      "min": 106.645,
+      "q1": 111.03299975,
+      "q3": 121.81524900000001
+     },
+     "rss_mb": {
+      "n": 20,
+      "median": 78.02879999999999,
+      "min": 77.938688,
+      "q1": 77.98784,
+      "q3": 78.06976
+     }
+    },
+    {
+     "id": "typescript",
+     "lang": "typescript",
+     "label": "`tsc --noEmit --strict && node`",
+     "note": "",
+     "wall_ms": {
+      "n": 20,
+      "median": 115.8387505,
+      "min": 112.893249,
+      "q1": 115.14110475,
+      "q3": 118.3965
+     },
+     "cpu_ms": {
+      "n": 20,
+      "median": 376.9254995,
+      "min": 337.264,
+      "q1": 366.47624975,
+      "q3": 382.09299975
+     },
+     "rss_mb": {
+      "n": 20,
+      "median": 124.952576,
+      "min": 123.191296,
+      "q1": 123.838464,
+      "q3": 129.327104
+     }
+    },
+    {
+     "id": "python-ty",
+     "lang": "python",
+     "label": "`ty check && python`",
+     "note": "",
+     "wall_ms": {
+      "n": 20,
+      "median": 29.83625,
+      "min": 27.317709,
+      "q1": 28.530531500000002,
+      "q3": 30.927916
+     },
+     "cpu_ms": {
+      "n": 20,
+      "median": 25.5894995,
+      "min": 24.972999,
+      "q1": 25.307000000000002,
+      "q3": 25.812748250000002
+     },
+     "rss_mb": {
+      "n": 20,
+      "median": 31.318016,
+      "min": 30.932992,
+      "q1": 31.264768,
+      "q3": 31.854592
+     }
+    },
+    {
+     "id": "python-mypy",
+     "lang": "python",
+     "label": "`mypy --strict && python`, cold cache",
+     "note": "",
+     "wall_ms": {
+      "n": 20,
+      "median": 215.565063,
+      "min": 212.32025,
+      "q1": 213.95135399999998,
+      "q3": 216.40261475
+     },
+     "cpu_ms": {
+      "n": 20,
+      "median": 222.480499,
+      "min": 219.236999,
+      "q1": 220.905,
+      "q3": 223.36699900000002
+     },
+     "rss_mb": {
+      "n": 20,
+      "median": 91.004928,
+      "min": 90.800128,
+      "q1": 90.914816,
+      "q3": 91.226112
+     }
+    }
+   ]
+  }
+ },
+ "spawn": {
+  "rows": [
+   {
+    "id": "node-promise",
+    "lang": "typescript",
+    "label": "Node promise",
+    "batch_n": 100000,
+    "batch_ns": {
+     "n": 55,
+     "median": 116.89791,
+     "min": 99.82042,
+     "q1": 110.64417,
+     "q3": 125.23083
+    },
+    "per_s": 8554472.872953845,
+    "roundtrip_ns": {
+     "n": 55,
+     "median": 55.4582,
+     "min": 48.8,
+     "q1": 51.5291,
+     "q3": 58.8875
+    },
+    "live": 1000000,
+    "live_rss_mb": 574.980096,
+    "bytes_per_live": 505.249792
+   },
+   {
+    "id": "tokio-task",
+    "lang": "rust",
+    "label": "tokio task",
+    "batch_n": 100000,
+    "batch_ns": {
+     "n": 55,
+     "median": 196.48584,
+     "min": 187.81416,
+     "q1": 194.60895499999998,
+     "q3": 200.97478999999998
+    },
+    "per_s": 5089425.273597324,
+    "roundtrip_ns": {
+     "n": 55,
+     "median": 211.1584,
+     "min": 189.1,
+     "q1": 206.52499999999998,
+     "q3": 216.46249999999998
+    },
+    "live": 1000000,
+    "live_rss_mb": 259.457024,
+    "bytes_per_live": 256.966656
+   },
+   {
+    "id": "asyncio-task",
+    "lang": "python",
+    "label": "asyncio task",
+    "batch_n": 100000,
+    "batch_ns": {
+     "n": 55,
+     "median": 1027.25,
+     "min": 962.63833,
+     "q1": 998.81521,
+     "q3": 1055.280415
+    },
+    "per_s": 973472.8644439037,
+    "roundtrip_ns": {
+     "n": 55,
+     "median": 26132.3584,
+     "min": 22696.4418,
+     "q1": 23663.6584,
+     "q3": 27426.6916
+    },
+    "live": 1000000,
+    "live_rss_mb": 1113.718784,
+    "bytes_per_live": 1088.438272
+   },
+   {
+    "id": "rust-thread",
+    "lang": "rust",
+    "label": "`std::thread`",
+    "batch_n": 1000,
+    "batch_ns": {
+     "n": 55,
+     "median": 8218.25,
+     "min": 7836.833,
+     "q1": 8037.7505,
+     "q3": 9200.604
+    },
+    "per_s": 121680.40641255742,
+    "roundtrip_ns": {
+     "n": 55,
+     "median": 14480.918,
+     "min": 13979.918,
+     "q1": 14311.167,
+     "q3": 14582.291000000001
+    },
+    "live": 1000,
+    "live_rss_mb": 19.2512,
+    "bytes_per_live": 17399.808
+   },
+   {
+    "id": "python-thread",
+    "lang": "python",
+    "label": "`threading.Thread`",
+    "batch_n": 1000,
+    "batch_ns": {
+     "n": 55,
+     "median": 25158.959,
+     "min": 24415.458,
+     "q1": 24924.7295,
+     "q3": 25348.7295
+    },
+    "per_s": 39747.27253222202,
+    "roundtrip_ns": {
+     "n": 55,
+     "median": 23019.416,
+     "min": 22408.832,
+     "q1": 22742.5,
+     "q3": 23335.999
+    },
+    "live": 1000,
+    "live_rss_mb": 61.833216,
+    "bytes_per_live": 36618.24
+   },
+   {
+    "id": "node-worker",
+    "lang": "typescript",
+    "label": "Node worker thread",
+    "batch_n": 32,
+    "batch_ns": {
+     "n": 11,
+     "median": 1115347.65625,
+     "min": 1082041.65625,
+     "q1": 1102556.640625,
+     "q3": 1143257.15625
+    },
+    "per_s": 896.581433059339,
+    "roundtrip_ns": {
+     "n": 11,
+     "median": 13119838.5,
+     "min": 12008541.6875,
+     "q1": 12974763.0,
+     "q3": 13229566.40625
+    },
+    "live": 32,
+    "live_rss_mb": 599.73632,
+    "bytes_per_live": 16566272.0
+   }
+  ],
+  "tato": {
+   "parses": false,
+   "evidence": "E0101: expected an item (`type`, `fn`, `machine`, `rule` or `test`), found `tot`"
+  }
+ },
+ "authoring": {
+  "tasks": {
+   "core": 30,
+   "hard": 10
+  },
+  "cases": 312,
+  "pooled": [
+   {
+    "lang": "tato",
+    "compiled": {
+     "k": 78,
+     "n": 80,
+     "rate": 0.975,
+     "low": 0.9133556694270627,
+     "high": 0.9931171068589744
+    },
+    "passed": {
+     "k": 78,
+     "n": 80,
+     "rate": 0.975,
+     "low": 0.9133556694270627,
+     "high": 0.9931171068589744
+    }
+   },
+   {
+    "lang": "python",
+    "compiled": {
+     "k": 79,
+     "n": 80,
+     "rate": 0.9875,
+     "low": 0.9325372985264324,
+     "high": 0.9977900245039738
+    },
+    "passed": {
+     "k": 79,
+     "n": 80,
+     "rate": 0.9875,
+     "low": 0.9325372985264324,
+     "high": 0.9977900245039738
+    }
+   },
+   {
+    "lang": "typescript",
+    "compiled": {
+     "k": 80,
+     "n": 80,
+     "rate": 1.0,
+     "low": 0.9541818697747757,
+     "high": 0.9999999999999998
+    },
+    "passed": {
+     "k": 80,
+     "n": 80,
+     "rate": 1.0,
+     "low": 0.9541818697747757,
+     "high": 0.9999999999999998
+    }
+   },
+   {
+    "lang": "rust",
+    "compiled": {
+     "k": 80,
+     "n": 80,
+     "rate": 1.0,
+     "low": 0.9541818697747757,
+     "high": 0.9999999999999998
+    },
+    "passed": {
+     "k": 80,
+     "n": 80,
+     "rate": 1.0,
+     "low": 0.9541818697747757,
+     "high": 0.9999999999999998
+    }
+   }
+  ],
+  "models": [
+   {
+    "model": "claude-haiku-5-5",
+    "recorded": [
+     "2026-12-15T02:59:38+00:00",
+     "2026-12-15T03:13:58+00:00"
+    ],
+    "stale_prompts": 0,
+    "rows": [
+     {
+      "tier": "core",
+      "lang": "tato",
+      "compiled": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "passed": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "output_tokens": 1838.0,
+      "thinking_tokens": 1306.5,
+      "input_tokens": 2522.5,
+      "lines": 36.0
+     },
+     {
+      "tier": "core",
+      "lang": "python",
+      "compiled": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "passed": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "output_tokens": 728.5,
+      "thinking_tokens": 465.0,
+      "input_tokens": 975.5,
+      "lines": 24.5
+     },
+     {
+      "tier": "core",
+      "lang": "typescript",
+      "compiled": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "passed": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "output_tokens": 1159.0,
+      "thinking_tokens": 760.0,
+      "input_tokens": 955.0,
+      "lines": 28.5
+     },
+     {
+      "tier": "core",
+      "lang": "rust",
+      "compiled": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "passed": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "output_tokens": 910.5,
+      "thinking_tokens": 554.5,
+      "input_tokens": 973.5,
+      "lines": 24.5
+     },
+     {
+      "tier": "hard",
+      "lang": "tato",
+      "compiled": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "passed": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "output_tokens": 7134.0,
+      "thinking_tokens": 5686.0,
+      "input_tokens": 2672.5,
+      "lines": 81.0
+     },
+     {
+      "tier": "hard",
+      "lang": "python",
+      "compiled": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "passed": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "output_tokens": 2869.5,
+      "thinking_tokens": 1965.5,
+      "input_tokens": 1264.5,
+      "lines": 64.0
+     },
+     {
+      "tier": "hard",
+      "lang": "typescript",
+      "compiled": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "passed": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "output_tokens": 2827.5,
+      "thinking_tokens": 1750.5,
+      "input_tokens": 1160.5,
+      "lines": 88.5
+     },
+     {
+      "tier": "hard",
+      "lang": "rust",
+      "compiled": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "passed": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "output_tokens": 2475.0,
+      "thinking_tokens": 1516.0,
+      "input_tokens": 1158.5,
+      "lines": 86.5
+     }
+    ],
+    "programs": [
+     {
+      "task": "allocator",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 91,
+      "output_tokens": 7630
+     },
+     {
+      "task": "allocator",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 68,
+      "output_tokens": 3150
+     },
+     {
+      "task": "allocator",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 80,
+      "output_tokens": 2552
+     },
+     {
+      "task": "allocator",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 88,
+      "output_tokens": 3306
+     },
+     {
+      "task": "backoff",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 36,
+      "output_tokens": 2235
+     },
+     {
+      "task": "backoff",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 14,
+      "output_tokens": 654
+     },
+     {
+      "task": "backoff",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 17,
+      "output_tokens": 939
+     },
+     {
+      "task": "backoff",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 14,
+      "output_tokens": 1263
+     },
+     {
+      "task": "bank_transfer",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 45,
+      "output_tokens": 2907
+     },
+     {
+      "task": "bank_transfer",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 49,
+      "output_tokens": 1736
+     },
+     {
+      "task": "bank_transfer",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 38,
+      "output_tokens": 1472
+     },
+     {
+      "task": "bank_transfer",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 36,
+      "output_tokens": 1588
+     },
+     {
+      "task": "binary_search",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 44,
+      "output_tokens": 1624
+     },
+     {
+      "task": "binary_search",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 21,
+      "output_tokens": 295
+     },
+     {
+      "task": "binary_search",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 23,
+      "output_tokens": 521
+     },
+     {
+      "task": "binary_search",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 24,
+      "output_tokens": 638
+     },
+     {
+      "task": "build_order",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 53,
+      "output_tokens": 3479
+     },
+     {
+      "task": "build_order",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 38,
+      "output_tokens": 1296
+     },
+     {
+      "task": "build_order",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 80,
+      "output_tokens": 2453
+     },
+     {
+      "task": "build_order",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 55,
+      "output_tokens": 1746
+     },
+     {
+      "task": "calendar",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 1162
+     },
+     {
+      "task": "calendar",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 9,
+      "output_tokens": 605
+     },
+     {
+      "task": "calendar",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 13,
+      "output_tokens": 739
+     },
+     {
+      "task": "calendar",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 11,
+      "output_tokens": 191
+     },
+     {
+      "task": "cart_total",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 25,
+      "output_tokens": 1224
+     },
+     {
+      "task": "cart_total",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 27,
+      "output_tokens": 894
+     },
+     {
+      "task": "cart_total",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 551
+     },
+     {
+      "task": "cart_total",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 38,
+      "output_tokens": 1883
+     },
+     {
+      "task": "closures",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 57,
+      "output_tokens": 4570
+     },
+     {
+      "task": "closures",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 87,
+      "output_tokens": 3501
+     },
+     {
+      "task": "closures",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 82,
+      "output_tokens": 3661
+     },
+     {
+      "task": "closures",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 85,
+      "output_tokens": 3236
+     },
+     {
+      "task": "collatz",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 39,
+      "output_tokens": 1816
+     },
+     {
+      "task": "collatz",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 36,
+      "output_tokens": 1241
+     },
+     {
+      "task": "collatz",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 33,
+      "output_tokens": 1379
+     },
+     {
+      "task": "collatz",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 25,
+      "output_tokens": 478
+     },
+     {
+      "task": "commit_index",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 1727
+     },
+     {
+      "task": "commit_index",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 8,
+      "output_tokens": 659
+     },
+     {
+      "task": "commit_index",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 12,
+      "output_tokens": 690
+     },
+     {
+      "task": "commit_index",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 17,
+      "output_tokens": 962
+     },
+     {
+      "task": "digits",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 1270
+     },
+     {
+      "task": "digits",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 25,
+      "output_tokens": 791
+     },
+     {
+      "task": "digits",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 39,
+      "output_tokens": 1160
+     },
+     {
+      "task": "digits",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 42,
+      "output_tokens": 2955
+     },
+     {
+      "task": "discount",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 10,
+      "output_tokens": 463
+     },
+     {
+      "task": "discount",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 10,
+      "output_tokens": 302
+     },
+     {
+      "task": "discount",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 11,
+      "output_tokens": 369
+     },
+     {
+      "task": "discount",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 20,
+      "output_tokens": 351
+     },
+     {
+      "task": "exchange",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 115,
+      "output_tokens": 10202
+     },
+     {
+      "task": "exchange",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 84,
+      "output_tokens": 3113
+     },
+     {
+      "task": "exchange",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 100,
+      "output_tokens": 3594
+     },
+     {
+      "task": "exchange",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 106,
+      "output_tokens": 2444
+     },
+     {
+      "task": "expression",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 39,
+      "output_tokens": 1860
+     },
+     {
+      "task": "expression",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 76,
+      "output_tokens": 1928
+     },
+     {
+      "task": "expression",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 69,
+      "output_tokens": 2076
+     },
+     {
+      "task": "expression",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 46,
+      "output_tokens": 1345
+     },
+     {
+      "task": "fizz_labels",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 1004
+     },
+     {
+      "task": "fizz_labels",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 10,
+      "output_tokens": 495
+     },
+     {
+      "task": "fizz_labels",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 19,
+      "output_tokens": 639
+     },
+     {
+      "task": "fizz_labels",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 17,
+      "output_tokens": 274
+     },
+     {
+      "task": "gcd_lcm",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 6,
+      "output_tokens": 425
+     },
+     {
+      "task": "gcd_lcm",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 9,
+      "output_tokens": 149
+     },
+     {
+      "task": "gcd_lcm",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 9,
+      "output_tokens": 363
+     },
+     {
+      "task": "gcd_lcm",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 18,
+      "output_tokens": 715
+     },
+     {
+      "task": "index_of",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 36,
+      "output_tokens": 1523
+     },
+     {
+      "task": "index_of",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 12,
+      "output_tokens": 162
+     },
+     {
+      "task": "index_of",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 25,
+      "output_tokens": 691
+     },
+     {
+      "task": "index_of",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 9,
+      "output_tokens": 512
+     },
+     {
+      "task": "inventory",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 66,
+      "output_tokens": 4698
+     },
+     {
+      "task": "inventory",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 67,
+      "output_tokens": 2591
+     },
+     {
+      "task": "inventory",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 60,
+      "output_tokens": 2797
+     },
+     {
+      "task": "inventory",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 60,
+      "output_tokens": 2111
+     },
+     {
+      "task": "json_text",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 74,
+      "output_tokens": 5667
+     },
+     {
+      "task": "json_text",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 60,
+      "output_tokens": 2350
+     },
+     {
+      "task": "json_text",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 84,
+      "output_tokens": 2004
+     },
+     {
+      "task": "json_text",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 112,
+      "output_tokens": 1593
+     },
+     {
+      "task": "life",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 84,
+      "output_tokens": 4396
+     },
+     {
+      "task": "life",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 32,
+      "output_tokens": 1354
+     },
+     {
+      "task": "life",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 51,
+      "output_tokens": 1419
+     },
+     {
+      "task": "life",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 47,
+      "output_tokens": 1505
+     },
+     {
+      "task": "list_stats",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 36,
+      "output_tokens": 1864
+     },
+     {
+      "task": "list_stats",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 24,
+      "output_tokens": 409
+     },
+     {
+      "task": "list_stats",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 634
+     },
+     {
+      "task": "list_stats",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 14,
+      "output_tokens": 461
+     },
+     {
+      "task": "lru_cache",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 42,
+      "output_tokens": 2414
+     },
+     {
+      "task": "lru_cache",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 23,
+      "output_tokens": 942
+     },
+     {
+      "task": "lru_cache",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 21,
+      "output_tokens": 1266
+     },
+     {
+      "task": "lru_cache",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 23,
+      "output_tokens": 1117
+     },
+     {
+      "task": "matrix",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 50,
+      "output_tokens": 2513
+     },
+     {
+      "task": "matrix",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 12,
+      "output_tokens": 606
+     },
+     {
+      "task": "matrix",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 979
+     },
+     {
+      "task": "matrix",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 22,
+      "output_tokens": 925
+     },
+     {
+      "task": "merge_sorted",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 38,
+      "output_tokens": 2077
+     },
+     {
+      "task": "merge_sorted",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 22,
+      "output_tokens": 325
+     },
+     {
+      "task": "merge_sorted",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 965
+     },
+     {
+      "task": "merge_sorted",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 20,
+      "output_tokens": 281
+     },
+     {
+      "task": "order_book",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 2315
+     },
+     {
+      "task": "order_book",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 1578
+     },
+     {
+      "task": "order_book",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 34,
+      "output_tokens": 1479
+     },
+     {
+      "task": "order_book",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 41,
+      "output_tokens": 1538
+     },
+     {
+      "task": "order_flow",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 32,
+      "output_tokens": 1357
+     },
+     {
+      "task": "order_flow",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 54,
+      "output_tokens": 2226
+     },
+     {
+      "task": "order_flow",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 40,
+      "output_tokens": 1359
+     },
+     {
+      "task": "order_flow",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 619
+     },
+     {
+      "task": "pattern_match",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 14,
+      "cases_passed": 14,
+      "error": null,
+      "lines": 71,
+      "output_tokens": 6638
+     },
+     {
+      "task": "pattern_match",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 14,
+      "cases_passed": 14,
+      "error": null,
+      "lines": 78,
+      "output_tokens": 3072
+     },
+     {
+      "task": "pattern_match",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 14,
+      "cases_passed": 14,
+      "error": null,
+      "lines": 98,
+      "output_tokens": 3103
+     },
+     {
+      "task": "pattern_match",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 14,
+      "cases_passed": 14,
+      "error": null,
+      "lines": 74,
+      "output_tokens": 2444
+     },
+     {
+      "task": "raft_append",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 78,
+      "output_tokens": 8755
+     },
+     {
+      "task": "raft_append",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 60,
+      "output_tokens": 2667
+     },
+     {
+      "task": "raft_append",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 93,
+      "output_tokens": 3803
+     },
+     {
+      "task": "raft_append",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 89,
+      "output_tokens": 2506
+     },
+     {
+      "task": "rate_limiter",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 2383
+     },
+     {
+      "task": "rate_limiter",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 27,
+      "output_tokens": 895
+     },
+     {
+      "task": "rate_limiter",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 2622
+     },
+     {
+      "task": "rate_limiter",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 39,
+      "output_tokens": 1304
+     },
+     {
+      "task": "robot",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 57,
+      "output_tokens": 2446
+     },
+     {
+      "task": "robot",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 72,
+      "output_tokens": 1670
+     },
+     {
+      "task": "robot",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 79,
+      "output_tokens": 1579
+     },
+     {
+      "task": "robot",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 66,
+      "output_tokens": 1492
+     },
+     {
+      "task": "run_length",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 37,
+      "output_tokens": 2097
+     },
+     {
+      "task": "run_length",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 19,
+      "output_tokens": 226
+     },
+     {
+      "task": "run_length",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 25,
+      "output_tokens": 1159
+     },
+     {
+      "task": "run_length",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 24,
+      "output_tokens": 281
+     },
+     {
+      "task": "search_tree",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 48,
+      "output_tokens": 1747
+     },
+     {
+      "task": "search_tree",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 48,
+      "output_tokens": 1023
+     },
+     {
+      "task": "search_tree",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 50,
+      "output_tokens": 1265
+     },
+     {
+      "task": "search_tree",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 56,
+      "output_tokens": 1462
+     },
+     {
+      "task": "shapes",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 27,
+      "output_tokens": 1102
+     },
+     {
+      "task": "shapes",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 1077
+     },
+     {
+      "task": "shapes",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 27,
+      "output_tokens": 1113
+     },
+     {
+      "task": "shapes",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 23,
+      "output_tokens": 896
+     },
+     {
+      "task": "shortest_route",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 103,
+      "output_tokens": 8835
+     },
+     {
+      "task": "shortest_route",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 46,
+      "output_tokens": 1652
+     },
+     {
+      "task": "shortest_route",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 142,
+      "output_tokens": 2401
+     },
+     {
+      "task": "shortest_route",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 82,
+      "output_tokens": 2605
+     },
+     {
+      "task": "signup_form",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 20,
+      "output_tokens": 1182
+     },
+     {
+      "task": "signup_form",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 35,
+      "output_tokens": 666
+     },
+     {
+      "task": "signup_form",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 35,
+      "output_tokens": 1294
+     },
+     {
+      "task": "signup_form",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 35,
+      "output_tokens": 800
+     },
+     {
+      "task": "sort_median",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 41,
+      "output_tokens": 2028
+     },
+     {
+      "task": "sort_median",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 7,
+      "output_tokens": 373
+     },
+     {
+      "task": "sort_median",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 11,
+      "output_tokens": 639
+     },
+     {
+      "task": "sort_median",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 12,
+      "output_tokens": 634
+     },
+     {
+      "task": "stack_vm",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 85,
+      "output_tokens": 4005
+     },
+     {
+      "task": "stack_vm",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 64,
+      "output_tokens": 1896
+     },
+     {
+      "task": "stack_vm",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 65,
+      "output_tokens": 1446
+     },
+     {
+      "task": "stack_vm",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 53,
+      "output_tokens": 1206
+     },
+     {
+      "task": "time_spans",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 43,
+      "output_tokens": 3493
+     },
+     {
+      "task": "time_spans",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 19,
+      "output_tokens": 836
+     },
+     {
+      "task": "time_spans",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 28,
+      "output_tokens": 1266
+     },
+     {
+      "task": "time_spans",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 1020
+     },
+     {
+      "task": "traffic_light",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 694
+     },
+     {
+      "task": "traffic_light",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 34,
+      "output_tokens": 627
+     },
+     {
+      "task": "traffic_light",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 34,
+      "output_tokens": 1159
+     },
+     {
+      "task": "traffic_light",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 30,
+      "output_tokens": 567
+     },
+     {
+      "task": "unify",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 113,
+      "output_tokens": 12070
+     },
+     {
+      "task": "unify",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 81,
+      "output_tokens": 3385
+     },
+     {
+      "task": "unify",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 100,
+      "output_tokens": 4062
+     },
+     {
+      "task": "unify",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 93,
+      "output_tokens": 3736
+     }
+    ]
+   },
+   {
+    "model": "claude-sonnet-5-5",
+    "recorded": [
+     "2026-12-15T02:57:55+00:00",
+     "2026-12-15T03:11:52+00:00"
+    ],
+    "stale_prompts": 0,
+    "rows": [
+     {
+      "tier": "core",
+      "lang": "tato",
+      "compiled": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "passed": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "output_tokens": 804.5,
+      "thinking_tokens": 303.5,
+      "input_tokens": 2502.5,
+      "lines": 31.0
+     },
+     {
+      "tier": "core",
+      "lang": "python",
+      "compiled": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "passed": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "output_tokens": 312.0,
+      "thinking_tokens": 0.0,
+      "input_tokens": 956.0,
+      "lines": 24.5
+     },
+     {
+      "tier": "core",
+      "lang": "typescript",
+      "compiled": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "passed": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "output_tokens": 349.5,
+      "thinking_tokens": 0.0,
+      "input_tokens": 935.0,
+      "lines": 30.5
+     },
+     {
+      "tier": "core",
+      "lang": "rust",
+      "compiled": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "passed": {
+       "k": 30,
+       "n": 30,
+       "rate": 1.0,
+       "low": 0.886486605238548,
+       "high": 1.0
+      },
+      "output_tokens": 364.5,
+      "thinking_tokens": 0.0,
+      "input_tokens": 952.5,
+      "lines": 28.0
+     },
+     {
+      "tier": "hard",
+      "lang": "tato",
+      "compiled": {
+       "k": 8,
+       "n": 10,
+       "rate": 0.8,
+       "low": 0.4901624691221323,
+       "high": 0.9433178490622331
+      },
+      "passed": {
+       "k": 8,
+       "n": 10,
+       "rate": 0.8,
+       "low": 0.4901624691221323,
+       "high": 0.9433178490622331
+      },
+      "output_tokens": 2092.5,
+      "thinking_tokens": 958.0,
+      "input_tokens": 2652.0,
+      "lines": 77.5
+     },
+     {
+      "tier": "hard",
+      "lang": "python",
+      "compiled": {
+       "k": 9,
+       "n": 10,
+       "rate": 0.9,
+       "low": 0.5958499704752279,
+       "high": 0.9821237871039259
+      },
+      "passed": {
+       "k": 9,
+       "n": 10,
+       "rate": 0.9,
+       "low": 0.5958499704752279,
+       "high": 0.9821237871039259
+      },
+      "output_tokens": 1223.0,
+      "thinking_tokens": 330.0,
+      "input_tokens": 1244.5,
+      "lines": 68.5
+     },
+     {
+      "tier": "hard",
+      "lang": "typescript",
+      "compiled": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "passed": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "output_tokens": 1400.0,
+      "thinking_tokens": 363.5,
+      "input_tokens": 1139.0,
+      "lines": 78.0
+     },
+     {
+      "tier": "hard",
+      "lang": "rust",
+      "compiled": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "passed": {
+       "k": 10,
+       "n": 10,
+       "rate": 1.0,
+       "low": 0.7224671969739421,
+       "high": 0.9999999999999999
+      },
+      "output_tokens": 1148.0,
+      "thinking_tokens": 268.0,
+      "input_tokens": 1137.5,
+      "lines": 85.5
+     }
+    ],
+    "programs": [
+     {
+      "task": "allocator",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 102,
+      "output_tokens": 2790
+     },
+     {
+      "task": "allocator",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 72,
+      "output_tokens": 1278
+     },
+     {
+      "task": "allocator",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 72,
+      "output_tokens": 1430
+     },
+     {
+      "task": "allocator",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 89,
+      "output_tokens": 1424
+     },
+     {
+      "task": "backoff",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 1095
+     },
+     {
+      "task": "backoff",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 19,
+      "output_tokens": 429
+     },
+     {
+      "task": "backoff",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 25,
+      "output_tokens": 294
+     },
+     {
+      "task": "backoff",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 15,
+      "output_tokens": 448
+     },
+     {
+      "task": "bank_transfer",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 44,
+      "output_tokens": 1112
+     },
+     {
+      "task": "bank_transfer",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 44,
+      "output_tokens": 565
+     },
+     {
+      "task": "bank_transfer",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 36,
+      "output_tokens": 562
+     },
+     {
+      "task": "bank_transfer",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 34,
+      "output_tokens": 474
+     },
+     {
+      "task": "binary_search",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 28,
+      "output_tokens": 629
+     },
+     {
+      "task": "binary_search",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 17,
+      "output_tokens": 211
+     },
+     {
+      "task": "binary_search",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 21,
+      "output_tokens": 218
+     },
+     {
+      "task": "binary_search",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 28,
+      "output_tokens": 314
+     },
+     {
+      "task": "build_order",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 52,
+      "output_tokens": 1755
+     },
+     {
+      "task": "build_order",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 39,
+      "output_tokens": 523
+     },
+     {
+      "task": "build_order",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 75,
+      "output_tokens": 1311
+     },
+     {
+      "task": "build_order",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 48,
+      "output_tokens": 871
+     },
+     {
+      "task": "calendar",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 22,
+      "output_tokens": 274
+     },
+     {
+      "task": "calendar",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 11,
+      "output_tokens": 246
+     },
+     {
+      "task": "calendar",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 19,
+      "output_tokens": 200
+     },
+     {
+      "task": "calendar",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 11,
+      "output_tokens": 191
+     },
+     {
+      "task": "cart_total",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 24,
+      "output_tokens": 407
+     },
+     {
+      "task": "cart_total",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 28,
+      "output_tokens": 326
+     },
+     {
+      "task": "cart_total",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 34,
+      "output_tokens": 351
+     },
+     {
+      "task": "cart_total",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 655
+     },
+     {
+      "task": "closures",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 61,
+      "output_tokens": 1684
+     },
+     {
+      "task": "closures",
+      "lang": "python",
+      "compiled": false,
+      "passed": false,
+      "cases": 11,
+      "cases_passed": 0,
+      "error": "Incompatible types in capture pattern (pattern captures type \"int\", variable has type \"Lit | Var | Lam | App | Sum | IfZero\")  [misc]",
+      "lines": 143,
+      "output_tokens": 2295
+     },
+     {
+      "task": "closures",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 78,
+      "output_tokens": 1410
+     },
+     {
+      "task": "closures",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 89,
+      "output_tokens": 1635
+     },
+     {
+      "task": "collatz",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 620
+     },
+     {
+      "task": "collatz",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 298
+     },
+     {
+      "task": "collatz",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 34,
+      "output_tokens": 342
+     },
+     {
+      "task": "collatz",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 42,
+      "output_tokens": 423
+     },
+     {
+      "task": "commit_index",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 870
+     },
+     {
+      "task": "commit_index",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 11,
+      "output_tokens": 314
+     },
+     {
+      "task": "commit_index",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 14,
+      "output_tokens": 182
+     },
+     {
+      "task": "commit_index",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 21,
+      "output_tokens": 223
+     },
+     {
+      "task": "digits",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 23,
+      "output_tokens": 286
+     },
+     {
+      "task": "digits",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 319
+     },
+     {
+      "task": "digits",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 35,
+      "output_tokens": 550
+     },
+     {
+      "task": "digits",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 707
+     },
+     {
+      "task": "discount",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 16,
+      "output_tokens": 178
+     },
+     {
+      "task": "discount",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 4,
+      "output_tokens": 67
+     },
+     {
+      "task": "discount",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 16,
+      "output_tokens": 582
+     },
+     {
+      "task": "discount",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 6,
+      "output_tokens": 175
+     },
+     {
+      "task": "exchange",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 124,
+      "output_tokens": 2889
+     },
+     {
+      "task": "exchange",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 83,
+      "output_tokens": 1186
+     },
+     {
+      "task": "exchange",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 88,
+      "output_tokens": 1390
+     },
+     {
+      "task": "exchange",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 11,
+      "cases_passed": 11,
+      "error": null,
+      "lines": 97,
+      "output_tokens": 1027
+     },
+     {
+      "task": "expression",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 37,
+      "output_tokens": 739
+     },
+     {
+      "task": "expression",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 102,
+      "output_tokens": 1721
+     },
+     {
+      "task": "expression",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 46,
+      "output_tokens": 631
+     },
+     {
+      "task": "expression",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 51,
+      "output_tokens": 852
+     },
+     {
+      "task": "fizz_labels",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 28,
+      "output_tokens": 317
+     },
+     {
+      "task": "fizz_labels",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 10,
+      "output_tokens": 126
+     },
+     {
+      "task": "fizz_labels",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 19,
+      "output_tokens": 171
+     },
+     {
+      "task": "fizz_labels",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 17,
+      "output_tokens": 182
+     },
+     {
+      "task": "gcd_lcm",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 12,
+      "output_tokens": 144
+     },
+     {
+      "task": "gcd_lcm",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 12,
+      "output_tokens": 165
+     },
+     {
+      "task": "gcd_lcm",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 17,
+      "output_tokens": 181
+     },
+     {
+      "task": "gcd_lcm",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 17,
+      "output_tokens": 185
+     },
+     {
+      "task": "index_of",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 33,
+      "output_tokens": 567
+     },
+     {
+      "task": "index_of",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 16,
+      "output_tokens": 175
+     },
+     {
+      "task": "index_of",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 25,
+      "output_tokens": 322
+     },
+     {
+      "task": "index_of",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 9,
+      "output_tokens": 195
+     },
+     {
+      "task": "inventory",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 66,
+      "output_tokens": 1873
+     },
+     {
+      "task": "inventory",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 67,
+      "output_tokens": 1084
+     },
+     {
+      "task": "inventory",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 67,
+      "output_tokens": 873
+     },
+     {
+      "task": "inventory",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 67,
+      "output_tokens": 1132
+     },
+     {
+      "task": "json_text",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 74,
+      "output_tokens": 1941
+     },
+     {
+      "task": "json_text",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 65,
+      "output_tokens": 1254
+     },
+     {
+      "task": "json_text",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 77,
+      "output_tokens": 767
+     },
+     {
+      "task": "json_text",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 98,
+      "output_tokens": 1019
+     },
+     {
+      "task": "life",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 76,
+      "output_tokens": 1767
+     },
+     {
+      "task": "life",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 453
+     },
+     {
+      "task": "life",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 37,
+      "output_tokens": 424
+     },
+     {
+      "task": "life",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 45,
+      "output_tokens": 566
+     },
+     {
+      "task": "list_stats",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 390
+     },
+     {
+      "task": "list_stats",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 20,
+      "output_tokens": 184
+     },
+     {
+      "task": "list_stats",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 27,
+      "output_tokens": 235
+     },
+     {
+      "task": "list_stats",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 14,
+      "output_tokens": 370
+     },
+     {
+      "task": "lru_cache",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 38,
+      "output_tokens": 1126
+     },
+     {
+      "task": "lru_cache",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 22,
+      "output_tokens": 286
+     },
+     {
+      "task": "lru_cache",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 325
+     },
+     {
+      "task": "lru_cache",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 413
+     },
+     {
+      "task": "matrix",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 47,
+      "output_tokens": 1285
+     },
+     {
+      "task": "matrix",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 9,
+      "output_tokens": 287
+     },
+     {
+      "task": "matrix",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 28,
+      "output_tokens": 468
+     },
+     {
+      "task": "matrix",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 16,
+      "output_tokens": 245
+     },
+     {
+      "task": "merge_sorted",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 34,
+      "output_tokens": 898
+     },
+     {
+      "task": "merge_sorted",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 23,
+      "output_tokens": 249
+     },
+     {
+      "task": "merge_sorted",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 33,
+      "output_tokens": 311
+     },
+     {
+      "task": "merge_sorted",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 336
+     },
+     {
+      "task": "order_book",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 1128
+     },
+     {
+      "task": "order_book",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 34,
+      "output_tokens": 367
+     },
+     {
+      "task": "order_book",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 36,
+      "output_tokens": 397
+     },
+     {
+      "task": "order_book",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 32,
+      "output_tokens": 770
+     },
+     {
+      "task": "order_flow",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 33,
+      "output_tokens": 449
+     },
+     {
+      "task": "order_flow",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 63,
+      "output_tokens": 606
+     },
+     {
+      "task": "order_flow",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 35,
+      "output_tokens": 491
+     },
+     {
+      "task": "order_flow",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 28,
+      "output_tokens": 359
+     },
+     {
+      "task": "pattern_match",
+      "lang": "tato",
+      "compiled": false,
+      "passed": false,
+      "cases": 14,
+      "cases_passed": 0,
+      "error": "E0101 unexpected-token: expected an expression, found `)`",
+      "lines": 64,
+      "output_tokens": 2011
+     },
+     {
+      "task": "pattern_match",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 14,
+      "cases_passed": 14,
+      "error": null,
+      "lines": 74,
+      "output_tokens": 1295
+     },
+     {
+      "task": "pattern_match",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 14,
+      "cases_passed": 14,
+      "error": null,
+      "lines": 78,
+      "output_tokens": 1438
+     },
+     {
+      "task": "pattern_match",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 14,
+      "cases_passed": 14,
+      "error": null,
+      "lines": 83,
+      "output_tokens": 1650
+     },
+     {
+      "task": "raft_append",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 79,
+      "output_tokens": 2174
+     },
+     {
+      "task": "raft_append",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 63,
+      "output_tokens": 1192
+     },
+     {
+      "task": "raft_append",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 85,
+      "output_tokens": 1305
+     },
+     {
+      "task": "raft_append",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 85,
+      "output_tokens": 1269
+     },
+     {
+      "task": "rate_limiter",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 1146
+     },
+     {
+      "task": "rate_limiter",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 29,
+      "output_tokens": 726
+     },
+     {
+      "task": "rate_limiter",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 706
+     },
+     {
+      "task": "rate_limiter",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 33,
+      "output_tokens": 756
+     },
+     {
+      "task": "robot",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 65,
+      "output_tokens": 1179
+     },
+     {
+      "task": "robot",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 77,
+      "output_tokens": 654
+     },
+     {
+      "task": "robot",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 77,
+      "output_tokens": 663
+     },
+     {
+      "task": "robot",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 63,
+      "output_tokens": 660
+     },
+     {
+      "task": "run_length",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 37,
+      "output_tokens": 1049
+     },
+     {
+      "task": "run_length",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 19,
+      "output_tokens": 219
+     },
+     {
+      "task": "run_length",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 25,
+      "output_tokens": 252
+     },
+     {
+      "task": "run_length",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 26,
+      "output_tokens": 290
+     },
+     {
+      "task": "search_tree",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 58,
+      "output_tokens": 899
+     },
+     {
+      "task": "search_tree",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 57,
+      "output_tokens": 1156
+     },
+     {
+      "task": "search_tree",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 45,
+      "output_tokens": 559
+     },
+     {
+      "task": "search_tree",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 9,
+      "cases_passed": 9,
+      "error": null,
+      "lines": 57,
+      "output_tokens": 647
+     },
+     {
+      "task": "shapes",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 27,
+      "output_tokens": 390
+     },
+     {
+      "task": "shapes",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 30,
+      "output_tokens": 334
+     },
+     {
+      "task": "shapes",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 35,
+      "output_tokens": 375
+     },
+     {
+      "task": "shapes",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 23,
+      "output_tokens": 323
+     },
+     {
+      "task": "shortest_route",
+      "lang": "tato",
+      "compiled": false,
+      "passed": false,
+      "cases": 8,
+      "cases_passed": 0,
+      "error": "E0201 type-mismatch: `+` expects `Int`, found `Option<Int>`",
+      "lines": 96,
+      "output_tokens": 2933
+     },
+     {
+      "task": "shortest_route",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 54,
+      "output_tokens": 659
+     },
+     {
+      "task": "shortest_route",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 115,
+      "output_tokens": 1708
+     },
+     {
+      "task": "shortest_route",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 57,
+      "output_tokens": 910
+     },
+     {
+      "task": "signup_form",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 30,
+      "output_tokens": 583
+     },
+     {
+      "task": "signup_form",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 35,
+      "output_tokens": 459
+     },
+     {
+      "task": "signup_form",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 32,
+      "output_tokens": 409
+     },
+     {
+      "task": "signup_form",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 6,
+      "cases_passed": 6,
+      "error": null,
+      "lines": 33,
+      "output_tokens": 388
+     },
+     {
+      "task": "sort_median",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 924
+     },
+     {
+      "task": "sort_median",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 12,
+      "output_tokens": 176
+     },
+     {
+      "task": "sort_median",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 12,
+      "output_tokens": 166
+     },
+     {
+      "task": "sort_median",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 12,
+      "output_tokens": 146
+     },
+     {
+      "task": "stack_vm",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 65,
+      "output_tokens": 1629
+     },
+     {
+      "task": "stack_vm",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 62,
+      "output_tokens": 652
+     },
+     {
+      "task": "stack_vm",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 55,
+      "output_tokens": 635
+     },
+     {
+      "task": "stack_vm",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 7,
+      "cases_passed": 7,
+      "error": null,
+      "lines": 52,
+      "output_tokens": 542
+     },
+     {
+      "task": "time_spans",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 33,
+      "output_tokens": 897
+     },
+     {
+      "task": "time_spans",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 19,
+      "output_tokens": 245
+     },
+     {
+      "task": "time_spans",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 28,
+      "output_tokens": 277
+     },
+     {
+      "task": "time_spans",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 28,
+      "output_tokens": 315
+     },
+     {
+      "task": "traffic_light",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 35,
+      "output_tokens": 376
+     },
+     {
+      "task": "traffic_light",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 36,
+      "output_tokens": 310
+     },
+     {
+      "task": "traffic_light",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 39,
+      "output_tokens": 348
+     },
+     {
+      "task": "traffic_light",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 8,
+      "cases_passed": 8,
+      "error": null,
+      "lines": 31,
+      "output_tokens": 329
+     },
+     {
+      "task": "unify",
+      "lang": "tato",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 122,
+      "output_tokens": 3424
+     },
+     {
+      "task": "unify",
+      "lang": "python",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 81,
+      "output_tokens": 1707
+     },
+     {
+      "task": "unify",
+      "lang": "typescript",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 82,
+      "output_tokens": 1633
+     },
+     {
+      "task": "unify",
+      "lang": "rust",
+      "compiled": true,
+      "passed": true,
+      "cases": 10,
+      "cases_passed": 10,
+      "error": null,
+      "lines": 86,
+      "output_tokens": 1524
+     }
+    ]
+   }
+  ]
+ },
+ "other_cores_busy": {
+  "compile": 0.34,
+  "startup": 0.37,
+  "spawn": 0.14,
+  "authoring": 1.03
+ },
+ "other_gpu_busy": {
+  "compile": 0.059,
+  "startup": 0.059,
+  "spawn": 0.059,
+  "authoring": 0.062
+ }
+}

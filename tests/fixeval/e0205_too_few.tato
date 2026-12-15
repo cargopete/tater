@@ -1,0 +1,3 @@
+fn add(a: Int, b: Int) -> Int { a + b }
+
+fn inc(b: Int) -> Int { add(1) }

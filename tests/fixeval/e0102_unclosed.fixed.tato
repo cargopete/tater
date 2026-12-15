@@ -1,0 +1,4 @@
+fn hi() -> Unit uses {io} {
+  io.print("hello");
+  io.print("bye")
+}

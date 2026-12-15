@@ -1,0 +1,6 @@
+type Patch = { limit: Option<Option<Int>> }
+
+tool reset(id: Int) -> Int { id }
+
+/// Apply a patch.
+tool apply(p: Patch) -> Option<Unit> { None }

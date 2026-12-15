@@ -1,0 +1,1 @@
+fn area(Int w, Int h) -> Int { w * h }

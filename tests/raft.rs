@@ -16,15 +16,8 @@ fn read(rel: &str) -> String {
 }
 
 fn tato(args: &[&str]) -> (i32, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_tato"))
-        .args(args)
-        .current_dir(root())
-        .output()
-        .unwrap();
-    (
-        o.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&o.stdout).into(),
-    )
+    let o = Command::new(env!("CARGO_BIN_EXE_tato")).args(args).current_dir(root()).output().unwrap();
+    (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into())
 }
 
 fn codes(src: &str) -> Vec<&'static str> {
@@ -78,20 +71,14 @@ fn raft_cli_exit_codes_and_determinism() {
     let (c, first) = tato(&["run", RAFT]);
     assert_eq!(c, 0);
     assert!(first.ends_with("=> Ok(())\n"));
-    assert_eq!(
-        tato(&["run", RAFT]).1,
-        first,
-        "the simulation must be deterministic"
-    );
+    assert_eq!(tato(&["run", RAFT]).1, first, "the simulation must be deterministic");
     let (c, out) = tato(&["view", RAFT, "--mermaid"]);
     assert_eq!(c, 0);
     assert_eq!(out.matches("```mermaid").count(), 3);
     assert!(out.contains("  Leader --> Follower: higher_term\n"));
     assert!(out.contains("  never Granted ~> Open\n"));
     assert!(out.contains("  never Committed ~> Truncated\n"));
-    assert!(out.contains(
-        "rule \"consensus core never reads the clock\": forbid effect time in \"raft_*\""
-    ));
+    assert!(out.contains("rule \"consensus core never reads the clock\": forbid effect time in \"raft_*\""));
 }
 
 /// Runtime contracts: term regression, an illegal leader promotion, committing an entry that is not in
@@ -113,10 +100,7 @@ fn raft_contracts_fire() {
         let (items, d) = check_source(&prog);
         assert!(d.is_empty(), "{:?}", d);
         let items = items.unwrap();
-        let r = run_tests(&prog, &items)
-            .into_iter()
-            .find(|t| t.name == "contract probe")
-            .unwrap();
+        let r = run_tests(&prog, &items).into_iter().find(|t| t.name == "contract probe").unwrap();
         assert_eq!(r.result.unwrap_err().code, code, "{}", body);
     }
 }
@@ -126,16 +110,9 @@ fn raft_broken_demo_json_matches_golden() {
     let (c, out) = tato(&["check", "--json", BROKEN]);
     assert_eq!(c, 1);
     assert_eq!(out, read("tests/golden/raft_broken_demo.json"));
-    assert_eq!(
-        codes(&read(BROKEN)),
-        vec!["E0505", "E0505", "E0601", "E0301", "E0301", "E0204"]
-    );
-    assert!(
-        out.contains("`never Granted ~> Open` is violated by the path Granted --restart--> Open")
-    );
-    assert!(out.contains(
-        "`never Committed ~> Truncated` is violated by the path Committed --overwrite--> Truncated"
-    ));
+    assert_eq!(codes(&read(BROKEN)), vec!["E0505", "E0505", "E0601", "E0301", "E0301", "E0204"]);
+    assert!(out.contains("`never Granted ~> Open` is violated by the path Granted --restart--> Open"));
+    assert!(out.contains("`never Committed ~> Truncated` is violated by the path Committed --overwrite--> Truncated"));
 }
 
 /// `tato fix` applies only the one mechanical fix; the machine, rule and match violations need a human.
@@ -145,14 +122,8 @@ fn raft_broken_demo_fix_round_trip() {
     let (fixed, n) = fix_source(&src);
     assert_eq!(n, 1);
     assert!(fixed.contains("fn trace(line: Text) -> Unit uses {io} {"));
-    assert!(
-        !fixed.contains("uses {time}"),
-        "the rule-blocked fix must not be applied"
-    );
-    assert_eq!(
-        codes(&fixed),
-        vec!["E0505", "E0505", "E0601", "E0301", "E0204"]
-    );
+    assert!(!fixed.contains("uses {time}"), "the rule-blocked fix must not be applied");
+    assert_eq!(codes(&fixed), vec!["E0505", "E0505", "E0601", "E0301", "E0204"]);
     let (c, out) = tato(&["fix", "--dry-run", BROKEN]);
     assert_eq!(c, 1);
     assert!(out.ends_with("1 safe edit(s) would be applied\n"));

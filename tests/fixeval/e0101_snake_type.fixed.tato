@@ -1,0 +1,3 @@
+type OrderLine = { qty: Int }
+
+fn qty(l: OrderLine) -> Int { l.qty }

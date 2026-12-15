@@ -1,0 +1,25 @@
+title = "Bank transfer"
+prompt = """
+`transfer(accounts, from_id, to_id, amount)` moves money between two accounts. Check in this order:
+an amount of zero or less is `BadAmount`; a missing `from_id` is `UnknownAccount(from_id)`; a missing
+`to_id` is `UnknownAccount(to_id)`; a balance smaller than the amount is `InsufficientFunds` with how
+much is missing. On success return every account in its original order with the two balances updated.
+A transfer from an account to itself changes nothing. Account ids are unique."""
+types = [
+  'Account = { id: Int, balance: Int }',
+  'TransferError = BadAmount | UnknownAccount(id: Int) | InsufficientFunds(missing: Int)',
+]
+fns = [
+  'transfer(accounts: List<Account>, from_id: Int, to_id: Int, amount: Int) -> Result<List<Account>, TransferError>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['transfer([Account { id: 1, balance: 100 }, Account { id: 2, balance: 50 }], 1, 2, 30)', 'Ok([Account { id: 1, balance: 70 }, Account { id: 2, balance: 80 }])'],
+  ['transfer([Account { id: 1, balance: 100 }, Account { id: 2, balance: 50 }], 2, 1, 50)', 'Ok([Account { id: 1, balance: 150 }, Account { id: 2, balance: 0 }])'],
+  ['transfer([Account { id: 1, balance: 100 }, Account { id: 2, balance: 50 }], 1, 2, 130)', 'Err(InsufficientFunds(30))'],
+  ['transfer([Account { id: 1, balance: 100 }], 1, 1, 40)', 'Ok([Account { id: 1, balance: 100 }])'],
+  ['transfer([Account { id: 1, balance: 100 }], 1, 9, 40)', 'Err(UnknownAccount(9))'],
+  ['transfer([Account { id: 1, balance: 100 }], 8, 9, 40)', 'Err(UnknownAccount(8))'],
+  ['transfer([], 8, 9, 0)', 'Err(BadAmount)'],
+]

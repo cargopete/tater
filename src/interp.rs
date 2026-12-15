@@ -1,7 +1,7 @@
 //! Tree-walking interpreter with runtime contract checks.
 
 use crate::ast::*;
-use crate::diag::{Diag, Span};
+use crate::diag::{Diag, Edit, Fix, Span};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,21 +113,36 @@ impl<'a> Interp<'a> {
 
     fn run_main_inner(&mut self) -> Result<Value, Diag> {
         let Some(f) = self.fns.get("main").copied() else {
-            return Err(Diag::new("E0210", Span::default(), "no `fn main()` to run; add `fn main() -> Unit { ... }`"));
+            let gap = if self.src.is_empty() || self.src.ends_with('\n') { "\n" } else { "\n\n" };
+            let add = vec![Edit::insert(self.src.len(), format!("{}fn main() -> Unit {{ () }}\n", gap))];
+            let msg = "no `fn main()` to run; add `fn main() -> Unit { ... }`";
+            return Err(Diag::error("E0210", Span::default(), msg, vec![Fix::suggested("add an empty `main`", add)]));
         };
         if !f.params.is_empty() {
-            return Err(Diag::new("E0210", f.name_span, "`main` must take no parameters"));
+            let (first, last) = (&f.params[0], &f.params[f.params.len() - 1]);
+            let lets: String = f.params.iter().map(|p| format!(" let {}: {} = todo();", p.name, self.text(p.ty.span))).collect();
+            let edits = vec![Edit::delete(first.span.to(last.ty.span)), Edit::insert(f.body.span.start + 1, lets)];
+            let fix = Fix::suggested("give the parameters values inside `main`", edits);
+            return Err(Diag::error("E0210", f.name_span, "`main` must take no parameters", vec![fix]));
         }
         match self.call_fn(f, vec![], f.name_span) {
-            Ok(Value::Variant(n, args)) if n == "Err" => Err(Diag::new(
-                "E0406",
-                f.name_span,
-                format!("`main` returned Err({})", args.first().map(|v| v.debug()).unwrap_or_default()),
-            )),
+            Ok(Value::Variant(n, args)) if n == "Err" => {
+                Err(Diag::new("E0406", f.name_span, format!("`main` returned Err({})", args.first().map(|v| v.debug()).unwrap_or_default())))
+            }
             Ok(v) => Ok(v),
             Err(Ctrl::Fail(d)) => Err(d),
             Err(Ctrl::Propagate(v)) => Err(Diag::new("E0406", f.name_span, format!("`main` returned Err({})", v.debug()))),
         }
+    }
+
+    /// Call fn `name` with decoded arguments, contracts on. The caller checks that it exists.
+    pub fn call_named(&mut self, name: &str, args: Vec<Value>) -> Result<Value, Diag> {
+        let f = self.fns[name];
+        big_stack(|| match self.call_fn(f, args, f.name_span) {
+            Ok(v) => Ok(v),
+            Err(Ctrl::Fail(d)) => Err(d),
+            Err(Ctrl::Propagate(v)) => Ok(Value::Variant("Err".into(), vec![v])),
+        })
     }
 
     pub fn run_test(&mut self, t: &Test) -> Result<(), Diag> {
@@ -187,12 +202,9 @@ impl<'a> Interp<'a> {
             ExprKind::Str(s) => Value::Text(s.clone()),
             ExprKind::Bool(b) => Value::Bool(*b),
             ExprKind::Unit => Value::Unit,
-            ExprKind::Var(n) => env
-                .iter()
-                .rev()
-                .find(|(k, _)| k == n)
-                .map(|(_, v)| v.clone())
-                .ok_or_else(|| fail("E0406", e.span, format!("unbound name `{}`", n)))?,
+            ExprKind::Var(n) => {
+                env.iter().rev().find(|(k, _)| k == n).map(|(_, v)| v.clone()).ok_or_else(|| fail("E0406", e.span, format!("unbound name `{}`", n)))?
+            }
             ExprKind::Upper(n) => Value::Variant(n.clone(), vec![]),
             ExprKind::Record(n, fields) => {
                 let mut vs = vec![];
@@ -338,10 +350,7 @@ impl<'a> Interp<'a> {
                             let Value::Variant(state, _) = &vals[0] else { return Err(fail("E0406", e.span, "bad machine state")) };
                             return Ok(match m.trans.iter().find(|t| t.event == *member && t.from.0 == *state) {
                                 Some(t) => Value::Variant("Ok".into(), vec![Value::Variant(t.to.0.clone(), vec![])]),
-                                None => Value::Variant(
-                                    "Err".into(),
-                                    vec![Value::Text(format!("{}: no transition `{}` from `{}`", tn, member, state))],
-                                ),
+                                None => Value::Variant("Err".into(), vec![Value::Text(format!("{}: no transition `{}` from `{}`", tn, member, state))]),
                             });
                         }
                     }

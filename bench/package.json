@@ -1,0 +1,10 @@
+{
+  "name": "tato-bench",
+  "private": true,
+  "type": "module",
+  "description": "Pins the TypeScript compiler tato-bench compares against.",
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

@@ -1,0 +1,1 @@
+fn note(n: Int) -> Unit uses {io} { io.print(n) }

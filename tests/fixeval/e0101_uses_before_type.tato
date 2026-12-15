@@ -1,0 +1,3 @@
+fn now_plus(n: Int) uses {time} -> Int {
+  time.now() + n
+}

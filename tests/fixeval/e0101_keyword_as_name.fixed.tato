@@ -1,0 +1,1 @@
+fn kind(type_: Text) -> Text { type_ + "!" }

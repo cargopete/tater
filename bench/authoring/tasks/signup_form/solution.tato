@@ -1,0 +1,14 @@
+fn push_if(found: List<Problem>, wrong: Bool, problem: Problem) -> List<Problem> {
+  if wrong { list.push(found, problem) } else { found }
+}
+
+fn problems(form: Signup) -> List<Problem> {
+  let name = push_if([], form.name_len == 0, NameMissing);
+  let age = push_if(name, form.age < 16, TooYoung(16 - form.age));
+  let password = push_if(age, form.password_len < 12, PasswordTooShort(12 - form.password_len));
+  push_if(password, !form.accepted_terms, TermsNotAccepted)
+}
+
+fn is_valid(form: Signup) -> Bool {
+  problems(form) == []
+}

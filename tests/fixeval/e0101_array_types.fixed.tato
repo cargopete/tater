@@ -1,0 +1,6 @@
+fn pick(xs: List<Int>, fallback: Option<Int>) -> Int {
+  match list.get(xs, 0) {
+    Some(x) => x,
+    None => match fallback { Some(y) => y, None => 0 }
+  }
+}

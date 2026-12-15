@@ -1,0 +1,50 @@
+fn sum_from(row: List<Int>, i: Int) -> Int {
+  match list.get(row, i) {
+    Some(x) => x + sum_from(row, i + 1),
+    None => 0
+  }
+}
+
+fn sums_from(m: List<List<Int>>, i: Int, done: List<Int>) -> List<Int> {
+  match list.get(m, i) {
+    Some(row) => sums_from(m, i + 1, list.push(done, sum_from(row, 0))),
+    None => done
+  }
+}
+
+fn row_sums(m: List<List<Int>>) -> List<Int> {
+  sums_from(m, 0, [])
+}
+
+fn columns(m: List<List<Int>>) -> Int {
+  match list.get(m, 0) {
+    Some(row) => list.len(row),
+    None => 0
+  }
+}
+
+fn is_square(m: List<List<Int>>) -> Bool {
+  columns(m) == list.len(m)
+}
+
+fn column_from(m: List<List<Int>>, column: Int, i: Int, done: List<Int>) -> List<Int> {
+  match list.get(m, i) {
+    Some(row) => match list.get(row, column) {
+      Some(x) => column_from(m, column, i + 1, list.push(done, x)),
+      None => done
+    },
+    None => done
+  }
+}
+
+fn transpose_from(m: List<List<Int>>, column: Int, done: List<List<Int>>) -> List<List<Int>> {
+  if column >= columns(m) {
+    done
+  } else {
+    transpose_from(m, column + 1, list.push(done, column_from(m, column, 0, [])))
+  }
+}
+
+fn transpose(m: List<List<Int>>) -> List<List<Int>> {
+  transpose_from(m, 0, [])
+}

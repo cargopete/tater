@@ -1,0 +1,38 @@
+fn get_from(cache: List<Entry>, key: Int, i: Int) -> Option<Int> {
+  match list.get(cache, i) {
+    Some(entry) => if entry.key == key { Some(entry.value) } else { get_from(cache, key, i + 1) },
+    None => None
+  }
+}
+
+fn get(cache: List<Entry>, key: Int) -> Option<Int> {
+  get_from(cache, key, 0)
+}
+
+/// Every entry from position `i` on, except the one for `key`.
+fn others_from(cache: List<Entry>, key: Int, i: Int, done: List<Entry>) -> List<Entry> {
+  match list.get(cache, i) {
+    Some(entry) => others_from(cache, key, i + 1, if entry.key == key { done } else { list.push(done, entry) }),
+    None => done
+  }
+}
+
+fn touch(cache: List<Entry>, key: Int) -> List<Entry> {
+  match get(cache, key) {
+    Some(value) => list.push(others_from(cache, key, 0, []), Entry { key: key, value: value }),
+    None => cache
+  }
+}
+
+fn rest_from(cache: List<Entry>, i: Int, done: List<Entry>) -> List<Entry> {
+  match list.get(cache, i) {
+    Some(entry) => rest_from(cache, i + 1, list.push(done, entry)),
+    None => done
+  }
+}
+
+fn put(cache: List<Entry>, capacity: Int, key: Int, value: Int) -> List<Entry> {
+  let full = list.push(others_from(cache, key, 0, []), Entry { key: key, value: value });
+  let extra = list.len(full) - capacity;
+  if extra > 0 { rest_from(full, extra, []) } else { full }
+}

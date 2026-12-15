@@ -1,0 +1,3 @@
+type Order = { total: Int }
+
+fn first(os: List<Order>) -> Int { list.get(os, 0).total }

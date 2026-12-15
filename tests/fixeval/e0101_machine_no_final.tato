@@ -1,0 +1,5 @@
+machine Light {
+  states Red, Green
+  initial Red
+  on go: Red -> Green
+}

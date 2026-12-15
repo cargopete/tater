@@ -1,0 +1,9 @@
+/// Spawn one tot and await it, in the syntax planned in issue #10.
+tot number(i: Int) -> Int {
+  i
+}
+
+fn main() -> Unit uses {io} {
+  let handle = spawn number(1);
+  io.print(await handle)
+}

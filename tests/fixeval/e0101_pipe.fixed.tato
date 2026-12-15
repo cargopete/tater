@@ -1,0 +1,5 @@
+fn inc(x: Int) -> Int { x + 1 }
+fn add(x: Int, y: Int) -> Int { x + y }
+
+fn both(a: Int) -> Int { inc(add(a, 2)) }
+fn last(a: Int) -> Int { add(2, a + 1) }
