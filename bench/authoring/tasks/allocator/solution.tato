@@ -1,0 +1,65 @@
+fn larger(a: Int, b: Int) -> Int {
+  if a > b { a } else { b }
+}
+
+/// The largest gap from address `at` on, where block `i` is the next one in use.
+fn gap_from(blocks: List<Block>, capacity: Int, i: Int, at: Int) -> Int {
+  match list.get(blocks, i) {
+    Some(block) => larger(block.start - at, gap_from(blocks, capacity, i + 1, block.start + block.size)),
+    None => capacity - at
+  }
+}
+
+fn largest_gap(blocks: List<Block>, capacity: Int) -> Int {
+  gap_from(blocks, capacity, 0, 0)
+}
+
+fn owns_from(blocks: List<Block>, owner: Int, i: Int) -> Bool {
+  match list.get(blocks, i) {
+    Some(block) => block.owner == owner || owns_from(blocks, owner, i + 1),
+    None => false
+  }
+}
+
+fn insert_from(blocks: List<Block>, owner: Int, size: Int, i: Int, at: Int, placed: Bool, done: List<Block>) -> List<Block> {
+  let fresh = Block { owner: owner, start: at, size: size };
+  match list.get(blocks, i) {
+    Some(block) => {
+      let fits = !placed && block.start - at >= size;
+      let before = if fits { list.push(done, fresh) } else { done };
+      insert_from(blocks, owner, size, i + 1, block.start + block.size, placed || fits, list.push(before, block))
+    },
+    None => if placed { done } else { list.push(done, fresh) }
+  }
+}
+
+fn without_from(blocks: List<Block>, owner: Int, i: Int, done: List<Block>) -> List<Block> {
+  match list.get(blocks, i) {
+    Some(block) => without_from(blocks, owner, i + 1, if block.owner == owner { done } else { list.push(done, block) }),
+    None => done
+  }
+}
+
+fn serve(blocks: List<Block>, capacity: Int, request: Request) -> Result<List<Block>, AllocError> {
+  match request {
+    Alloc(owner, size) => if owns_from(blocks, owner, 0) {
+      Err(AlreadyAllocated(owner))
+    } else if largest_gap(blocks, capacity) < size {
+      Err(OutOfMemory(largest_gap(blocks, capacity)))
+    } else {
+      Ok(insert_from(blocks, owner, size, 0, 0, false, []))
+    },
+    Free(owner) => if owns_from(blocks, owner, 0) { Ok(without_from(blocks, owner, 0, [])) } else { Err(NotAllocated(owner)) }
+  }
+}
+
+fn serve_from(blocks: List<Block>, capacity: Int, requests: List<Request>, i: Int) -> Result<List<Block>, AllocError> {
+  match list.get(requests, i) {
+    Some(request) => serve_from(serve(blocks, capacity, request)?, capacity, requests, i + 1),
+    None => Ok(blocks)
+  }
+}
+
+fn serve_all(capacity: Int, requests: List<Request>) -> Result<List<Block>, AllocError> {
+  serve_from([], capacity, requests, 0)
+}

@@ -1,0 +1,70 @@
+type Style = { pretty: Bool, level: Int }
+
+fn indent(level: Int) -> Text {
+  if level <= 0 { "" } else { "  " + indent(level - 1) }
+}
+
+fn line_break(style: Style, level: Int) -> Text {
+  if style.pretty { "\n" + indent(level) } else { "" }
+}
+
+/// Puts the parts between brackets, each on its own line when the style asks for it.
+fn wrap(style: Style, open: Text, parts: List<Text>, close: Text) -> Text {
+  if parts == [] {
+    open + close
+  } else {
+    open + join_from(style, parts, 0) + line_break(style, style.level) + close
+  }
+}
+
+fn join_from(style: Style, parts: List<Text>, i: Int) -> Text {
+  match list.get(parts, i) {
+    Some(part) => (if i == 0 { "" } else { "," }) + line_break(style, style.level + 1) + part + join_from(style, parts, i + 1),
+    None => ""
+  }
+}
+
+fn inner(style: Style) -> Style {
+  Style { pretty: style.pretty, level: style.level + 1 }
+}
+
+fn item_texts(style: Style, items: List<Json>, i: Int, done: List<Text>) -> List<Text> {
+  match list.get(items, i) {
+    Some(item) => item_texts(style, items, i + 1, list.push(done, print_json(inner(style), item))),
+    None => done
+  }
+}
+
+fn field_texts(style: Style, fields: List<Field>, i: Int, done: List<Text>) -> List<Text> {
+  match list.get(fields, i) {
+    Some(field) => {
+      let colon = if style.pretty { ": " } else { ":" };
+      let part = quoted(field.key) + colon + print_json(inner(style), field.value);
+      field_texts(style, fields, i + 1, list.push(done, part))
+    },
+    None => done
+  }
+}
+
+fn quoted(value: Text) -> Text {
+  "\"" + value + "\""
+}
+
+fn print_json(style: Style, json: Json) -> Text {
+  match json {
+    Null => "null",
+    Flag(value) => if value { "true" } else { "false" },
+    Number(value) => text.from_int(value),
+    Str(value) => quoted(value),
+    Arr(items) => wrap(style, "[", item_texts(style, items, 0, []), "]"),
+    Obj(fields) => wrap(style, "{", field_texts(style, fields, 0, []), "}")
+  }
+}
+
+fn compact(json: Json) -> Text {
+  print_json(Style { pretty: false, level: 0 }, json)
+}
+
+fn pretty(json: Json) -> Text {
+  print_json(Style { pretty: true, level: 0 }, json)
+}

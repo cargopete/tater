@@ -1,0 +1,24 @@
+title = "Token bucket"
+prompt = """
+`refill(bucket, now)` adds `per_second` tokens for every second since `updated_at`, never more than
+`capacity`, and sets `updated_at` to `now`. When `now` is before `updated_at` the bucket is returned
+unchanged. `take(bucket, now, cost)` refills first. With at least `cost` tokens it returns the bucket
+with `cost` tokens fewer; otherwise the error is how many whole seconds to wait until there are enough,
+rounded up. `per_second` is positive and `cost` never exceeds `capacity`."""
+types = [
+  'Bucket = { tokens: Int, capacity: Int, per_second: Int, updated_at: Int }',
+]
+fns = [
+  'refill(bucket: Bucket, now: Int) -> Bucket',
+  'take(bucket: Bucket, now: Int, cost: Int) -> Result<Bucket, Int>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['refill(Bucket { tokens: 1, capacity: 10, per_second: 2, updated_at: 100 }, 103)', 'Bucket { tokens: 7, capacity: 10, per_second: 2, updated_at: 103 }'],
+  ['refill(Bucket { tokens: 1, capacity: 10, per_second: 2, updated_at: 100 }, 200)', 'Bucket { tokens: 10, capacity: 10, per_second: 2, updated_at: 200 }'],
+  ['refill(Bucket { tokens: 1, capacity: 10, per_second: 2, updated_at: 100 }, 90)', 'Bucket { tokens: 1, capacity: 10, per_second: 2, updated_at: 100 }'],
+  ['take(Bucket { tokens: 4, capacity: 10, per_second: 2, updated_at: 100 }, 101, 5)', 'Ok(Bucket { tokens: 1, capacity: 10, per_second: 2, updated_at: 101 })'],
+  ['take(Bucket { tokens: 0, capacity: 10, per_second: 3, updated_at: 100 }, 100, 10)', 'Err(4)'],
+  ['take(Bucket { tokens: 0, capacity: 10, per_second: 3, updated_at: 100 }, 101, 9)', 'Err(2)'],
+]

@@ -1,0 +1,22 @@
+title = "Expression evaluator"
+prompt = """
+`evaluate(e)` computes an expression. Division rounds toward zero, and dividing by zero anywhere is
+the error text "division by zero". `depth(e)` is 1 for a number and otherwise 1 more than its deepest
+operand."""
+types = [
+  'Expr = Num(value: Int) | Add(left: Expr, right: Expr) | Mul(left: Expr, right: Expr) | Div(left: Expr, right: Expr) | Neg(inner: Expr)',
+]
+fns = [
+  'evaluate(e: Expr) -> Result<Int, Text>',
+  'depth(e: Expr) -> Int',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['evaluate(Add(Num(2), Mul(Num(3), Num(4))))', 'Ok(14)'],
+  ['evaluate(Neg(Num(5)))', 'Ok(-5)'],
+  ['evaluate(Div(Num(-7), Num(2)))', 'Ok(-3)'],
+  ['evaluate(Add(Num(1), Div(Num(1), Add(Num(1), Num(-1)))))', 'Err("division by zero")'],
+  ['depth(Num(1))', '1'],
+  ['depth(Add(Num(1), Neg(Neg(Num(2)))))', '4'],
+]

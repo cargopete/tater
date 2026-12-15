@@ -36,3 +36,6 @@ path = "examples/demos/million-tots/main.rs"
 [lib]
 name = "tato"
 path = "src/lib.rs"
+
+[dev-dependencies]
+jsonschema = { version = "0.66", default-features = false }

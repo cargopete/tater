@@ -1,0 +1,28 @@
+title = "JSON printer"
+tier = "hard"
+prompt = """
+`compact(json)` prints without any spaces or line breaks, such as {"a":[1,true,null]}. `pretty(json)`
+puts every array element and every object field on its own line, indented by two spaces per level, with
+the closing bracket on its own line at the level of the line that opened it, and one space after the
+colon of a field. Empty arrays and objects are [] and {} in both. Keys and text never contain anything
+that needs escaping."""
+types = [
+  'Json = Null | Flag(value: Bool) | Number(value: Int) | Str(value: Text) | Arr(items: List<Json>) | Obj(fields: List<Field>)',
+  'Field = { key: Text, value: Json }',
+]
+fns = [
+  'compact(json: Json) -> Text',
+  'pretty(json: Json) -> Text',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['compact(Obj([Field { key: "a", value: Arr([Number(1), Flag(true), Null]) }, Field { key: "b", value: Str("x y") }]))', '"{\"a\":[1,true,null],\"b\":\"x y\"}"'],
+  ['compact(Arr([]))', '"[]"'],
+  ['compact(Flag(false))', '"false"'],
+  ['compact(Arr([Obj([]), Number(-5)]))', '"[{},-5]"'],
+  ['pretty(Number(7))', '"7"'],
+  ['pretty(Obj([]))', '"{}"'],
+  ['pretty(Arr([Number(1), Number(2)]))', '"[\n  1,\n  2\n]"'],
+  ['pretty(Obj([Field { key: "a", value: Arr([Null, Obj([Field { key: "b", value: Arr([]) }])]) }]))', '"{\n  \"a\": [\n    null,\n    {\n      \"b\": []\n    }\n  ]\n}"'],
+]

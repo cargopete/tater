@@ -1,0 +1,6 @@
+struct Point {
+  x: Int,
+  y: Int,
+}
+
+fn flip(p: Point) -> Point { Point { x: p.y, y: p.x } }

@@ -1,0 +1,5 @@
+fn name(n: Int) -> Text {
+  match n {
+    _ => text.from_int(n)
+  }
+}

@@ -1,0 +1,3 @@
+type Tree = Tree(List<Tree>)
+
+fn leaf() -> Tree { Tree([]) }

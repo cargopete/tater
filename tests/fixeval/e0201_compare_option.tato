@@ -1,0 +1,1 @@
+fn starts_with_one(xs: List<Int>) -> Bool { list.get(xs, 0) == 1 }

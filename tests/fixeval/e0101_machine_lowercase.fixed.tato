@@ -1,0 +1,10 @@
+machine Light {
+  states Red, Green
+  initial Red
+  final Green
+  on go: Red -> Green
+}
+
+test "goes" {
+  assert(Light.go(Light.Red)? == Light.Green)
+}

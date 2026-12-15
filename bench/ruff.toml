@@ -1,0 +1,7 @@
+# As wide as rustfmt.toml. The task solutions are fragments whose types the harness supplies.
+line-length = 160
+target-version = "py314"
+extend-exclude = ["authoring"]
+
+[lint]
+select = ["B", "C4", "E", "F", "I", "SIM", "UP", "W"]

@@ -1,0 +1,4 @@
+fn area(w: Int, h: Int)
+
+/// Around it.
+fn length(w: Int, h: Int) -> Int { 2 * (w + h) }

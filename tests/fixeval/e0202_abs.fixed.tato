@@ -1,0 +1,2 @@
+fn gap(a: Int, b: Int) -> Int { abs(a - b) }
+fn abs(n: Int) -> Int { if n < 0 { -n } else { n } }

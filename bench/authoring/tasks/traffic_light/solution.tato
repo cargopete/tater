@@ -1,0 +1,30 @@
+fn next_light(light: Light) -> Light {
+  match light {
+    Red => Green,
+    Green => Amber,
+    Amber => Red
+  }
+}
+
+fn seconds(light: Light) -> Int {
+  match light {
+    Red => 30,
+    Green => 25,
+    Amber => 5
+  }
+}
+
+fn light_after(light: Light, steps: Int) -> Light {
+  if steps == 0 { light } else { light_after(next_light(light), steps - 1) }
+}
+
+fn seconds_from(lights: List<Light>, i: Int) -> Int {
+  match list.get(lights, i) {
+    Some(light) => seconds(light) + seconds_from(lights, i + 1),
+    None => 0
+  }
+}
+
+fn total_seconds(lights: List<Light>) -> Int {
+  seconds_from(lights, 0)
+}

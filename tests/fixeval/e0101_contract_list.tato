@@ -1,0 +1,5 @@
+fn mid(a: Int, b: Int) -> Int
+  requires a >= 0, b >= a
+{
+  (a + b) / 2
+}

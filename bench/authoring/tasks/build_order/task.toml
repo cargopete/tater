@@ -1,0 +1,26 @@
+title = "Build order"
+tier = "hard"
+prompt = """
+Packages are numbered 0 to `count - 1`. An edge says that `before` must be built earlier than `after`;
+the same edge can appear more than once. `build_order(count, edges)` returns every package in a valid
+order, and whenever several packages could come next it picks the smallest number. When cycles make a
+complete order impossible, the error is `Cycle` with every package that could not be placed, in
+ascending order."""
+types = [
+  'Edge = { before: Int, after: Int }',
+  'OrderError = Cycle(stuck: List<Int>)',
+]
+fns = [
+  'build_order(count: Int, edges: List<Edge>) -> Result<List<Int>, OrderError>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['build_order(3, [])', 'Ok([0, 1, 2])'],
+  ['build_order(0, [])', 'Ok([])'],
+  ['build_order(4, [Edge { before: 3, after: 0 }, Edge { before: 0, after: 2 }])', 'Ok([1, 3, 0, 2])'],
+  ['build_order(2, [Edge { before: 1, after: 0 }, Edge { before: 1, after: 0 }])', 'Ok([1, 0])'],
+  ['build_order(3, [Edge { before: 0, after: 1 }, Edge { before: 1, after: 0 }])', 'Err(Cycle([0, 1]))'],
+  ['build_order(1, [Edge { before: 0, after: 0 }])', 'Err(Cycle([0]))'],
+  ['build_order(4, [Edge { before: 0, after: 1 }, Edge { before: 1, after: 0 }, Edge { before: 1, after: 3 }])', 'Err(Cycle([0, 1, 3]))'],
+]

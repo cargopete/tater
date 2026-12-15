@@ -1,0 +1,1 @@
+fn send(n: Int) -> Result<Unit, Text> uses {net} { net.post("https://example.com", n) }

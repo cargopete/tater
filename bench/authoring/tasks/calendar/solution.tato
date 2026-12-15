@@ -1,0 +1,19 @@
+fn divides(by: Int, n: Int) -> Bool {
+  n / by * by == n
+}
+
+fn is_leap(year: Int) -> Bool {
+  divides(4, year) && (!divides(100, year) || divides(400, year))
+}
+
+fn days_in_month(year: Int, month: Int) -> Option<Int> {
+  if month < 1 || month > 12 {
+    None
+  } else if month == 2 {
+    if is_leap(year) { Some(29) } else { Some(28) }
+  } else if month == 4 || month == 6 || month == 9 || month == 11 {
+    Some(30)
+  } else {
+    Some(31)
+  }
+}

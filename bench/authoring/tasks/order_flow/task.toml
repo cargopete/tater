@@ -1,0 +1,24 @@
+title = "Order workflow"
+prompt = """
+An order is paid from Draft, shipped from Paid, and cancelled from Draft or Paid.
+`step(order, event)` returns the new state, or the error text "invalid transition" for anything else.
+`replay(events)` starts from Draft and applies the events in order, stopping at the first error."""
+types = [
+  'Order = Draft | Paid | Shipped | Cancelled',
+  'Event = Pay | Ship | Cancel',
+]
+fns = [
+  'step(order: Order, event: Event) -> Result<Order, Text>',
+  'replay(events: List<Event>) -> Result<Order, Text>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['step(Draft, Pay)', 'Ok(Paid)'],
+  ['step(Shipped, Cancel)', 'Err("invalid transition")'],
+  ['step(Paid, Cancel)', 'Ok(Cancelled)'],
+  ['replay([])', 'Ok(Draft)'],
+  ['replay([Pay, Ship])', 'Ok(Shipped)'],
+  ['replay([Pay, Pay, Ship])', 'Err("invalid transition")'],
+  ['replay([Cancel, Pay])', 'Err("invalid transition")'],
+]

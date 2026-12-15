@@ -1,0 +1,3 @@
+fn half(n: Int) -> Result<Int, Text> {
+  if n < 0 { Err("negative") } else { n / 2 }
+}

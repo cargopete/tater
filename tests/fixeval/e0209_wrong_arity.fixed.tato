@@ -1,0 +1,3 @@
+type Shape = Rect(Int, Int) | Empty
+
+fn area(s: Shape) -> Int { match s { Rect(w, _) => w, Empty => 0 } }

@@ -1,0 +1,7 @@
+machine Order {
+  states Draft, Paid, Cancelled
+  initial Draft
+  final Paid
+  on pay: Draft -> Paid
+  on cancel: Draft -> Cancelled
+}

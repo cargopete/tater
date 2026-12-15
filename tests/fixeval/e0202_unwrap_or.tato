@@ -1,0 +1,1 @@
+fn first(xs: List<Int>) -> Int { list.get(xs, 0).unwrap_or(0) }

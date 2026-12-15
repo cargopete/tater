@@ -1,0 +1,3 @@
+fn f() -> Result<Int, Text> { Ok(1) }
+
+fn g() -> Int { f()? + 1 }

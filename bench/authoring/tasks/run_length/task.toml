@@ -1,0 +1,21 @@
+title = "Run-length encoding"
+prompt = """
+`encode(xs)` turns a list into runs of equal neighbours, in order: [7, 7, 1, 7] is a run of two 7s,
+one 1 and one 7. `decode(runs)` turns runs back into the list."""
+types = [
+  'Run = { value: Int, count: Int }',
+]
+fns = [
+  'encode(xs: List<Int>) -> List<Run>',
+  'decode(runs: List<Run>) -> List<Int>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['encode([7, 7, 1, 7])', '[Run { value: 7, count: 2 }, Run { value: 1, count: 1 }, Run { value: 7, count: 1 }]'],
+  ['encode([])', '[]'],
+  ['encode([5])', '[Run { value: 5, count: 1 }]'],
+  ['decode([Run { value: 3, count: 3 }, Run { value: 0, count: 1 }])', '[3, 3, 3, 0]'],
+  ['decode([])', '[]'],
+  ['decode(encode([1, 1, 2, 2, 2]))', '[1, 1, 2, 2, 2]'],
+]

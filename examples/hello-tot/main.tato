@@ -1,0 +1,46 @@
+/// What a tot may do next. The checker walks every path through this before anything runs.
+machine Tot {
+  states Asleep, Thinking, Done
+  initial Asleep
+  final Done
+  on wake: Asleep -> Thinking
+  on answer: Thinking -> Done
+  never Done ~> Thinking
+}
+
+/// Holds for every `think_*` function and for everything it calls.
+rule "thinking never prints": forbid effect io in "think_*"
+
+/// Work out what to say. There is no `uses` here, so it cannot print, reach the network or read the clock.
+fn think_reply(name: Text) -> Text
+  requires text.len(name) > 0
+  ensures text.len(result) > text.len(name)
+{
+  "hello, " + name + ". I am a tot."
+}
+
+/// Wake a tot, let it think, and say the reply. `uses {io}` is the whole list of what this can touch.
+fn greet(name: Text) -> Result<Tot, Text> uses {io} {
+  let awake = Tot.wake(Tot.Asleep)?;
+  io.print(think_reply(name));
+  Tot.answer(awake)
+}
+
+fn main() -> Unit uses {io} {
+  match greet("world") {
+    Ok(end) => io.print(end),
+    Err(why) => io.print(why)
+  }
+}
+
+test "it greets whoever it is given" {
+  assert(think_reply("Sofia") == "hello, Sofia. I am a tot.")
+}
+
+test "a greeting leaves the tot done" {
+  assert(greet("Sofia")? == Tot.Done)
+}
+
+test "a finished tot cannot be woken" {
+  assert(is_err(Tot.wake(Tot.Done)))
+}

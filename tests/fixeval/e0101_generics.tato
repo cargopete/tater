@@ -1,0 +1,1 @@
+fn same<T>(n: Int) -> Int { n }

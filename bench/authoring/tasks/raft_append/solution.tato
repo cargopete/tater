@@ -1,0 +1,74 @@
+fn smaller(a: Int, b: Int) -> Int {
+  if a < b { a } else { b }
+}
+
+fn term_at(log: List<LogEntry>, position: Int) -> Option<Int> {
+  match list.get(log, position - 1) {
+    Some(entry) => Some(entry.term),
+    None => None
+  }
+}
+
+fn first_of_term(log: List<LogEntry>, term: Int, position: Int) -> Int {
+  if term_at(log, position) == Some(term) { position } else { first_of_term(log, term, position + 1) }
+}
+
+fn cut_from(log: List<LogEntry>, count: Int, i: Int, done: List<LogEntry>) -> List<LogEntry> {
+  if i >= count {
+    done
+  } else {
+    match list.get(log, i) {
+      Some(entry) => cut_from(log, count, i + 1, list.push(done, entry)),
+      None => done
+    }
+  }
+}
+
+/// Merges the new entries from `i` on, where entry 0 belongs right after `prev_index`.
+fn merge_from(log: List<LogEntry>, prev_index: Int, entries: List<LogEntry>, i: Int) -> List<LogEntry> {
+  match list.get(entries, i) {
+    Some(entry) => {
+      let kept = if term_at(log, prev_index + i + 1) == Some(entry.term) {
+        log
+      } else {
+        list.push(cut_from(log, prev_index + i, 0, []), entry)
+      };
+      merge_from(kept, prev_index, entries, i + 1)
+    },
+    None => log
+  }
+}
+
+fn append(follower: Follower, request: Request) -> Outcome {
+  if request.term < follower.term {
+    Outcome { follower: follower, reply: StaleTerm(follower.term) }
+  } else {
+    let current = Follower { term: request.term, log: follower.log, commit: follower.commit };
+    let length = list.len(follower.log);
+    if length < request.prev_index {
+      Outcome { follower: current, reply: Mismatch(length + 1) }
+    } else {
+      match term_at(follower.log, request.prev_index) {
+        Some(term) => if term == request.prev_term {
+          accept(current, request)
+        } else {
+          Outcome { follower: current, reply: Mismatch(first_of_term(follower.log, term, 1)) }
+        },
+        None => accept(current, request)
+      }
+    }
+  }
+}
+
+fn accept(follower: Follower, request: Request) -> Outcome {
+  let last = request.prev_index + list.len(request.entries);
+  let safe = smaller(request.leader_commit, last);
+  Outcome {
+    follower: Follower {
+      term: follower.term,
+      log: merge_from(follower.log, request.prev_index, request.entries, 0),
+      commit: if safe > follower.commit { safe } else { follower.commit }
+    },
+    reply: Accepted(last)
+  }
+}

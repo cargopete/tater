@@ -1,0 +1,6 @@
+fn sign(o: Option<Int>) -> Text {
+  match o {
+    Some(n) => if n < 0 { "minus" } else { "plus" },
+    None => "none"
+  }
+}

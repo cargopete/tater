@@ -1,0 +1,63 @@
+type Best = { town: Int, distance: Int, route: List<Int> }
+
+fn best_for(known: List<Best>, town: Int, i: Int) -> Option<Best> {
+  match list.get(known, i) {
+    Some(best) => if best.town == town { Some(best) } else { best_for(known, town, i + 1) },
+    None => None
+  }
+}
+
+/// The nearest town that is one road beyond the towns already settled.
+fn nearest(settled: List<Best>, roads: List<Road>, i: Int, found: Option<Best>) -> Option<Best> {
+  match list.get(roads, i) {
+    Some(road) => nearest(settled, roads, i + 1, match best_for(settled, road.to_town, 0) {
+      Some(_) => found,
+      None => match best_for(settled, road.from_town, 0) {
+        Some(from) => closer(found, Best { town: road.to_town, distance: from.distance + road.length, route: list.push(from.route, road.to_town) }),
+        None => found
+      }
+    }),
+    None => found
+  }
+}
+
+fn closer(found: Option<Best>, other: Best) -> Option<Best> {
+  match found {
+    Some(best) => if other.distance < best.distance { Some(other) } else { found },
+    None => Some(other)
+  }
+}
+
+fn settle(settled: List<Best>, roads: List<Road>) -> List<Best> {
+  match nearest(settled, roads, 0, None) {
+    Some(best) => settle(list.push(settled, best), roads),
+    None => settled
+  }
+}
+
+fn explore(roads: List<Road>, start: Int) -> List<Best> {
+  settle([Best { town: start, distance: 0, route: [start] }], roads)
+}
+
+fn distances_from(known: List<Best>, towns: Int, town: Int, done: List<Option<Int>>) -> List<Option<Int>> {
+  if town >= towns {
+    done
+  } else {
+    let distance = match best_for(known, town, 0) {
+      Some(best) => Some(best.distance),
+      None => None
+    };
+    distances_from(known, towns, town + 1, list.push(done, distance))
+  }
+}
+
+fn distances(towns: Int, roads: List<Road>, start: Int) -> List<Option<Int>> {
+  distances_from(explore(roads, start), towns, 0, [])
+}
+
+fn shortest_route(towns: Int, roads: List<Road>, start: Int, goal: Int) -> Option<List<Int>> {
+  match best_for(explore(roads, start), goal, 0) {
+    Some(best) => Some(best.route),
+    None => None
+  }
+}

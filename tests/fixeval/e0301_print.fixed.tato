@@ -1,0 +1,1 @@
+fn log(msg: Text) -> Unit uses {io} { io.print(msg) }

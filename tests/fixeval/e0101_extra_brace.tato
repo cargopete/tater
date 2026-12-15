@@ -1,0 +1,6 @@
+fn one() -> Int {
+  1
+}
+}
+
+fn two() -> Int { 2 }

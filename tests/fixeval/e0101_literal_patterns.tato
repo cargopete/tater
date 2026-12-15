@@ -1,0 +1,7 @@
+fn name(n: Int) -> Text {
+  match n {
+    0 => "zero",
+    1 | 2 => "few",
+    _ => "many"
+  }
+}

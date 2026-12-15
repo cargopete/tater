@@ -1,0 +1,4 @@
+fn hi() -> Text {
+  "one
+two"
+}

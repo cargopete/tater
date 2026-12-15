@@ -1,0 +1,3 @@
+fn name(n: Int) -> Text {
+  if n == 0 { "zero" } else if n == 1 || n == 2 { "few" } else { "many" }
+}

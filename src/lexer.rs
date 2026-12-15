@@ -1,6 +1,7 @@
 //! Lexer: source text -> tokens with byte spans.
 
-use crate::diag::{Diag, Span};
+use crate::diag::{Diag, Edit, Fix, Span};
+use crate::repair;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
@@ -35,15 +36,20 @@ pub struct Token {
 }
 
 pub const KEYWORDS: &[&str] = &[
-    "type", "fn", "uses", "requires", "ensures", "machine", "states", "initial", "final", "on", "never", "rule", "forbid", "effect", "in", "test", "let", "if",
-    "else", "match", "true", "false",
+    "type", "fn", "tool", "uses", "requires", "ensures", "machine", "states", "initial", "final", "on", "never", "rule", "forbid", "effect", "in", "test",
+    "let", "if", "else", "match", "true", "false",
 ];
 
-const PUNCT: &[&str] = &[
+pub const PUNCT: &[&str] = &[
     "~>", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "<", ">", "!", "=", "(", ")", "{", "}", "[", "]", ",", ":", ";", ".", "?", "|",
     "_",
 ];
 
+/// Characters other languages use as operators. They reach the parser as `Punct`, because only the parser knows the
+/// operands and so can say what to write instead.
+pub const FOREIGN: &[&str] = &["%", "^", "&", "@"];
+
+/// The tokens, or the first lexical error.
 pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
     let bytes = src.as_bytes();
     let mut i = 0;
@@ -55,27 +61,25 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
             continue;
         }
         let start = i;
-        if src[i..].starts_with("//") {
+        if src[i..].starts_with("///") {
             let end = src[i..].find('\n').map(|n| i + n).unwrap_or(src.len());
-            if src[i..].starts_with("///") {
-                let text = src[i + 3..end].trim().to_string();
-                out.push(Token { tok: Tok::Doc(text), span: Span::new(start, end) });
-                i = end;
-                continue;
-            }
-            return Err(Diag::new(
-                "E0104",
-                Span::new(start, end),
-                "`//` comments are not allowed; the only comment form is a `///` doc line directly above an item",
-            ));
+            out.push(Token { tok: Tok::Doc(src[i + 3..end].trim().to_string()), span: Span::new(start, end) });
+            i = end;
+            continue;
+        }
+        if src[i..].starts_with("//") || src[i..].starts_with("/*") {
+            return Err(repair::comment(src, i, &out));
         }
         if c.is_ascii_digit() {
             while i < bytes.len() && bytes[i].is_ascii_digit() {
                 i += 1;
             }
-            let text = &src[start..i];
-            let v: i64 = text.parse().map_err(|_| Diag::new("E0105", Span::new(start, i), format!("integer literal `{}` does not fit in 64 bits", text)))?;
-            out.push(Token { tok: Tok::Int(v), span: Span::new(start, i) });
+            let (text, span) = (&src[start..i], Span::new(start, i));
+            let v: i64 = text.parse().map_err(|_| {
+                let fix = Fix::suggested("use the largest Int", vec![Edit::replace(span, i64::MAX.to_string())]);
+                Diag::error("E0105", span, format!("integer literal `{}` does not fit in 64 bits", text), vec![fix])
+            })?;
+            out.push(Token { tok: Tok::Int(v), span });
             continue;
         }
         if c == b'"' {
@@ -83,7 +87,7 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
             let mut s = String::new();
             loop {
                 if i >= bytes.len() || bytes[i] == b'\n' {
-                    return Err(Diag::new("E0102", Span::new(start, i), "unterminated string literal; add a closing `\"`"));
+                    return Err(repair::open_string(src, Span::new(start, i)));
                 }
                 let ch = src[i..].chars().next().unwrap();
                 if ch == '"' {
@@ -97,7 +101,7 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
                         b't' => '\t',
                         b'"' => '"',
                         b'\\' => '\\',
-                        _ => return Err(Diag::new("E0103", Span::new(i, i + 2), "unknown escape sequence; use \\n \\t \\\" or \\\\")),
+                        _ => return Err(repair::escape(src, i)),
                     });
                     i += 2;
                     continue;
@@ -120,24 +124,23 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
                 out.push(Token { tok: Tok::Kw(k), span });
             } else if c.is_ascii_uppercase() {
                 if text.contains('_') {
-                    return Err(Diag::new("E0106", span, format!("type name `{}` must be UpperCamelCase without `_`", text)));
+                    return Err(repair::case(src, span, &out, format!("type name `{}` must be UpperCamelCase without `_`", text)));
                 }
                 out.push(Token { tok: Tok::UIdent(text.to_string()), span });
             } else {
                 if text.chars().any(|ch| ch.is_ascii_uppercase()) {
-                    return Err(Diag::new("E0106", span, format!("value name `{}` must be snake_case", text)));
+                    return Err(repair::case(src, span, &out, format!("value name `{}` must be snake_case", text)));
                 }
                 out.push(Token { tok: Tok::Ident(text.to_string()), span });
             }
             continue;
         }
-        if let Some(p) = PUNCT.iter().find(|p| src[i..].starts_with(**p)) {
+        if let Some(p) = PUNCT.iter().chain(FOREIGN).find(|p| src[i..].starts_with(**p)) {
             i += p.len();
             out.push(Token { tok: Tok::Punct(p), span: Span::new(start, i) });
             continue;
         }
-        let ch = src[i..].chars().next().unwrap();
-        return Err(Diag::new("E0103", Span::new(i, i + ch.len_utf8()), format!("unexpected character `{}`", ch)));
+        return Err(repair::stray(src, i, &out));
     }
     out.push(Token { tok: Tok::Eof, span: Span::at(src.len()) });
     Ok(out)

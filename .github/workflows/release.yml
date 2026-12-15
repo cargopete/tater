@@ -1,0 +1,112 @@
+name: release
+
+# Every pull request builds the release binaries and runs the README quickstart with them on clean
+# machines. A v* tag does the same, then publishes them and runs it again from the published release.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --locked
+      - if: runner.os == 'Linux'
+        run: shellcheck install.sh scripts/*.sh
+
+  build:
+    strategy:
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+    name: build and quickstart (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add ${{ matrix.target }}
+      - run: scripts/package.sh ${{ matrix.target }}
+      - run: scripts/smoke.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tato-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  cargo-install:
+    name: quickstart (cargo install)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          REV: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" \
+            -e INSTALL="cargo install --locked --git https://github.com/$REPO --rev $REV tato" \
+            rust:slim /repo/scripts/quickstart.sh
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [test, build, cargo-install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          cat ./*.sha256 | sha256sum --check --strict
+          chmod +x tato-x86_64-unknown-linux-musl
+          version=$(./tato-x86_64-unknown-linux-musl --version)
+          if [ "$version" != "tato ${TAG#v}" ]; then
+            echo "the tag is $TAG but the binary says $version; fix the version in Cargo.toml" >&2
+            exit 1
+          fi
+          gh release create "$TAG" ./tato-* --verify-tag --title "$TAG" --generate-notes
+
+  published:
+    name: quickstart (published release)
+    needs: publish
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/smoke.sh

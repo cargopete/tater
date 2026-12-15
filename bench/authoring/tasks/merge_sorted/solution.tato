@@ -1,0 +1,30 @@
+fn merge_from(xs: List<Int>, i: Int, ys: List<Int>, j: Int, done: List<Int>) -> List<Int> {
+  match list.get(xs, i) {
+    Some(x) => match list.get(ys, j) {
+      Some(y) => if x <= y { merge_from(xs, i + 1, ys, j, list.push(done, x)) } else { merge_from(xs, i, ys, j + 1, list.push(done, y)) },
+      None => merge_from(xs, i + 1, ys, j, list.push(done, x))
+    },
+    None => match list.get(ys, j) {
+      Some(y) => merge_from(xs, i, ys, j + 1, list.push(done, y)),
+      None => done
+    }
+  }
+}
+
+fn merge(xs: List<Int>, ys: List<Int>) -> List<Int> {
+  merge_from(xs, 0, ys, 0, [])
+}
+
+fn ascending_from(xs: List<Int>, i: Int) -> Bool {
+  match list.get(xs, i) {
+    Some(x) => match list.get(xs, i + 1) {
+      Some(y) => x <= y && ascending_from(xs, i + 1),
+      None => true
+    },
+    None => true
+  }
+}
+
+fn is_ascending(xs: List<Int>) -> Bool {
+  ascending_from(xs, 0)
+}

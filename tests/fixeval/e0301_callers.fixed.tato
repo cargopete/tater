@@ -1,0 +1,8 @@
+fn fetch(id: Int) -> Result<Unit, Text> uses {net} { net.post("https://example.com", id) }
+
+fn sync(id: Int) -> Result<Unit, Text> uses {io, net} {
+  io.print(id);
+  fetch(id)
+}
+
+fn main() -> Result<Unit, Text> uses {io, net} { sync(1) }

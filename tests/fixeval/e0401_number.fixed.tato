@@ -1,0 +1,1 @@
+fn half(n: Int) -> Int requires n != 0 { n / 2 }

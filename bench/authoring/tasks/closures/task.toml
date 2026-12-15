@@ -1,0 +1,33 @@
+title = "Expression language with functions"
+tier = "hard"
+prompt = """
+`Lam` is a function of one argument. `Var(0)` is the argument of the innermost function around it,
+`Var(1)` that of the next one out, and so on; a function remembers the arguments of the functions
+around it. `App` calls: evaluate the callee first, which must be a function, then the argument, then
+the body. `Sum` evaluates the left operand, which must be a number, then the right. `IfZero` evaluates
+its condition, which must be a number, and then only the branch it needs. `evaluate(term)` returns the
+number the whole term comes to. Report the first problem met in that order: `Unbound` with the index
+of a variable that has no argument, `NotAFunction` when a callee is a number, `NotANumber` when a
+function turns up where a number is needed, the final result included."""
+types = [
+  'Term = Lit(value: Int) | Var(index: Int) | Lam(body: Term) | App(callee: Term, argument: Term) | Sum(left: Term, right: Term) | IfZero(condition: Term, zero: Term, other: Term)',
+  'EvalError = Unbound(index: Int) | NotAFunction | NotANumber',
+]
+fns = [
+  'evaluate(term: Term) -> Result<Int, EvalError>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['evaluate(App(Lam(Sum(Var(0), Lit(1))), Lit(41)))', 'Ok(42)'],
+  ['evaluate(App(App(Lam(Lam(Var(1))), Lit(10)), Lit(20)))', 'Ok(10)'],
+  ['evaluate(Var(0))', 'Err(Unbound(0))'],
+  ['evaluate(App(Lam(Var(3)), Lit(1)))', 'Err(Unbound(3))'],
+  ['evaluate(App(Lit(1), Var(5)))', 'Err(NotAFunction)'],
+  ['evaluate(Sum(Lam(Var(0)), Var(9)))', 'Err(NotANumber)'],
+  ['evaluate(IfZero(Lit(0), Lit(1), Var(9)))', 'Ok(1)'],
+  ['evaluate(IfZero(Lit(2), Var(9), Lit(7)))', 'Ok(7)'],
+  ['evaluate(Lam(Var(0)))', 'Err(NotANumber)'],
+  ['evaluate(App(Lam(App(Var(0), App(Var(0), Lit(5)))), Lam(Sum(Var(0), Var(0)))))', 'Ok(20)'],
+  ['evaluate(App(App(Lam(Lam(App(Var(1), Var(0)))), Lam(Sum(Var(0), Lit(1)))), Lit(6)))', 'Ok(7)'],
+]
