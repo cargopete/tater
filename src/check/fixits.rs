@@ -2,7 +2,7 @@
 //! first, and `recover::rank` keeps the ones that leave the program with the fewest errors.
 
 use super::*;
-use crate::repair::{camel, cut, distance, effect_alias, free, occurrences, snake, type_alias, END};
+use crate::repair::{camel, cut, distance, effect_alias, free, occurrences, snake, type_alias, words, END};
 
 /// Beyond this the checker stops looking for names that are like the wrong ones. It takes about 50 ms.
 const MAX_WORK: usize = 2_000_000;
@@ -166,7 +166,17 @@ impl Checker<'_> {
         Edit::insert(self.src.len(), format!("{}{}\n", gap, text))
     }
     fn fresh(&self, name: &str) -> String {
-        (2..).map(|n| format!("{}_{}", name, n)).find(|n| occurrences(self.src, n, 0).is_empty()).unwrap()
+        let words = self.words.get_or_init(|| {
+            let src = self.src;
+            self.work.set(self.work.get() + src.len());
+            words(src, 0).into_iter().map(|s| &src[s.start..s.end]).collect()
+        });
+        self.numbered(name, "_", |n| words.contains(n))
+    }
+    /// The first of `name` with a number that is not taken. Every copy of a thing asks for the same one.
+    fn numbered(&self, name: &str, gap: &str, taken: impl Fn(&str) -> bool) -> String {
+        let find = || (2..).map(|n| format!("{}{}{}", name, gap, n)).find(|n| !taken(n)).unwrap();
+        self.free.borrow_mut().entry(format!("{}{}", name, gap)).or_insert_with(find).clone()
     }
 
     // ---- E0201: from the type there is to the type that is wanted ----
@@ -772,7 +782,9 @@ impl Checker<'_> {
     }
     pub(super) fn unknown_field(&self, r: &str, fields: &[(String, Expr)], i: usize) -> Vec<Fix> {
         let name = self.field_name(&fields[i].0, &fields[i].1);
-        let free: Vec<&str> = self.records[r].iter().map(|f| f.0.as_str()).filter(|f| !fields.iter().any(|(g, _)| g == f)).collect();
+        let given: HashSet<&str> = fields.iter().map(|f| f.0.as_str()).collect();
+        let free: Vec<&str> = self.records[r].iter().map(|f| f.0.as_str()).filter(|f| !given.contains(f)).collect();
+        self.work.set(self.work.get() + 2 * (given.len() + self.records[r].len()));
         let mut v = renames(name, self.near(&fields[i].0, free.iter().copied()));
         if let ([one], true) = (free.as_slice(), v.is_empty()) {
             v.extend(renames(name, [*one]));
@@ -874,8 +886,8 @@ impl Checker<'_> {
     }
     pub(super) fn duplicate_test(&self, t: &Test) -> Vec<Fix> {
         let quote = self.src[t.span.start..].find('"').map_or(t.span.start, |i| t.span.start + i + 1 + self.escaped(&t.name));
-        let n = (2..).find(|n| !self.src.contains(&format!("\"{} {}\"", t.name, n))).unwrap();
-        vec![Fix::safe("number this one", vec![Edit::insert(quote, format!(" {}", n))])]
+        let name = self.numbered(&t.name, " ", |n| self.src.contains(&format!("\"{}\"", n)));
+        vec![Fix::safe("number this one", vec![Edit::insert(quote, name[t.name.len()..].to_string())])]
     }
     /// How long a string is in the source, where some characters are escaped.
     fn escaped(&self, s: &str) -> usize {

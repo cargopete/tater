@@ -150,6 +150,11 @@ fn legal(s: String) -> String {
 
 /// Every place `word` stands on its own in `src`, outside strings and doc lines.
 pub fn occurrences(src: &str, word: &str, from: usize) -> Vec<Span> {
+    words(src, from).into_iter().filter(|s| &src[s.start..s.end] == word).collect()
+}
+
+/// Every word in `src`, outside strings and doc lines.
+pub fn words(src: &str, from: usize) -> Vec<Span> {
     let (b, mut i, mut out) = (src.as_bytes(), from, vec![]);
     while i < b.len() {
         if b[i] == b'"' {
@@ -165,9 +170,7 @@ pub fn occurrences(src: &str, word: &str, from: usize) -> Vec<Span> {
             while i < b.len() && is_word(b[i] as char) {
                 i += 1;
             }
-            if &src[start..i] == word {
-                out.push(Span::new(start, i));
-            }
+            out.push(Span::new(start, i));
         } else {
             i += src[i..].chars().next().map_or(1, char::len_utf8);
         }

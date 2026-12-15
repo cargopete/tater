@@ -124,6 +124,9 @@ pub struct Checker<'a> {
     variants: HashMap<String, Span>,
     /// Who calls each fn, for those who need to know.
     callers: OnceCell<HashMap<&'a str, Vec<&'a FnDecl>>>,
+    /// Every word in the file, and the names that were found to be free.
+    words: OnceCell<HashSet<&'a str>>,
+    free: RefCell<HashMap<String, String>>,
     work: Cell<usize>,
 }
 
@@ -146,6 +149,8 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         variants: HashMap::new(),
         rules: items.iter().filter_map(|it| if let Item::Rule(r) = it { Some(r) } else { None }).collect(),
         callers: OnceCell::new(),
+        words: OnceCell::new(),
+        free: RefCell::default(),
         work: Cell::new(0),
     };
     c.run(items);
@@ -311,6 +316,7 @@ impl<'a> Checker<'a> {
                         continue;
                     }
                     let how = effect_chain(&graph, &eff, name, e);
+                    self.work.set(self.work.get() + how.len());
                     let f = self.fns[name];
                     let brings = |c: &&CallSite| c.effects.contains(e) || c.user && eff.get(&c.callee).is_some_and(|s| s.contains(e));
                     let calls: Vec<Span> = sites[name.as_str()].iter().filter(brings).map(|c| c.span).collect();
@@ -609,13 +615,16 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
-                for (k, _) in &decl {
-                    if !fields.iter().any(|(f, _)| f == k) {
-                        let mut fixes = renames.clone();
-                        fixes.extend(self.missing_fields(n, fields, env));
-                        self.err("E0206", e.span, format!("record literal `{}` is missing field `{}`", n, k), fixes);
-                    }
+                let missing: Vec<&String> = decl.iter().map(|(k, _)| k).filter(|k| !fields.iter().any(|(f, _)| f == *k)).collect();
+                let mut work = decl.len() * fields.len() / 4;
+                if !missing.is_empty() {
+                    renames.extend(self.missing_fields(n, fields, env));
+                    work += missing.len() * renames.iter().flat_map(|f| &f.edits).map(|e| 8 + e.insert.len() / 8).sum::<usize>();
                 }
+                for k in missing {
+                    self.err("E0206", e.span, format!("record literal `{}` is missing field `{}`", n, k), renames.clone());
+                }
+                self.work.set(self.work.get() + work);
                 Ty::Named(n.clone())
             }
             ExprKind::Field(base, name) => {

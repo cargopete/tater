@@ -61,7 +61,9 @@ fn assert_sound(src: &str, diags: &[Diag]) {
 #[test]
 fn a_big_file_full_of_errors_does_not_take_for_ever() {
     let lines = |line: fn(usize) -> String| (0..500).map(line).collect::<String>();
+    let list = |one: fn(usize) -> String| (0..500).map(one).collect::<Vec<_>>().join(", ");
     let chain = format!("machine M {{\n  states {}S500\n  initial S0\n  final S500\n", (0..500).map(|i| format!("S{}, ", i)).collect::<String>());
+    let calls = lines(|i| format!("fn f{}() -> Unit uses {{io}} {{ f{}() }}\n", i + 1, i));
     for (what, src) in [
         ("syntax", lines(|i| format!("fn f{}(x: Int) -> Int {{ return x; }}\n", i))),
         ("names", lines(|i| format!("fn f{}(x: Int) -> Int {{ g{}(x) }}\n", i, i))),
@@ -69,6 +71,10 @@ fn a_big_file_full_of_errors_does_not_take_for_ever() {
         ("effects", lines(|i| format!("fn f{}() -> Unit {{ io.print(\"x\") }}\n", i))),
         ("states", format!("{}{}  never S0 ~> S500\n}}\n", chain, lines(|i| format!("  on e{}: S{} -> S{}\n", i, i, i + 1)))),
         ("loose states", format!("machine M {{\n  states {}S2000\n  initial S0\n  final S0\n}}\n", (0..2000).map(|i| format!("S{}, ", i)).collect::<String>())),
+        ("fns of one name", lines(|i| format!("fn f(x: Int) -> Int {{ x + {} }}\n", i))),
+        ("tests of one name", "test \"t\" { assert(true) }\n".repeat(2000)),
+        ("fields", format!("type R = {{ {} }}\nfn r() -> R {{ R {{ {} }} }}\n", list(|i| format!("field{}: Int", i)), list(|i| format!("feild{}: 1", i)))),
+        ("rule", format!("fn f0() -> Unit uses {{io}} {{ io.print(\"x\") }}\n{}rule \"quiet\": forbid effect io in \"f*\"\n", calls)),
     ] {
         let start = std::time::Instant::now();
         let diags = check_source(&src).1;
