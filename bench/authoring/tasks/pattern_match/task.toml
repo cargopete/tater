@@ -1,0 +1,34 @@
+title = "Pattern matching"
+tier = "hard"
+prompt = """
+A pattern describes lists of numbers. `Empty` matches only the empty list, `Exactly` a list with just
+that number, `AnySymbol` any list of one number. `Then` matches a list that splits into a part for the
+first pattern followed by a part for the second, `Either` what one of its patterns matches, and `Repeat`
+zero or more parts that each match its inner pattern. `matches(pattern, input)` says whether the whole
+list matches. `longest_prefix(pattern, input)` is the length of the longest prefix that matches, or
+nothing when no prefix does, not even the empty one. Any pattern can be nested in any other."""
+types = [
+  'Pattern = Empty | Exactly(symbol: Int) | AnySymbol | Then(first: Pattern, second: Pattern) | Either(left: Pattern, right: Pattern) | Repeat(inner: Pattern)',
+]
+fns = [
+  'matches(pattern: Pattern, input: List<Int>) -> Bool',
+  'longest_prefix(pattern: Pattern, input: List<Int>) -> Option<Int>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['matches(Then(Exactly(1), Repeat(Exactly(2))), [1, 2, 2])', 'true'],
+  ['matches(Then(Exactly(1), Repeat(Exactly(2))), [1, 2, 3])', 'false'],
+  ['matches(Repeat(Repeat(Exactly(1))), [1, 1])', 'true'],
+  ['matches(Repeat(Empty), [])', 'true'],
+  ['matches(Repeat(Either(Empty, Exactly(7))), [7, 7])', 'true'],
+  ['matches(Repeat(Empty), [1])', 'false'],
+  ['matches(Then(Repeat(AnySymbol), Exactly(9)), [9, 1, 9])', 'true'],
+  ['matches(Repeat(Then(Exactly(1), Exactly(2))), [1, 2, 1])', 'false'],
+  ['longest_prefix(Repeat(Exactly(1)), [1, 1, 2])', 'Some(2)'],
+  ['longest_prefix(Exactly(5), [1])', 'None'],
+  ['longest_prefix(Either(Exactly(1), Then(Exactly(1), Exactly(2))), [1, 2, 3])', 'Some(2)'],
+  ['longest_prefix(Repeat(Exactly(4)), [1])', 'Some(0)'],
+  ['longest_prefix(Repeat(AnySymbol), [1, 2])', 'Some(2)'],
+  ['longest_prefix(AnySymbol, [])', 'None'],
+]

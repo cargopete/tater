@@ -1,0 +1,26 @@
+title = "Traffic light"
+prompt = """
+`next_light` goes Red to Green, Green to Amber, Amber to Red. `seconds` is how long each light lasts:
+Red 30, Green 25, Amber 5. `light_after(light, steps)` applies `next_light` `steps` times (`steps` is
+never negative). `total_seconds(lights)` adds up the seconds of every light in the list."""
+types = [
+  'Light = Red | Green | Amber',
+]
+fns = [
+  'next_light(light: Light) -> Light',
+  'seconds(light: Light) -> Int',
+  'light_after(light: Light, steps: Int) -> Light',
+  'total_seconds(lights: List<Light>) -> Int',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['next_light(Red)', 'Green'],
+  ['next_light(Amber)', 'Red'],
+  ['seconds(Amber)', '5'],
+  ['light_after(Red, 0)', 'Red'],
+  ['light_after(Red, 4)', 'Green'],
+  ['light_after(Green, 2)', 'Red'],
+  ['total_seconds([Red, Green, Amber])', '60'],
+  ['total_seconds([])', '0'],
+]

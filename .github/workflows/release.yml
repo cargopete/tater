@@ -67,7 +67,7 @@ jobs:
           REV: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           docker run --rm -v "$PWD:/repo:ro" \
-            -e INSTALL="cargo install --locked --git https://github.com/$REPO --rev $REV" \
+            -e INSTALL="cargo install --locked --git https://github.com/$REPO --rev $REV tato" \
             rust:slim /repo/scripts/quickstart.sh
 
   publish:

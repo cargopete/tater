@@ -1,0 +1,23 @@
+title = "List statistics"
+prompt = """
+`total(xs)` is the sum, `largest(xs)` the greatest element, and `average(xs)` the sum divided by the
+number of elements, rounded toward zero (so the average of -3 and -4 is -3). `largest` and `average`
+return nothing for an empty list."""
+types = []
+fns = [
+  'total(xs: List<Int>) -> Int',
+  'largest(xs: List<Int>) -> Option<Int>',
+  'average(xs: List<Int>) -> Option<Int>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['total([1, 2, 3])', '6'],
+  ['total([])', '0'],
+  ['largest([3, 9, 2])', 'Some(9)'],
+  ['largest([-5, -2, -9])', 'Some(-2)'],
+  ['largest([])', 'None'],
+  ['average([1, 2, 4])', 'Some(2)'],
+  ['average([-3, -4])', 'Some(-3)'],
+  ['average([])', 'None'],
+]

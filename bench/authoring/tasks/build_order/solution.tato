@@ -1,0 +1,43 @@
+fn has(xs: List<Int>, x: Int, i: Int) -> Bool {
+  match list.get(xs, i) {
+    Some(y) => x == y || has(xs, x, i + 1),
+    None => false
+  }
+}
+
+/// Every edge into `node` comes from a package that is already placed.
+fn ready(edges: List<Edge>, placed: List<Int>, node: Int, i: Int) -> Bool {
+  match list.get(edges, i) {
+    Some(edge) => (edge.after != node || has(placed, edge.before, 0)) && ready(edges, placed, node, i + 1),
+    None => true
+  }
+}
+
+fn next_package(count: Int, edges: List<Edge>, placed: List<Int>, node: Int) -> Option<Int> {
+  if node >= count {
+    None
+  } else if !has(placed, node, 0) && ready(edges, placed, node, 0) {
+    Some(node)
+  } else {
+    next_package(count, edges, placed, node + 1)
+  }
+}
+
+fn missing(count: Int, placed: List<Int>, node: Int, done: List<Int>) -> List<Int> {
+  if node >= count {
+    done
+  } else {
+    missing(count, placed, node + 1, if has(placed, node, 0) { done } else { list.push(done, node) })
+  }
+}
+
+fn place_all(count: Int, edges: List<Edge>, placed: List<Int>) -> Result<List<Int>, OrderError> {
+  match next_package(count, edges, placed, 0) {
+    Some(node) => place_all(count, edges, list.push(placed, node)),
+    None => if list.len(placed) == count { Ok(placed) } else { Err(Cycle(missing(count, placed, 0, []))) }
+  }
+}
+
+fn build_order(count: Int, edges: List<Edge>) -> Result<List<Int>, OrderError> {
+  place_all(count, edges, [])
+}

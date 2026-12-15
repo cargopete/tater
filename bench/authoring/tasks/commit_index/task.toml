@@ -1,0 +1,22 @@
+title = "Raft commit index"
+prompt = """
+`majority(servers)` is the smallest number of servers that is more than half of them.
+`commit_index(match_index, current)` takes the highest log index stored on each server, one entry per
+server, and returns the highest index stored on a majority, but never less than `current`."""
+types = []
+fns = [
+  'majority(servers: Int) -> Int',
+  'commit_index(match_index: List<Int>, current: Int) -> Int',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['majority(5)', '3'],
+  ['majority(4)', '3'],
+  ['majority(1)', '1'],
+  ['commit_index([5, 5, 3], 0)', '5'],
+  ['commit_index([7, 3, 3, 2, 1], 2)', '3'],
+  ['commit_index([1, 1, 1], 4)', '4'],
+  ['commit_index([9, 4, 6, 6, 2], 0)', '6'],
+  ['commit_index([8, 8, 1, 1], 0)', '1'],
+]

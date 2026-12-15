@@ -40,7 +40,7 @@ nothing if they differ. `TATO_VERSION` picks a release and `TATO_INSTALL_DIR` a 
 toolchain you can build it instead:
 
 ```sh
-cargo install --locked --git https://github.com/cargopete/tato
+cargo install --locked --git https://github.com/cargopete/tato tato
 ```
 
 Not `cargo install tato`: that name on crates.io belongs to an unrelated crate.
@@ -322,6 +322,21 @@ llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -st -n 1000 -p 
 No user generics, traits, closures or higher-order functions; no mutation or loops; no
 modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
 LSP or concurrency; no FFI beyond the host bindings.
+
+## Benchmarks
+
+[tato-bench](bench/README.md) puts tato next to Python, TypeScript and Rust on what can be measured today.
+On an Apple M5 Pro, [full results here](bench/results/2026-12-15-m5-pro.md):
+
+| | tato | Python | TypeScript | Rust |
+|---|---:|---:|---:|---:|
+| Type-check the same program, 100k lines of tato | 75.3 ms | 325 ms (`ty`) | 218 ms (`tsc`) | 1,090 ms (`rustc`) |
+| Source to first output, types checked | 1.66 ms | 29.8 ms | 116 ms | 52.4 ms |
+| Model-written programs that compile first try | 78/80 | 79/80 | 80/80 | 80/80 |
+
+The speed is the front end's: nothing here generates code, and tato's checker has less to do than the others.
+Models get tato right about as often, with a one-page guide in the prompt, but spend 1.5 to 2.9 times the output
+tokens on it, and most of the extra is reasoning rather than code ([#22](https://github.com/cargopete/tato/issues/22)).
 
 ## Layout
 

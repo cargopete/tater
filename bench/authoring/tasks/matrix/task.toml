@@ -1,0 +1,23 @@
+title = "Matrix rows and columns"
+prompt = """
+A matrix is a list of rows of equal length. `row_sums(m)` is the sum of each row. `is_square(m)` is
+true when there are as many columns as rows; the empty matrix is square. `transpose(m)` swaps rows and
+columns; the transpose of the empty matrix is the empty matrix."""
+types = []
+fns = [
+  'row_sums(m: List<List<Int>>) -> List<Int>',
+  'is_square(m: List<List<Int>>) -> Bool',
+  'transpose(m: List<List<Int>>) -> List<List<Int>>',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['row_sums([[1, 2], [3, 4], [5, 6]])', '[3, 7, 11]'],
+  ['row_sums([])', '[]'],
+  ['is_square([[1, 2], [3, 4]])', 'true'],
+  ['is_square([[1, 2]])', 'false'],
+  ['is_square([])', 'true'],
+  ['transpose([[1, 2, 3], [4, 5, 6]])', '[[1, 4], [2, 5], [3, 6]]'],
+  ['transpose([[7]])', '[[7]]'],
+  ['transpose([])', '[]'],
+]

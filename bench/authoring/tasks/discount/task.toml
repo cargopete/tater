@@ -1,0 +1,20 @@
+title = "Percentage discount"
+prompt = """
+`discounted(cents, percent)` returns a price after a percentage discount. First clamp `percent` into
+the range 0 to 100. The discount is `cents * percent / 100`, rounded down. Return `cents` minus the
+discount. `cents` is never negative."""
+types = []
+fns = [
+  'discounted(cents: Int, percent: Int) -> Int',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['discounted(1000, 25)', '750'],
+  ['discounted(999, 10)', '900'],
+  ['discounted(500, 0)', '500'],
+  ['discounted(500, 100)', '0'],
+  ['discounted(500, 150)', '0'],
+  ['discounted(500, -20)', '500'],
+  ['discounted(1, 50)', '1'],
+]

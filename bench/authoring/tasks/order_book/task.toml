@@ -1,0 +1,23 @@
+title = "Buy from an order book"
+prompt = """
+`asks` are sell offers ordered from the cheapest. `buy(asks, qty, limit)` takes units from the
+cheapest offer upwards until `qty` units are bought or the next offer costs more than `limit` per unit.
+Return how many units were `filled`, the total `cost`, and the offers left: an offer that was used up
+is removed, and one used in part keeps its remaining quantity."""
+types = [
+  'Ask = { price: Int, qty: Int }',
+  'Fill = { filled: Int, cost: Int, asks: List<Ask> }',
+]
+fns = [
+  'buy(asks: List<Ask>, qty: Int, limit: Int) -> Fill',
+]
+
+# [call, expected]. Hidden from the model.
+cases = [
+  ['buy([Ask { price: 10, qty: 5 }, Ask { price: 12, qty: 5 }], 7, 20)', 'Fill { filled: 7, cost: 74, asks: [Ask { price: 12, qty: 3 }] }'],
+  ['buy([Ask { price: 10, qty: 5 }, Ask { price: 12, qty: 5 }], 7, 11)', 'Fill { filled: 5, cost: 50, asks: [Ask { price: 12, qty: 5 }] }'],
+  ['buy([Ask { price: 10, qty: 5 }], 5, 10)', 'Fill { filled: 5, cost: 50, asks: [] }'],
+  ['buy([Ask { price: 10, qty: 5 }], 3, 9)', 'Fill { filled: 0, cost: 0, asks: [Ask { price: 10, qty: 5 }] }'],
+  ['buy([], 3, 9)', 'Fill { filled: 0, cost: 0, asks: [] }'],
+  ['buy([Ask { price: 1, qty: 1 }, Ask { price: 2, qty: 1 }, Ask { price: 3, qty: 4 }], 4, 3)', 'Fill { filled: 4, cost: 9, asks: [Ask { price: 3, qty: 2 }] }'],
+]
