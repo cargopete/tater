@@ -209,6 +209,12 @@ Codes never change meaning. Ranges: `E01xx` syntax, `E02xx` types, `E03xx` effec
 explain page, embedded in the binary (`tato explain <code>`) and mirrored in
 `docs/explain/<code>.md`; a test fails if any emitted code lacks one.
 
+## Non-goals for v0.1
+
+No user generics, traits, closures or higher-order functions; no mutation or loops; no
+modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
+LSP or concurrency; no FFI beyond the host bindings; no LLM primitives.
+
 ## Benchmarks
 
 [tato-bench](bench/README.md) puts tato next to Python, TypeScript and Rust on what can be measured today.
@@ -223,12 +229,6 @@ On an Apple M5 Pro, [full results here](bench/results/2026-12-15-m5-pro.md):
 The speed is the front end's: nothing here generates code, and tato's checker has less to do than the others.
 Models get tato right about as often, with a one-page guide in the prompt, but spend 1.5 to 2.9 times the output
 tokens on it, and most of the extra is reasoning rather than code ([#22](https://github.com/cargopete/tato/issues/22)).
-
-## Non-goals for v0.1
-
-No user generics, traits, closures or higher-order functions; no mutation or loops; no
-modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
-LSP or concurrency; no FFI beyond the host bindings; no LLM primitives.
 
 ## Layout
 
