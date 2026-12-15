@@ -2,7 +2,10 @@
 //! first, and `recover::rank` keeps the ones that leave the program with the fewest errors.
 
 use super::*;
-use crate::repair::{camel, cut, effect_alias, occurrences, snake, type_alias};
+use crate::repair::{camel, cut, distance, effect_alias, free, occurrences, snake, type_alias, END};
+
+/// Beyond this the checker stops looking for names that are like the wrong ones. It takes about 50 ms.
+const MAX_WORK: usize = 2_000_000;
 
 /// A call that went wrong, and the types of its arguments.
 #[derive(Clone, Copy)]
@@ -61,35 +64,6 @@ pub(super) fn hole(span: Span) -> Fix {
     Fix::suggested("leave a hole", vec![Edit::replace(span, "todo()")])
 }
 
-fn distance(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.to_lowercase().chars().collect(), b.to_lowercase().chars().collect());
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for i in 1..=a.len() {
-        let mut diagonal = row[0];
-        row[0] = i;
-        for j in 1..=b.len() {
-            let above = row[j];
-            row[j] = (diagonal + (a[i - 1] != b[j - 1]) as usize).min(above + 1).min(row[j - 1] + 1);
-            diagonal = above;
-        }
-    }
-    row[b.len()]
-}
-
-/// The candidates that `name` could be a slip for, closest first.
-pub(super) fn near<'n>(name: &str, candidates: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
-    let mut v: Vec<(usize, &str)> = vec![];
-    for c in candidates {
-        let d = distance(name, c);
-        let part = c.len().min(name.len()) > 2 && (c.contains(name) || name.contains(c));
-        if c != name && (d <= (name.len() / 3).max(1) && d < c.len() || part) && !v.iter().any(|(_, x)| *x == c) {
-            v.push((if part { d.min(2) } else { d }, c));
-        }
-    }
-    v.sort();
-    v.into_iter().map(|(_, c)| c).take(3).collect()
-}
-
 fn renames<'n>(span: Span, names: impl IntoIterator<Item = &'n str>) -> Vec<Fix> {
     names.into_iter().map(|n| Fix::suggested(format!("write `{}`", n), vec![Edit::replace(span, n)])).collect()
 }
@@ -120,6 +94,28 @@ fn unlist(list: &[(String, Span)], i: usize) -> Edit {
 impl Checker<'_> {
     fn slice(&self, s: Span) -> &str {
         &self.src[s.start..s.end]
+    }
+    /// The candidates that `name` could be a slip for, closest first.
+    fn near<'n>(&self, name: &str, candidates: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
+        let mut v: Vec<(usize, &str)> = vec![];
+        let (most, mut work) = (((name.len() + 1) / 3).max(1), self.work.get());
+        // With thousands of wrong names in a file of thousands of names, the first ones will have to do.
+        for c in candidates.into_iter().take_while(|_| self.work.get() < MAX_WORK) {
+            let part = c.len().min(name.len()) > 2 && (c.contains(name) || name.contains(c));
+            work += 2;
+            if c == name || !part && c.len().abs_diff(name.len()) > most {
+                continue;
+            }
+            let d = distance(name, c);
+            work += 8;
+            if d <= most && d < c.len() || part {
+                v.push((if part { d.min(2) } else { d }, c));
+            }
+        }
+        self.work.set(work);
+        v.sort();
+        v.dedup();
+        v.into_iter().map(|(_, c)| c).take(3).collect()
     }
     fn cut(&self, s: Span) -> Edit {
         cut(self.src, s)
@@ -256,7 +252,11 @@ impl Checker<'_> {
     pub(super) fn wrong_return(&self, f: &FnDecl, have: &Ty, want: &Ty, cx: &FnCx) -> Vec<Fix> {
         let mut v = self.convert_tail(&f.body, have, want, cx);
         let hole = v.pop().unwrap();
-        v.push(Fix::suggested(format!("return `{}`", written(have)), vec![Edit::replace(f.ret.span, written(have))]));
+        let ret = Fix::suggested(format!("return `{}`", written(have)), vec![Edit::replace(f.ret.span, written(have))]);
+        // Nobody works out a value only to drop it, unless it comes with an effect.
+        let last = tail(&f.body).span;
+        let only_a_value = *want == Ty::Unit && !cx.calls.iter().any(|c| !c.effects.is_empty() && last.start <= c.span.start && c.span.end <= last.end);
+        v.insert(if only_a_value { 0 } else { v.len() }, ret);
         v.push(hole);
         v
     }
@@ -277,7 +277,7 @@ impl Checker<'_> {
             "return" | "break" | "continue" | "pass" | "unit" | "void" => v.extend(renames(span, ["()"])),
             _ => {}
         }
-        v.extend(renames(span, near(n, env.iter().rev().map(|(k, _)| k.as_str()))));
+        v.extend(renames(span, self.near(n, env.iter().rev().map(|(k, _)| k.as_str()))));
         v.push(hole(span));
         v
     }
@@ -297,14 +297,14 @@ impl Checker<'_> {
         };
         let mut names: Vec<&str> = self.variant_of.keys().map(String::as_str).collect();
         names.sort();
-        v.extend(renames(span, near(n, names)));
+        v.extend(renames(span, self.near(n, names)));
         v.push(hole(span));
         v
     }
     /// `Type.Variant`, where the type has no such variant.
     pub(super) fn unknown_variant(&self, ty: &str, n: &str, e: Span) -> Vec<Fix> {
         let span = Span::new(e.end - n.len(), e.end);
-        let mut v = renames(span, near(n, self.sums[ty].iter().map(|(v, _)| v.as_str())));
+        let mut v = renames(span, self.near(n, self.sums[ty].iter().map(|(v, _)| v.as_str())));
         if let Some(last) = self.variants.get(ty).filter(|_| n.starts_with(|c: char| c.is_ascii_uppercase())) {
             v.push(Fix::suggested(format!("add the variant to `{}`", ty), vec![Edit::insert(last.end, format!(" | {}", n))]));
         }
@@ -367,14 +367,18 @@ impl Checker<'_> {
             v.push(self.record_call(ty, fields, e, args));
         }
         if let Some(vs) = self.sums.get(ty) {
-            v.extend(renames(Span::new(callee.end - m.len(), callee.end), near(m, vs.iter().map(|(v, _)| v.as_str()))));
+            v.extend(renames(Span::new(callee.end - m.len(), callee.end), self.near(m, vs.iter().map(|(v, _)| v.as_str()))));
             v.push(hole(e.span));
             return v;
         }
         v.extend(self.unknown_call(m, call, cx));
         v
     }
-    pub(super) fn unknown_event(&self, m: &Machine, event: &str, callee: Span, e: &Expr) -> Vec<Fix> {
+    pub(super) fn unknown_event(&self, m: &Machine, event: &str, callee: Span, e: &Expr, args: &[Expr]) -> Vec<Fix> {
+        if args.is_empty() {
+            let start = format!("{}.{}", m.name, m.initial.0);
+            return vec![Fix::suggested("start in the initial state", vec![Edit::replace(e.span, start)]), hole(e.span)];
+        }
         let span = Span::new(callee.end - event.len(), callee.end);
         let mut events: Vec<&str> = m.trans.iter().map(|t| t.event.as_str()).collect();
         events.sort_by_key(|x| distance(event, x));
@@ -389,7 +393,7 @@ impl Checker<'_> {
         let Call { e, callee, args, ts } = call;
         let mut v = self.library_call(n, call);
         let names: Vec<&str> = self.fn_order.iter().map(|f| f.name.as_str()).collect();
-        v.extend(renames(callee, near(n, names.into_iter().chain(["assert", "is_ok", "is_err"]))));
+        v.extend(renames(callee, self.near(n, names.into_iter().chain(["assert", "is_ok", "is_err"]))));
         v.extend(self.stubs(n, args, ts, cx, if self.slice(callee) == n { vec![] } else { vec![Edit::replace(callee, n)] }));
         v.push(hole(e.span));
         v
@@ -397,18 +401,21 @@ impl Checker<'_> {
     /// Defines the missing fn. Only its return type is a guess, so there is one fix for each.
     fn stubs(&self, n: &str, args: &[Expr], ts: &[Ty], cx: &FnCx, call: Vec<Edit>) -> Vec<Fix> {
         let name = snake(n);
+        if reserved(&name) {
+            return vec![];
+        }
         let body = match (name.as_str(), ts.len()) {
             ("abs", 1) => Some("fn abs(n: Int) -> Int { if n < 0 { -n } else { n } }"),
             ("max", 2) => Some("fn max(a: Int, b: Int) -> Int { if a > b { a } else { b } }"),
             ("min", 2) => Some("fn min(a: Int, b: Int) -> Int { if a < b { a } else { b } }"),
             _ => None,
         };
-        let fix = |text: String| {
+        let fix = |title: String, text: String| {
             let mut edits = call.clone();
             edits.push(self.append(text));
-            Fix::suggested(format!("define a fn `{}`", name), edits)
+            Fix::suggested(title, edits)
         };
-        let mut v: Vec<Fix> = body.map(|b| fix(b.to_string())).into_iter().collect();
+        let mut v: Vec<Fix> = body.map(|b| fix(format!("define a fn `{}`", name), b.to_string())).into_iter().collect();
         let mut used: Vec<String> = vec![];
         for (i, a) in args.iter().enumerate() {
             let p = match &a.kind {
@@ -425,7 +432,8 @@ impl Checker<'_> {
         let mut seen = BTreeSet::new();
         for r in rets.iter().map(written) {
             if seen.insert(r.clone()) {
-                v.push(fix(format!("fn {}({}) -> {} {{ todo() }}", name, params.join(", "), r)));
+                let title = format!("define a fn `{}` that returns `{}`, with a hole for its body", name, r);
+                v.push(fix(title, format!("fn {}({}) -> {} {{ todo() }}", name, params.join(", "), r)));
             }
         }
         v
@@ -577,7 +585,7 @@ impl Checker<'_> {
         };
         let mut v = if same.is_empty() { vec![] } else { renames(member, [same]) };
         v.extend(self.library_call(m, call));
-        v.extend(renames(callee, near(&format!("{}.{}", ns, m), HOST.iter().copied())));
+        v.extend(renames(callee, self.near(&format!("{}.{}", ns, m), HOST.iter().copied())));
         v.push(hole(e.span));
         v
     }
@@ -595,8 +603,23 @@ impl Checker<'_> {
             };
             v.push(Fix::suggested(format!("write `{}`", a), vec![Edit::replace(name, format!("{}{}", a, args))]));
         }
-        v.extend(renames(name, near(&t.name, names.keys().map(String::as_str))));
-        // `T`, `Any` and `Map<K, V>` have no counterpart, but the nearest thing to a fresh type is a fresh type.
+        v.extend(renames(name, self.near(&t.name, names.keys().map(String::as_str))));
+        if let ([a, b], Some((list, item, first, second))) = (
+            t.args.as_slice(),
+            match t.name.to_ascii_lowercase().as_str() {
+                "map" | "dict" | "dictionary" | "hashmap" | "btreemap" | "hash" | "table" => Some((true, "Entry", "key", "value")),
+                "pair" | "tuple" | "tuple2" => Some((false, "Pair", "first", "second")),
+                _ => None,
+            },
+        ) {
+            if !names.contains_key(item) && !self.variant_of.contains_key(item) {
+                let (whole, new) = (self.slice(t.span), if list { format!("List<{}>", item) } else { item.to_string() });
+                let mut edits: Vec<Edit> = self.src.match_indices(whole).map(|(i, _)| Edit::replace(Span::new(i, i + whole.len()), new.clone())).collect();
+                edits.push(self.append(format!("type {} = {{ {}: {}, {}: {} }}", item, first, self.slice(a.span), second, self.slice(b.span))));
+                v.push(Fix::suggested(if list { "make it a list of records: there are no maps" } else { "make it a record" }, edits));
+            }
+        }
+        // `T` and `Any` have no counterpart, but the nearest thing to a fresh type is a fresh type.
         if t.args.is_empty() && t.name.len() > 1 && !self.variant_of.contains_key(&t.name) {
             v.push(Fix::suggested("declare it, as a type with one value", vec![self.append(format!("type {} = {}", t.name, t.name))]));
         }
@@ -639,7 +662,7 @@ impl Checker<'_> {
         records.sort();
         let same = records.iter().copied().filter(|r| self.records[*r].iter().map(|f| f.0.as_str()).collect::<BTreeSet<_>>() == given).collect::<Vec<_>>();
         v.extend(renames(name, same));
-        v.extend(renames(name, near(n, records)));
+        v.extend(renames(name, self.near(n, records)));
         if !self.sums.contains_key(n) && type_alias(n).is_none() {
             let decl: Vec<String> = fields.iter().zip(ts).map(|((f, _), t)| format!("{}: {}", f, written(t))).collect();
             v.push(Fix::suggested("declare the record", vec![self.append(format!("type {} = {{ {} }}", n, decl.join(", ")))]));
@@ -710,7 +733,7 @@ impl Checker<'_> {
     pub(super) fn unknown_field(&self, r: &str, fields: &[(String, Expr)], i: usize) -> Vec<Fix> {
         let name = self.field_name(&fields[i].0, &fields[i].1);
         let free: Vec<&str> = self.records[r].iter().map(|f| f.0.as_str()).filter(|f| !fields.iter().any(|(g, _)| g == f)).collect();
-        let mut v = renames(name, near(&fields[i].0, free.iter().copied()));
+        let mut v = renames(name, self.near(&fields[i].0, free.iter().copied()));
         if let ([one], true) = (free.as_slice(), v.is_empty()) {
             v.extend(renames(name, [*one]));
         }
@@ -751,7 +774,7 @@ impl Checker<'_> {
         let mut v = vec![];
         let has = |t: &Ty| matches!(t, Ty::Named(n) if self.records.get(n).is_some_and(|fs| fs.iter().any(|(k, _)| k == name)));
         match bt {
-            Ty::Named(n) if self.records.contains_key(n) => v.extend(renames(span, near(name, self.records[n].iter().map(|f| f.0.as_str())))),
+            Ty::Named(n) if self.records.contains_key(n) => v.extend(renames(span, self.near(name, self.records[n].iter().map(|f| f.0.as_str())))),
             Ty::Option(t) if has(t) => {
                 let after = format!(" {{ Some(x) => x.{}, None => todo() }})", name);
                 v.push(Fix::suggested("take the value out with a `match`", vec![Edit::insert(e.span.start, "(match "), Edit::replace(gap, after)]));
@@ -866,7 +889,7 @@ impl Checker<'_> {
         let taken = |v: &str| arms.iter().any(|a| matches!(&a.pat, Pattern::Ctor(n, ..) if n == v));
         let free: Vec<&str> = variants.iter().map(|(v, _)| v.as_str()).filter(|v| !taken(v)).collect();
         let at = Span::new(span.start, span.start + name.len());
-        let mut v = renames(at, near(name, free.iter().copied()));
+        let mut v = renames(at, self.near(name, free.iter().copied()));
         if v.is_empty() {
             v.extend(renames(at, free.first().copied()));
         }
@@ -903,18 +926,26 @@ impl Checker<'_> {
     /// Declares effects on `f`, and on the callers that would then be the ones to lack them.
     pub(super) fn declare_all(&self, f: &FnDecl, effects: &[&str], graph: &Graph) -> Fix {
         let mut lacking: Vec<(&FnDecl, Vec<&str>)> = vec![(f, effects.to_vec())];
+        let mut seen = HashSet::from([f.name.as_str()]);
+        let callers = self.callers.get_or_init(|| {
+            let mut callers: HashMap<&str, Vec<&FnDecl>> = HashMap::new();
+            for g in &self.fn_order {
+                graph[&g.name].0.iter().for_each(|c| callers.entry(self.fns[c].name.as_str()).or_default().push(g));
+            }
+            callers
+        });
         let mut next = 0;
         while let Some((callee, gained)) = lacking.get(next).cloned() {
             next += 1;
-            for g in &self.fn_order {
-                let (callees, _, declared) = &graph[&g.name];
+            for g in callers.get(callee.name.as_str()).into_iter().flatten() {
+                let declared = &graph[&g.name].2;
                 let needs: Vec<&str> = gained.iter().copied().filter(|e| !declared.contains(*e) && self.blocking(&g.name, e).is_none()).collect();
-                if needs.is_empty() || !callees.contains(&callee.name) || lacking.iter().any(|(h, _)| h.name == g.name) {
-                    continue;
+                if !needs.is_empty() && seen.insert(&g.name) {
+                    lacking.push((g, needs));
                 }
-                lacking.push((g, needs));
             }
         }
+        self.work.set(self.work.get() + 64 * lacking.len());
         let what = if effects.len() == 1 { "effect" } else { "effects" };
         let whom = if lacking.len() == 1 { "" } else { " and its callers" };
         Fix::safe(format!("declare the {} on `{}`{}", what, f.name, whom), lacking.iter().map(|(g, e)| self.declare(g, e)).collect())
@@ -922,12 +953,12 @@ impl Checker<'_> {
     pub(super) fn unknown_effect(&self, u: &Uses, i: usize) -> Vec<Fix> {
         let (name, span) = (&u.effects[i].0, u.effects[i].1);
         let listed = |e: &str| u.effects.iter().any(|(n, _)| n == e);
-        let mut v: Vec<Fix> = renames(span, effect_alias(name).into_iter().chain(near(name, EFFECTS.iter().copied())).filter(|e| !listed(e)));
+        let mut v: Vec<Fix> = renames(span, effect_alias(name).into_iter().chain(self.near(name, EFFECTS.iter().copied())).filter(|e| !listed(e)));
         v.push(Fix::suggested("remove it", vec![self.undeclare(u, i)]));
         v
     }
     pub(super) fn rule_effect(&self, r: &Rule) -> Vec<Fix> {
-        let guess = effect_alias(&r.effect.0).into_iter().chain(near(&r.effect.0, EFFECTS.iter().copied()));
+        let guess = effect_alias(&r.effect.0).into_iter().chain(self.near(&r.effect.0, EFFECTS.iter().copied()));
         let mut names: Vec<&str> = guess.chain(EFFECTS.iter().copied()).collect();
         let mut seen = BTreeSet::new();
         names.retain(|n| seen.insert(*n));
@@ -1010,11 +1041,17 @@ impl Checker<'_> {
         }
     }
     pub(super) fn stuck(&self, m: &Machine, s: &str) -> Vec<Fix> {
-        if m.finals.is_empty() {
-            return vec![Fix::suggested(format!("remove `{}`", s), vec![unlist(&m.states, m.states.iter().position(|x| x.0 == s).unwrap())])];
+        // A `final` that names no state was most likely meant for this one.
+        let stray = m.finals.iter().find(|f| !m.states.iter().any(|x| x.0 == f.0));
+        let mut v = match stray {
+            Some((_, span)) => renames(*span, [s]),
+            None => vec![Fix::suggested("make it `final`", vec![self.mark_final(m, s)])],
+        };
+        if let Some((end, _)) = m.finals.iter().find(|f| m.states.iter().any(|x| x.0 == f.0)) {
+            let out = self.add_line(m, format!("on finish: {} -> {}", s, end));
+            v.push(Fix::suggested(format!("add a transition to `{}`", end), vec![out]));
         }
-        let out = self.add_line(m, format!("on finish: {} -> {}", s, m.finals[0].0));
-        vec![Fix::suggested("make it `final`", vec![self.mark_final(m, s)]), Fix::suggested(format!("add a transition to `{}`", m.finals[0].0), vec![out])]
+        v
     }
     pub(super) fn leaves_final(&self, m: &Machine, t: &Trans) -> Vec<Fix> {
         let mut v = vec![Fix::suggested("remove the transition", vec![self.cut(t.span)])];
@@ -1023,6 +1060,12 @@ impl Checker<'_> {
             v.push(Fix::suggested(format!("make `{}` not final", t.from.0), vec![unlist(&m.finals, i)]));
         } else if let Some(other) = self.way_out(m, &t.from.0).filter(|x| !m.trans.iter().any(|t| t.from.0 == *x)) {
             v.push(Fix::suggested(format!("make `{}` final instead", other), vec![Edit::replace(m.finals[0].1, other)]));
+        } else {
+            // It goes round for ever, so ending takes a state of its own.
+            let end = free(END, |n| !self.variant_of.contains_key(n));
+            let listed = Edit::insert(m.states[m.states.len() - 1].1.end, format!(", {}", end));
+            let line = self.add_line(m, format!("on finish: {} -> {}", t.from.0, end));
+            v.push(Fix::suggested("add a final state", vec![listed, Edit::replace(m.finals[0].1, end), line]));
         }
         v
     }
@@ -1053,7 +1096,11 @@ impl Checker<'_> {
         order.into_iter().map(without).collect()
     }
     pub(super) fn unknown_state(&self, m: &Machine, s: &str, span: Span, line: Option<Span>) -> Vec<Fix> {
-        let mut v = renames(span, near(s, m.states.iter().map(|x| x.0.as_str())));
+        let mut v = renames(span, self.near(s, m.states.iter().map(|x| x.0.as_str())));
+        if m.finals.iter().any(|f| f.1 == span) {
+            let ends = m.states.iter().map(|x| x.0.as_str()).filter(|x| !m.trans.iter().any(|t| t.from.0 == *x) && !m.finals.iter().any(|f| f.0 == *x));
+            v.extend(renames(span, ends));
+        }
         if !self.variant_of.contains_key(s) {
             v.push(Fix::suggested("add it to `states`", vec![Edit::insert(m.states.last().unwrap().1.end, format!(", {}", s))]));
         }

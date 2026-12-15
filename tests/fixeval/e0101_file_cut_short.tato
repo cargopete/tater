@@ -1,0 +1,6 @@
+type Coin = Heads | Tails
+
+fn value(c: Coin) -> Int {
+  match c {
+    Heads => 1,
+    Tails => if true { 0 } else { list.len([1, 2

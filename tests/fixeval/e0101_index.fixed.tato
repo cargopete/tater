@@ -1,0 +1,3 @@
+fn first(xs: List<Int>) -> Option<Int> {
+  list.get(xs, 0)
+}

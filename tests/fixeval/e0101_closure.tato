@@ -1,0 +1,4 @@
+fn first(xs: List<Int>) -> Int {
+  let pick = |x| x + 1;
+  list.len(xs)
+}

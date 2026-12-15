@@ -1,0 +1,4 @@
+type Order = Open | Done
+type Shop = Open2 | Closed
+
+fn open() -> Shop { Shop.Closed }

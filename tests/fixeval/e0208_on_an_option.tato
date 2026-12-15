@@ -1,0 +1,1 @@
+fn first(xs: List<Int>) -> Result<Int, Text> { Ok(list.get(xs, 0)?) }

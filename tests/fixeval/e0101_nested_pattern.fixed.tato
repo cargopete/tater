@@ -1,0 +1,6 @@
+fn unwrap(r: Result<Option<Int>, Text>) -> Int {
+  match r {
+    Ok(inner) => match inner { Some(n) => n, _ => todo() },
+    Err(_) => 0
+  }
+}

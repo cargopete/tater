@@ -1,0 +1,4 @@
+
+fn count(c: List<Int>) -> Int { list.len(c) }
+
+fn none() -> List<Int> { [] }

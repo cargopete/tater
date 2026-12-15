@@ -1,0 +1,13 @@
+fn shout(n: Int) -> Int uses {io} {
+  if n > 1 {
+    io.print("many")
+  } else { () };
+  n
+}
+
+fn bump(n: Int) -> Int {
+  let n = if (n == 1) {
+    2
+  } else { n };
+  n
+}

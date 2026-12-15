@@ -1,0 +1,5 @@
+fn twice(n: Int) -> Int {
+  let mut total = n;
+  let more = total + n;
+  more
+}

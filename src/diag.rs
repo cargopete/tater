@@ -3,7 +3,7 @@
 use crate::explain;
 use serde::Serialize;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Span {
     pub start: usize,
     pub end: usize,
@@ -67,15 +67,36 @@ pub struct Fix {
 impl Fix {
     /// For a fix that has only one sensible reading.
     pub fn safe(title: impl Into<String>, edits: Vec<Edit>) -> Fix {
-        Fix { title: title.into(), applicability: Applicability::Safe, edits, blunt: false }
+        Fix { title: title.into(), applicability: Applicability::Safe, edits: without_overlaps(edits), blunt: false }
     }
     /// For a best guess, or a hole (`todo()`) that someone has to fill.
     pub fn suggested(title: impl Into<String>, edits: Vec<Edit>) -> Fix {
-        Fix { title: title.into(), applicability: Applicability::Suggested, edits, blunt: false }
+        Fix { applicability: Applicability::Suggested, ..Fix::safe(title, edits) }
     }
     pub fn blunt(title: impl Into<String>, edits: Vec<Edit>) -> Fix {
         Fix { blunt: true, ..Fix::suggested(title, edits) }
     }
+}
+
+/// Deletions side by side can both claim the blank between them, and what is deleted needs no other change.
+fn without_overlaps(mut edits: Vec<Edit>) -> Vec<Edit> {
+    let mut order: Vec<usize> = (0..edits.len()).collect();
+    order.sort_by_key(|i| (edits[*i].span.start, std::cmp::Reverse(edits[*i].span.end)));
+    let (mut keep, mut cut): (Vec<bool>, Option<usize>) = (vec![true; edits.len()], None);
+    for i in order {
+        let e = edits[i].clone();
+        match cut.map(|c| (c, edits[c].span)) {
+            Some((c, s)) if e.span.start < s.end && e.span != Span::at(s.start) && (e.insert.is_empty() || e.span.end <= s.end) => {
+                edits[c].span = s.to(e.span);
+                keep[i] = false;
+            }
+            _ if e.insert.is_empty() => cut = Some(i),
+            _ => {}
+        }
+    }
+    let mut keep = keep.into_iter();
+    edits.retain(|_| keep.next().unwrap());
+    edits
 }
 
 #[derive(Clone, Debug)]
@@ -254,4 +275,20 @@ pub fn render_human(d: &Diag, file: &str, src: &str) -> String {
     }
     out.push_str(&format!("{} = see: tato explain {}\n", pad, d.code));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fix_never_gets_in_its_own_way() {
+        let (cut, put) = (|a, b| Edit::delete(Span::new(a, b)), |a, b| Edit::replace(Span::new(a, b), "x"));
+        let edits = |v| Fix::safe("", v).edits;
+        assert_eq!(edits(vec![cut(8, 12), cut(2, 9)]), [cut(2, 12)]);
+        assert_eq!(edits(vec![cut(2, 9), put(4, 5), put(2, 3), put(12, 13)]), [cut(2, 9), put(12, 13)]);
+        // At the edges of what is deleted there is nothing to settle.
+        let apart = vec![put(9, 9), cut(2, 9), put(2, 2), cut(9, 11)];
+        assert_eq!(edits(apart.clone()), apart);
+    }
 }

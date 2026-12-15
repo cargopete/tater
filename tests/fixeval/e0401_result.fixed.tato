@@ -1,0 +1,1 @@
+fn check(n: Int) -> Result<Int, Text> ensures is_ok(result) { Ok(n) }

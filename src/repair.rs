@@ -5,7 +5,7 @@
 use crate::diag::{Diag, Edit, Fix, Span};
 use crate::lexer::{Tok, Token, FOREIGN, KEYWORDS};
 
-const ITEMS: &[&str] = &["type", "fn", "machine", "rule", "test"];
+pub const ITEMS: &[&str] = &["type", "fn", "machine", "rule", "test"];
 
 /// What the parser needed at the token it stopped on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,7 +64,7 @@ pub fn cut(src: &str, s: Span) -> Edit {
     if after.trim_start_matches(blank).starts_with('\n') || after.trim().is_empty() {
         return Edit::delete(Span::new(before.trim_end_matches(blank).len(), s.end));
     }
-    if before.is_empty() || before.ends_with(char::is_whitespace) {
+    if before.is_empty() || before.ends_with(|c: char| c.is_whitespace() || c == '(' || c == '[') {
         return Edit::delete(Span::new(s.start, src.len() - after.trim_start_matches(blank).len()));
     }
     let glues = before.ends_with(is_word) && after.starts_with(is_word);
@@ -98,6 +98,45 @@ pub fn camel(s: &str) -> String {
             head.to_ascii_uppercase() + &if shouting { tail.to_ascii_lowercase() } else { tail.to_string() }
         })
         .collect()
+}
+
+/// How many letters have to change to make `a` into `b`.
+pub fn distance(a: &str, b: &str) -> usize {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    // Names are short, and there can be many to compare.
+    let (mut short, mut long) = ([0; 32], vec![]);
+    let row: &mut [usize] = if b.len() < short.len() {
+        &mut short[..=b.len()]
+    } else {
+        long.resize(b.len() + 1, 0);
+        &mut long
+    };
+    row.iter_mut().enumerate().for_each(|(j, n)| *n = j);
+    for (i, x) in a.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let above = row[j + 1];
+            row[j + 1] = (diagonal + !x.eq_ignore_ascii_case(y) as usize).min(above + 1).min(row[j] + 1);
+            diagonal = above;
+        }
+    }
+    row[b.len()]
+}
+
+/// Is `a` a slip for the keyword `kw`?
+fn slip(a: &str, kw: &str) -> bool {
+    let other = ["elif", "elsif", "elseif"].contains(&a);
+    a != kw && !other && a.len() > 1 && a.as_bytes()[0] == kw.as_bytes()[0] && distance(a, kw) <= if kw.len() > 3 { 2 } else { 1 }
+}
+
+/// What to call the state a machine ends in.
+pub const END: &[&str] = &["Done", "Finished", "Ended"];
+
+/// The first of `names` that may be used, or the first one with a number.
+pub fn free(names: &[&str], may: impl Fn(&str) -> bool) -> String {
+    let numbered = (2..).map(|n| format!("{}{}", names[0], n));
+    names.iter().map(|n| n.to_string()).chain(numbered).find(|n| may(n)).unwrap()
 }
 
 /// A name that is not a keyword.
@@ -183,7 +222,8 @@ fn to_doc(src: &str, span: Span, before: &[Token]) -> Fix {
     }
     let Some(t) = item else { return Fix::suggested("remove it", vec![cut(src, span)]) };
     let edits = vec![Edit::insert(t.span.start, docs.join("\n") + "\n"), cut(src, span)];
-    let title = "move it to a `///` doc line above the item";
+    let is_doc = src[span.start..].starts_with("///");
+    let title = if is_doc { "move it above the item" } else { "move it to a `///` doc line above the item" };
     // After the last item there is no telling whether it was about that one.
     if depth == 0 && !trailing && next.is_empty() {
         Fix::suggested(title, edits)
@@ -215,7 +255,10 @@ pub fn open_string(src: &str, span: Span) -> Diag {
     }
     if let Some(close) = src[span.end..].find('"').map(|i| span.end + i) {
         let breaks = src[span.start..close].match_indices('\n').map(|(i, _)| Edit::replace(Span::new(span.start + i, span.start + i + 1), "\\n"));
-        fixes.push(Fix::suggested("write the line breaks as `\\n`", breaks.collect()));
+        let fix = Fix::suggested("write the line breaks as `\\n`", breaks.collect());
+        // Nothing on this line or the next ones looks like code: the string goes on.
+        let prose = text.len() == line.len() && !src[span.start..close].contains(['{', '}', ';', '(']);
+        fixes.insert(if prose { 0 } else { fixes.len() }, fix);
     }
     Diag::error("E0102", span, "unterminated string literal; add a closing `\"`", fixes)
 }
@@ -286,6 +329,10 @@ pub fn stray(src: &str, at: usize, before: &[Token]) -> Diag {
             let quotes = [Span::new(at, at + 1), Span::new(close, close + 1)].map(|s| Edit::replace(s, "\""));
             (Span::new(at, close + 1), Fix::safe("use double quotes", quotes.to_vec()))
         }
+        '\u{201c}' | '\u{ab}' if text.contains(['\u{201d}', '\u{bb}']) => {
+            let close = text.find(['\u{201d}', '\u{bb}']).map(|i| Span::new(at + i, at + i + text[i..].chars().next().unwrap().len_utf8())).unwrap();
+            (span.to(close), Fix::safe("use straight quotes", vec![Edit::replace(span, "\""), Edit::replace(close, "\"")]))
+        }
         _ => {
             let same = match c {
                 '\u{201c}' | '\u{201d}' | '\u{ab}' | '\u{bb}' => "\"",
@@ -314,6 +361,11 @@ pub fn stray(src: &str, at: usize, before: &[Token]) -> Diag {
 // ---- syntax errors ----
 
 pub fn syntax(src: &str, toks: &[Token], at: usize, want: Want) -> Diag {
+    // Doc lines above an item are in their place. Then it is what stands before them that is unfinished.
+    let item = (at..toks.len()).find(|i| !matches!(toks[*i].tok, Tok::Doc(_))).filter(|i| matches!(toks[*i].tok, Tok::Kw(k) if ITEMS.contains(&k)));
+    if let Some(item) = item.filter(|i| *i > at && at > 0 && src[toks[at - 1].span.end..toks[at].span.start].contains('\n')) {
+        return syntax(src, &[&toks[..at], &toks[item..]].concat(), at, want);
+    }
     let mut padded = vec![Token { tok: Tok::Eof, span: Span::default() }; PAD];
     padded.extend_from_slice(toks);
     let c = Cx { src, toks: &padded, at: at + PAD };
@@ -423,6 +475,16 @@ impl<'a> Cx<'a> {
         Edit::insert(self.toks[i].span.end, text)
     }
 
+    /// What goes between two things of which the first is at token `i`: a new line if that opened one, or else a space.
+    fn gap_like(&self, i: usize) -> String {
+        let start = self.toks[i].span.start;
+        let lead = &self.src[self.src[..start].rfind('\n').map_or(0, |i| i + 1)..start];
+        if lead.trim().is_empty() && start > 0 {
+            format!("\n{}", lead)
+        } else {
+            " ".into()
+        }
+    }
     /// Puts `text` between the token the parser stopped on and the one before.
     fn fill(&self, text: &str) -> Edit {
         let gap = Span::new(self.toks[self.at - 1].span.end, self.toks[self.at].span.start);
@@ -596,6 +658,20 @@ impl<'a> Cx<'a> {
         }
         Some(out)
     }
+    /// The first and last tokens of each of the things between commas in the brackets at `open`.
+    fn list(&self, open: usize) -> Option<Vec<(usize, usize)>> {
+        let (close, mut i, mut from, mut out) = (self.close_of(open)?, open + 1, open + 1, vec![]);
+        while i <= close {
+            if i == close || self.is(i, ",") {
+                if i > from {
+                    out.push((from, i - 1));
+                }
+                from = i + 1;
+            }
+            i = if self.any(i, &["(", "[", "{"]) { self.close_of(i)? + 1 } else { i + 1 };
+        }
+        Some(out)
+    }
     fn fresh(&self, name: &str) -> String {
         if occurrences(self.src, name, 0).is_empty() {
             name.to_string()
@@ -606,9 +682,14 @@ impl<'a> Cx<'a> {
 
     fn guess(&self, want: Want, out: &mut Vec<Fix>) {
         let at = self.at;
+        self.misspelt(want, out);
         self.word_before(want, out);
         if self.eof(at) || self.any(at, ITEMS) && want != Want::Item && self.opens_line(at) {
             self.cut_short(want, out);
+        }
+        // `Text "a"`: a literal says what it is.
+        if self.literal(at) && self.any(at - 1, &["Text", "String", "Int", "Bool"]) && want != Want::Punct("=") {
+            out.push(Fix::safe(format!("remove `{}`", self.text(at - 1)), vec![self.cut(at - 1, at - 1)]));
         }
         match want {
             Want::Item => self.item(out),
@@ -625,6 +706,28 @@ impl<'a> Cx<'a> {
         self.header(want, out);
         self.machine(want, out);
         self.separator(want, out);
+    }
+
+    /// A keyword with a letter or two wrong: `fnal Open`, `machne Door {`, `lt x = 1;`, `macth x {`.
+    fn misspelt(&self, want: Want, out: &mut Vec<Fix>) {
+        let (at, w) = (self.at, self.at - 1);
+        let write = |i: usize, kw: &str| Fix::safe(format!("write `{}`", kw), vec![self.sub(i, i, kw)]);
+        if self.ident(at) {
+            let expected: &[&str] = match want {
+                Want::Kw(k) => &[k],
+                Want::Item if self.ident(at + 1) || self.uident(at + 1) || matches!(self.toks[at + 1].tok, Tok::Str(_)) => ITEMS,
+                Want::Line if !self.any(at + 1, &[":", "{"]) => &["on", "never"],
+                Want::Body("to start the function body") => &["uses", "requires", "ensures"],
+                _ => &[],
+            };
+            out.extend(expected.iter().find(|k| slip(self.text(at), k)).map(|k| write(at, k)));
+        }
+        let opens = self.any(w - 1, &[";", "{", "}", "=", "(", ",", "=>"]);
+        if self.ident(w) && opens && !self.opens_line(at) && self.starts(at) {
+            let binds = self.ident(at) && self.any(at + 1, &["=", ":"]);
+            let kw = if binds { ["let"].as_slice() } else { &["match", "return", "if"] };
+            out.extend(kw.iter().find(|k| slip(self.text(w), k)).map(|k| write(w, k)));
+        }
     }
 
     /// The word before the error is what is wrong: `return x`, `let mut x`, `for x in`.
@@ -697,7 +800,7 @@ impl<'a> Cx<'a> {
         };
         if rest < outer {
             edits.push(self.after(close, " else {"));
-            edits.push(self.after(outer - 1, " }"));
+            edits.push(self.after(outer - 1, format!("{}}}", self.gap_like(rest))));
             Some(Fix::suggested("put the rest of the block in an `else`: there is no early return", edits))
         } else {
             edits.push(self.after(close, " else { () }"));
@@ -705,7 +808,7 @@ impl<'a> Cx<'a> {
         }
     }
 
-    /// The file ends, or the next item starts, with brackets still open.
+    /// The file ends, or the next item starts, with brackets still open or an item half written.
     fn cut_short(&self, want: Want, out: &mut Vec<Fix>) {
         let (at, open) = (self.at, self.open_at(self.at));
         if at == PAD {
@@ -714,14 +817,37 @@ impl<'a> Cx<'a> {
         let missing = self.eof(at) || !self.open_at(self.toks.len() - 1).is_empty();
         let hole = match want {
             Want::Value | Want::Tail => " todo()",
+            Want::Type if self.is(at - 1, "(") => "Unit",
             Want::Type => " Unit",
             Want::Member => "x",
+            Want::Punct(":") => ": Int",
+            Want::Name | Want::Binding if self.is(at - 1, "(") => "x",
             Want::Name | Want::Binding => " x",
             _ => "",
         };
-        if missing && (!open.is_empty() || !hole.is_empty()) {
+        let item = (PAD..at).rev().find(|i| self.any(*i, ITEMS) && self.opens_line(*i));
+        let header = item.filter(|i| self.is(*i, "fn") && *i + 1 < at && !(*i..at).any(|j| self.is(j, "{") && !self.is(j - 1, "uses")));
+        if let Some(i) = header {
+            let (parens, arrow) = (if want == Want::Punct("(") { "()" } else { "" }, (i..at).any(|j| self.is(j, "->")));
+            let name = if want == Want::Name {
+                if self.is(at - 1, ",") {
+                    " x: Int"
+                } else {
+                    "x: Int"
+                }
+            } else {
+                hole
+            };
+            let name = if want == Want::Name && self.is(at - 1, "(") { "" } else { name };
+            let rest = if arrow { " { todo() }" } else { " -> Unit { todo() }" };
+            let text = format!("{}{}{}{}", parens, name, self.closers(&open), rest);
+            out.push(Fix::suggested("finish the fn, with a hole for its body", vec![self.after(at - 1, text)]));
+        } else if missing && (!open.is_empty() || !hole.is_empty()) {
             let n = if open.len() == 1 { "the bracket that is" } else { "the brackets that are" };
             out.push(Fix::suggested(format!("close {} still open", n), vec![self.after(at - 1, format!("{}{}", hole, self.closers(&open)))]));
+        }
+        if item == Some(at - 1) {
+            out.push(Fix::suggested(format!("remove `{}`", self.text(at - 1)), vec![self.cut(at - 1, at - 1)]));
         }
         if !missing && self.is(at, "fn") {
             out.extend(self.local_fn(at, at + 1, at + 2));
@@ -730,12 +856,13 @@ impl<'a> Cx<'a> {
 
     /// Moves a fn out of the body it is in. Its name is token `name`, its parameters open at `params`.
     fn local_fn(&self, from: usize, name: usize, params: usize) -> Option<Fix> {
-        let close = self.close_of(params).filter(|_| self.ident(name) && self.is(params, "("))?;
-        let open = (close + 1..self.toks.len()).take_while(|i| !self.any(*i, &[";", "}", "="])).find(|i| self.is(*i, "{"))?;
+        let close = self.close_of(params).filter(|_| self.ident(name) && self.is(params, "(") && !self.open_at(from).is_empty())?;
+        let body = |from: usize| (from..self.toks.len()).find(|i| self.is(*i, "{") && !self.is(i - 1, "uses"));
+        let open = body(close + 1).filter(|o| !(close + 1..*o).any(|i| self.any(i, &[";", "=", "fn"])))?;
         let end = self.close_of(open)?;
         // What it uses of the parameters around it has to be passed on.
         let outer = (PAD..from).rev().find(|i| self.any(*i, &["fn", "test"]) && self.opens_line(*i))?;
-        let outer_end = (outer..self.toks.len()).find(|i| self.is(*i, "{")).and_then(|o| self.close_of(o))?;
+        let outer_end = body(outer).and_then(|o| self.close_of(o))?;
         let binds = |x: &str| (params..end).any(|i| self.is(i, x) && (self.is(i - 1, "let") || i < close && self.is(i + 1, ":")));
         let uses = |x: &str| (open..end).any(|i| self.is(i, x) && !self.is(i - 1, ".") && !self.any(i + 1, &[":", "("]));
         let captured: Vec<(&str, &str)> = self.params(outer + 2).into_iter().filter(|(x, _)| uses(x) && !binds(x)).collect();
@@ -753,14 +880,18 @@ impl<'a> Cx<'a> {
                 }
             }
         }
-        let start = self.toks[from].span.start;
-        let lead = &self.src[self.src[..start].rfind('\n').map_or(0, |i| i + 1)..start];
         let mut text = self.src[..self.toks[end].span.end].to_string();
         moved.sort_by_key(|e| e.span.start);
         moved.iter().rev().for_each(|e| text.insert_str(e.span.start, &e.insert));
-        let text = text[self.toks[params].span.start..].replace(&format!("\n{}", lead), "\n");
-        edits.push(self.cut(from, if self.is(end + 1, ";") { end + 1 } else { end }));
-        edits.push(Edit::insert(self.src.trim_end().len(), format!("\n\nfn {}{}\n", self.text(name), text)));
+        let text = text[self.toks[params].span.start..].replace(&self.gap_like(from), if self.opens_line(from) { "\n" } else { " " });
+        // Its doc lines go along.
+        let (above, at) = (self.toks[from - 1].span.end, self.toks[from].span.start);
+        let docs: String = self.src[above..at].lines().map(str::trim).filter(|l| l.starts_with("///")).map(|l| format!("{}\n", l)).collect();
+        let start = self.src[above..at].find("///").map_or(at, |i| above + i);
+        let last = if self.is(end + 1, ";") { end + 1 } else { end };
+        edits.push(cut(self.src, Span::new(start, self.toks[last].span.end)));
+        let gap = if self.src.ends_with('\n') { "\n" } else { "\n\n" };
+        edits.push(Edit::insert(self.src.len(), format!("{}{}fn {}{}\n", gap, docs, self.text(name), text)));
         let passing = if names.is_empty() { String::new() } else { format!(", passing on `{}`", names.join("`, `")) };
         Some(Fix::suggested(format!("move the fn to the top level{}", passing), edits))
     }
@@ -777,10 +908,17 @@ impl<'a> Cx<'a> {
         // `type Ids = List<Int>` reads as a type with a variant `List`, up to the `<`.
         if t == "<" && self.is(at - 2, "=") && self.is(at - 4, "type") {
             let end = self.type_end(at - 1);
-            let (alias, ty) = (self.text(at - 3), self.slice(at - 1, end));
-            let mut edits = vec![self.cut(at - 4, if self.is(end + 1, ";") { end + 1 } else { end })];
-            edits.extend((PAD..self.toks.len()).filter(|i| self.is(*i, alias) && *i != at - 3).map(|i| self.sub(i, i, ty)));
-            out.push(Fix::safe(format!("write `{}` where it is used: types have no aliases", ty), edits));
+            let (alias, ty, last) = (self.text(at - 3), self.slice(at - 1, end), if self.is(end + 1, ";") { end + 1 } else { end });
+            if (at..=end).any(|i| self.is(i, alias)) {
+                let node = vec![self.before(at - 1, format!("{}(", alias)), self.after(end, ")")];
+                out.push(Fix::suggested("make it a variant: types have no aliases", node));
+            } else {
+                // In `type List = List<Int>` a `List<..>` elsewhere is still the built-in one.
+                let used = |i: &usize| self.is(*i, alias) && !(at - 4..=last).contains(i) && !self.is(i + 1, "<");
+                let mut edits = vec![self.cut(at - 4, last)];
+                edits.extend((PAD..self.toks.len()).filter(used).map(|i| self.sub(i, i, ty)));
+                out.push(Fix::safe(format!("write `{}` where it is used: types have no aliases", ty), edits));
+            }
         }
         match t {
             ";" | ")" | "]" => out.push(Fix::safe(format!("remove `{}`", t), vec![self.cut(at, at)])),
@@ -845,11 +983,16 @@ impl<'a> Cx<'a> {
             }
             .to_string()
         };
-        let end = self.expr_end(eq + 1);
-        let mut edits = vec![self.sub(at, eq, format!("fn {}() -> {} {{", snake(self.text(at + 1)), ty)), self.after(end, " }")];
+        let (name, end) = (self.text(at + 1), self.expr_end(eq + 1));
+        if (at + 2..=end).any(|i| self.is(i, name)) {
+            return None;
+        }
+        let mut edits = vec![self.sub(at, eq, format!("fn {}() -> {} {{", snake(name), ty)), self.after(end, " }")];
         if self.is(end + 1, ";") {
             edits.push(Edit::delete(self.toks[end + 1].span));
         }
+        let uses = (PAD..self.toks.len()).filter(|i| *i != at + 1 && self.is(*i, name) && !self.is(i - 1, "."));
+        edits.extend(uses.map(|i| self.sub(i, i, format!("{}()", snake(name)))));
         Some(Fix::suggested("make it a fn with no parameters", edits))
     }
 
@@ -902,7 +1045,16 @@ impl<'a> Cx<'a> {
             if self.any(at, &["|", ":"]) {
                 out.push(Fix::safe(format!("remove `{}`", t), vec![self.cut(at, at)]));
             }
+            if self.any(at - 1, &["type", "machine"]) && self.any(at, &["=", "{"]) {
+                out.push(Fix::suggested("add a name", vec![self.after(at - 1, format!(" {}", self.fresh("Unnamed")))]));
+            }
             // `type Color = { Red, Green }` is handled where the `{` promised a field.
+            if self.ident(at) && self.any(at - 1, &["type", "machine"]) {
+                let names_type = |i: &usize| self.is(*i, t) && (self.any(i - 1, &["type", "machine", ":", "->", "<"]) || self.any(i + 1, &["{", "."]));
+                let edits = (PAD..self.toks.len()).filter(names_type).map(|i| self.sub(i, i, camel(t))).collect();
+                let fix = if occurrences(self.src, &camel(t), 0).is_empty() { Fix::safe } else { Fix::suggested };
+                out.push(fix(format!("rename it to `{}`", camel(t)), edits));
+            }
             if self.ident(at) {
                 let variants =
                     (at..self.toks.len()).take_while(|i| !self.any(*i, ITEMS) && !self.eof(*i)).filter(|i| self.ident(*i) && self.any(i - 1, &["=", "|"]));
@@ -939,6 +1091,10 @@ impl<'a> Cx<'a> {
             if !s.is_empty() && s.chars().all(is_word) {
                 out.extend(rename(snake(s)));
             }
+        }
+        if matches!(t, "(" | "=" | ":") && want == Want::Name {
+            let gap = if self.any(at - 1, &["(", "{"]) { "" } else { " " };
+            out.push(Fix::suggested("add a name", vec![self.after(at - 1, format!("{}{}", gap, self.fresh("unnamed")))]));
         }
         match t {
             "_" => out.extend(rename(self.fresh("_x"))),
@@ -1029,9 +1185,16 @@ impl<'a> Cx<'a> {
             let edits = vec![self.sub(at, eq - 1, names[0]), self.before(eq + 1, "match "), self.after(end, arms)];
             out.push(Fix::suggested("match on it: a `let` binds one name", edits));
         }
+        if let Some(values) = self.list(eq + 1).filter(|v| self.is(at, "(") && self.is(eq + 1, "(") && v.len() == names.len()) {
+            let reads = |n: &&str| (eq..end).any(|i| self.is(i, n));
+            if !names.iter().any(reads) {
+                let lets: Vec<String> = names.iter().zip(values).map(|(n, (i, j))| format!("{} = {}", n, self.slice(i, j))).collect();
+                out.push(Fix::suggested("bind each name: there are no tuples", vec![self.sub(at, end, lets.join("; let "))]));
+            }
+        }
         if self.is(at, "(") && !names.is_empty() {
             let lets = names.iter().map(|n| format!("{} = todo()", n)).collect::<Vec<_>>().join("; let ");
-            out.push(Fix::suggested("bind each name: there are no tuples", vec![self.sub(at, end, lets)]));
+            out.push(Fix::suggested("bind each name to a hole: there are no tuples", vec![self.sub(at, end, lets)]));
         }
         if self.is(at, "_") {
             out.push(Fix::safe("drop the `let`: `e;` is a statement", vec![self.cut(at - 1, eq)]));
@@ -1055,8 +1218,17 @@ impl<'a> Cx<'a> {
             if prev == ";" {
                 let semi = self.cut(at - 1, at - 1);
                 let last = self.statement(at - 2);
+                let of_if = self.open_of(at).is_some_and(|o| self.head_of(o, "if").is_some());
+                if of_if && !self.is(at + 1, "else") {
+                    // It is there for what it does, so it gives `()` and so does what is missing.
+                    let end = if self.is(last, "let") { self.after(at - 1, " ()") } else { semi.clone() };
+                    let ends = self.any(at + 1, &["}", ";", ")", ",", "]"]) || self.eof(at + 1);
+                    let rest = self.after(at, format!(" else {{ () }}{}", if ends { "" } else { ";" }));
+                    out.push(Fix::suggested("add an `else` that does nothing", vec![end, rest]));
+                }
                 if self.is(last, "let") && self.ident(last + 1) {
-                    out.push(Fix::suggested("end the block with the name", vec![self.after(at - 1, format!(" {}", self.text(last + 1)))]));
+                    let name = format!("{}{}", self.gap_like(last), self.text(last + 1));
+                    out.push(Fix::suggested("end the block with the name", vec![self.after(at - 1, name)]));
                 } else {
                     out.push(Fix::suggested("remove the last `;`", vec![semi]));
                 }
@@ -1084,9 +1256,10 @@ impl<'a> Cx<'a> {
                 let end = self.expr_end(body.unwrap_or(at));
                 out.push(Fix::suggested("leave a hole: there are no closures, so name a fn and call it", vec![self.sub(at, end, "todo()")]));
             }
-            "fn" if self.is(at + 1, "(") => {
-                if prev == "=" && self.is(at - 3, "let") {
-                    out.extend(self.local_fn(at - 3, at - 2, at + 1));
+            "fn" if self.is(at + 1, "(") || self.is(at + 2, "(") => {
+                let params = if self.is(at + 1, "(") { at + 1 } else { at + 2 };
+                if prev == "=" && self.is(at - 3, "let") && (params == at + 1 || self.is(at + 1, self.text(at - 2))) {
+                    out.extend(self.local_fn(at - 3, at - 2, params));
                 }
                 out.push(Fix::suggested("leave a hole: there are no closures, so name a fn and call it", vec![self.sub(at, self.expr_end(at), "todo()")]))
             }
@@ -1094,10 +1267,7 @@ impl<'a> Cx<'a> {
             // `a === b`, `a !== b`, `a <> b`, `x += 1`, `x++`
             "=" if matches!(prev, "==" | "!=") => out.push(Fix::safe("remove the extra `=`", vec![self.cut(at, at)])),
             ">" if prev == "<" => out.push(Fix::safe("write `!=`", vec![self.sub(at - 1, at, "!=")])),
-            "=" if matches!(prev, "+" | "-" | "*" | "/") && self.ident(at - 2) => {
-                let x = self.text(at - 2);
-                out.push(Fix::suggested("bind a new name: nothing is mutable", vec![self.sub(at - 2, at, format!("let {} = {} {}", x, x, prev))]))
-            }
+            "=" if matches!(prev, "+" | "-" | "*" | "/") && self.ident(at - 2) => self.assignment(at - 2, out),
             ":" => out.push(Fix::safe("remove the `:`", vec![self.cut(at, at)])),
             ";" if prev == ";" || prev == "{" => out.push(Fix::safe("remove the extra `;`", vec![self.cut(at, at)])),
             ";" if prev == "=" => out.push(Fix::suggested("leave a hole", vec![self.before(at, "todo()")])),
@@ -1108,17 +1278,69 @@ impl<'a> Cx<'a> {
             }
             _ => {}
         }
-        if prev == "+" && (t == "+" || t == ";" || t == "}") && self.is(at - 2, "+") && self.ident(at - 3) {
-            let x = self.text(at - 3);
-            out.push(Fix::suggested("bind a new name: nothing is mutable", vec![self.sub(at - 3, at - 1, format!("let {} = {} + 1", x, x))]));
-        }
         if t == "+" && prev == "+" && self.ident(at - 2) {
-            let x = self.text(at - 2);
-            out.push(Fix::suggested("bind a new name: nothing is mutable", vec![self.sub(at - 2, at, format!("let {} = {} + 1", x, x))]));
+            self.assignment(at - 2, out);
         }
         if self.any(at, &[")", "]", "}", ",", ";"]) && !matches!(prev, "," | ";" | "{" | "(") {
             out.push(Fix::suggested("leave a hole for the missing operand", vec![self.after(at - 1, " todo()")]));
         }
+    }
+
+    /// `x = e`, `x += e` and `x++`, as edits that leave only the new value of `x`, with the last token.
+    fn new_value(&self, x: usize) -> Option<(usize, Vec<Edit>)> {
+        let (name, op) = (self.text(x), self.text(x + 1));
+        match (op, self.text(x + 2)) {
+            ("=", _) => Some((self.expr_end(x + 2), vec![self.cut(x, x + 1)])),
+            ("+" | "-", next) if next == op => Some((x + 2, vec![self.sub(x, x + 2, format!("{} {} 1", name, op))])),
+            ("+" | "-" | "*" | "/", "=") => {
+                let (first, last) = (x + 3, self.expr_end(x + 3));
+                let mut edits = vec![self.sub(x, x + 2, format!("{} {}", name, op))];
+                if op != "+" && self.operand_end(first) < last {
+                    edits.extend([self.before(first, "("), self.after(last, ")")]);
+                }
+                Some((last, edits))
+            }
+            _ => None,
+        }
+    }
+    fn assignment(&self, x: usize, out: &mut Vec<Fix>) {
+        let (name, open) = (self.text(x), self.open_at(x));
+        let (Some(block), Some((last, value))) = (open.last().copied(), self.new_value(x)) else { return };
+        if open.len() == 1 || (block + 1..x).any(|i| self.is(i, name) && self.any(i - 1, &["let", "mut"])) {
+            let plain = self.is(x + 1, "=");
+            let edits = if plain { vec![self.before(x, "let ")] } else { [vec![self.before(x, format!("let {} = ", name))], value].concat() };
+            out.push(Fix::suggested("bind a new name: nothing is mutable", edits));
+            return;
+        }
+        // Nothing after this block would see a new name in it.
+        if let Some(edits) = self.if_assigns(name, block) {
+            out.push(Fix::suggested("let the `if` give the new value: nothing is mutable", edits));
+        }
+        out.push(Fix::suggested("leave a hole: nothing is mutable, so build a new value", vec![self.sub(x, last, "todo()")]));
+    }
+    /// `if c { x = a; } else { x = b; }` as `let x = if c { a } else { b };`. Its first block opens at `open`.
+    fn if_assigns(&self, name: &str, mut open: usize) -> Option<Vec<Edit>> {
+        let head = self.head_of(open, "if").filter(|h| self.statement(*h) == *h)?;
+        let mut edits = vec![self.before(head, format!("let {} = ", name))];
+        let close = loop {
+            let (last, value) = self.new_value(open + 1).filter(|_| self.is(open + 1, name))?;
+            let close = self.close_of(open)?;
+            edits.extend(value);
+            match close.checked_sub(last) {
+                Some(1) => {}
+                Some(2) if self.is(last + 1, ";") => edits.push(self.cut(last + 1, last + 1)),
+                _ => return None,
+            }
+            if !self.is(close + 1, "else") {
+                let given = self.is(open - 1, "else");
+                edits.extend((!given).then(|| self.after(close, format!(" else {{ {} }}", name))));
+                break close;
+            }
+            let next = if self.is(close + 2, "if") { close + 2 } else { close + 1 };
+            open = (next..self.toks.len()).find(|i| self.is(*i, "{") && (next == close + 1 || self.head_of(*i, "if") == Some(next)))?;
+        };
+        edits.extend((!self.is(close + 1, ";")).then(|| self.after(close, ";")));
+        (!self.is(close + 1, "}")).then_some(edits)
     }
 
     /// `if let P = e { a } else { b }` is `match e { P => { a }, _ => { b } }`.
@@ -1214,14 +1436,24 @@ impl<'a> Cx<'a> {
         let Some(arrow) = arrow else { return };
         let end = self.expr_end(arrow + 1);
         if t == "|" {
-            let body = self.slice(arrow + 1, end);
+            let (body, gap) = (self.slice(arrow + 1, end), self.gap_like(at - 1));
             let bars = (at..arrow).filter(|i| self.is(*i, "|"));
-            out.push(Fix::suggested("give each variant its own arm", bars.map(|i| self.sub(i, i, format!("=> {},", body))).collect()));
+            let between = |i: usize| Span::new(self.toks[i - 1].span.end, self.toks[i + 1].span.start);
+            out.push(Fix::suggested("give each variant its own arm", bars.map(|i| Edit::replace(between(i), format!(" => {},{}", body, gap))).collect()));
         }
         if t == "if" && head.is_some() {
-            let other = (open..self.close_of(open).unwrap_or(open)).find(|i| self.is(*i, "_") && self.is(i + 1, "=>"));
-            let rest = other.map_or("todo()", |o| self.slice(o + 2, self.expr_end(o + 2)));
-            let edits = vec![self.before(at, "=> "), self.sub(arrow, arrow, "{"), self.after(end, format!(" }} else {{ {} }}", rest))];
+            // Where the condition fails, a later arm decides.
+            let pat = self.operand(at - 1);
+            let close = self.close_of(open).unwrap_or(open);
+            let mut later = (end + 1..close).filter(|i| self.is(*i, "=>")).map(|a| (self.operand(a - 1), a));
+            let other = later.find(|(p, a)| self.is(*p, "_") || self.is(*p, self.text(pat)) && (p + 1..*a).all(|i| self.any(i, &["(", ")", ",", "_"])));
+            let rest = other.map_or("todo()", |(_, a)| self.slice(a + 1, self.expr_end(a + 1)));
+            let mut edits = vec![self.before(at, "=> "), self.sub(arrow, arrow, "{"), self.after(end, format!(" }} else {{ {} }}", rest))];
+            if let Some((p, a)) = other.filter(|(p, _)| !self.is(*p, "_")) {
+                // That arm is now part of this one.
+                let last = self.expr_end(a + 1);
+                edits.push(self.cut(p, if self.is(last + 1, ",") { last + 1 } else { last }));
+            }
             out.push(Fix::suggested("move the condition into the arm: patterns have no guards", edits));
         }
     }
@@ -1252,7 +1484,7 @@ impl<'a> Cx<'a> {
         let (scrut, close) = (self.slice(head + 1, open - 1), self.close_of(open)?);
         let (mut edits, mut i, mut from, mut whole) = (vec![], open + 1, self.toks[head].span.start, false);
         while i < close && !whole {
-            let arrow = (i..close).find(|j| self.is(*j, "=>"))?;
+            let arrow = (i + 1..close).find(|j| self.is(*j, "=>"))?;
             let test = if arrow == i + 1 && (self.is(i, "_") || self.ident(i)) {
                 whole = true;
                 String::new()
@@ -1271,7 +1503,7 @@ impl<'a> Cx<'a> {
             };
             let lead = if i == open + 1 { "" } else { " else " };
             edits.push(Edit::replace(Span::new(from, self.toks[arrow].span.end), format!("{}{}", lead, test).trim_end().to_string()));
-            let end = self.expr_end(arrow + 1);
+            let end = Some(self.expr_end(arrow + 1)).filter(|e| *e < close && self.starts(arrow + 1))?;
             if !(self.is(arrow + 1, "{") && self.close_of(arrow + 1) == Some(end)) {
                 edits.push(self.before(arrow + 1, "{ "));
                 edits.push(self.after(end, " }"));
@@ -1286,7 +1518,6 @@ impl<'a> Cx<'a> {
     /// An operand has just ended, and what follows is not something that may follow one.
     fn after_operand(&self, want: Want, out: &mut Vec<Fix>) {
         let (at, t, last) = (self.at, self.text(self.at), self.at - 1);
-        let adjacent = self.toks[last].span.end == self.toks[at].span.start;
         let start = self.operand(last);
         if self.ident(at) || self.uident(at) {
             if let Some(fix) = number(self.src, self.toks[at].span, &self.toks[..at]) {
@@ -1299,6 +1530,26 @@ impl<'a> Cx<'a> {
             "is" | "eq" => out.push(Fix::safe("write `==`", vec![self.sub(at, at, "==")])),
             "&" => out.push(Fix::suggested("write `&&`", vec![self.sub(at, at, "&&")])),
             "|" if !self.is(at + 1, ">") => out.push(Fix::suggested("write `||`", vec![self.sub(at, at, "||")])),
+            // `x |> f`, `x |> f(y)`, `x |> f(y, _)`
+            "|" if self.ident(at + 2) || self.uident(at + 2) => {
+                let (from, to) = (self.expr_start(last), self.operand_end(at + 2));
+                let value = self.slice(from, last);
+                let hole = (at + 2..to).find(|i| self.is(*i, "_"));
+                let call = match (hole, self.open_of(to).filter(|_| self.is(to, ")"))) {
+                    (Some(h), _) => format!(
+                        "{}{}{}",
+                        &self.src[self.toks[at + 2].span.start..self.toks[h].span.start],
+                        value,
+                        &self.src[self.toks[h].span.end..self.toks[to].span.end]
+                    ),
+                    (None, Some(open)) => {
+                        let rest = if open + 1 == to { "" } else { ", " };
+                        format!("{}{}{}{}", self.slice(at + 2, open), value, rest, self.slice(open + 1, to))
+                    }
+                    (None, None) => format!("{}({})", self.slice(at + 2, to), value),
+                };
+                out.push(Fix::suggested("write it as a call: there is no `|>`", vec![self.sub(from, to, call)]));
+            }
             "%" | "mod" | "rem" => {
                 let mut a = start;
                 while self.any(a - 1, &["*", "/"]) {
@@ -1323,9 +1574,7 @@ impl<'a> Cx<'a> {
                 }
             }
             "=" if matches!(want, Want::Body(_)) => out.push(Fix::safe("write `==`", vec![self.sub(at, at, "==")])),
-            "=" if want == Want::End && self.ident(last) && self.statement(last) == last => {
-                out.push(Fix::suggested("bind a new name: nothing is mutable", vec![self.before(last, "let ")]))
-            }
+            "=" if want == Want::End && self.ident(last) && self.statement(last) == last => self.assignment(last, out),
             "=" if want == Want::End => {
                 let end = self.expr_end(at + 1);
                 out.push(Fix::suggested("leave a hole: nothing is mutable, so build a new value", vec![self.sub(self.statement(last), end, "todo()")]))
@@ -1361,14 +1610,15 @@ impl<'a> Cx<'a> {
             }
             _ => {}
         }
-        // `c ? a : b`
-        if self.is(last, "?") && self.starts(at) {
-            let end = self.expr_end(at);
-            let colon = (at..=end).find(|i| self.is(*i, ":") && self.open_at(*i).len() == self.open_at(at).len());
-            if let Some(colon) = colon {
+        // `c ? a : b`, where the parser stops at `a`, or at the `:` if `a` starts with a sign
+        let level = |i: usize| self.open_at(i).len() == self.open_at(at).len();
+        let mark = if t == ":" { (self.statement(last)..at).rev().find(|i| self.is(*i, "?") && level(*i)) } else { Some(last).filter(|l| self.is(*l, "?")) };
+        if let Some(mark) = mark.filter(|_| t == ":" || self.starts(at)) {
+            let end = self.expr_end(if t == ":" { at + 1 } else { at });
+            if let Some(colon) = (at..=end).find(|i| self.is(*i, ":") && level(*i)) {
                 let edits = vec![
-                    self.before(self.expr_start(last - 1), "if "),
-                    self.sub(last, last, if adjacent { " {" } else { "{" }),
+                    self.before(self.expr_start(mark - 1), "if "),
+                    self.sub(mark, mark, if self.toks[mark].span.end == self.toks[mark + 1].span.start { "{ " } else { "{" }),
                     self.sub(colon, colon, "} else {"),
                     self.after(end, " }"),
                 ];
@@ -1404,7 +1654,8 @@ impl<'a> Cx<'a> {
         match want {
             Want::Punct("->") => {
                 if matches!(t, ":" | "=>" | "=" | "~>") {
-                    out.push(Fix::safe("write `->`", vec![self.sub(at, at, "->")]));
+                    let glued = self.toks[at - 1].span.end == self.toks[at].span.start;
+                    out.push(Fix::safe("write `->`", vec![self.sub(at, at, if glued { " ->" } else { "->" })]));
                 }
                 if self.uident(at) {
                     out.push(Fix::safe("add `->`", vec![self.before(at, "-> ")]));
@@ -1433,10 +1684,20 @@ impl<'a> Cx<'a> {
                 if t == ";" {
                     out.push(Fix::suggested("leave a hole for the value", vec![self.before(at, " = todo()")]));
                 }
+                if self.is(at - 2, "type") && (self.eof(at) || self.any(at, ITEMS)) {
+                    let name = self.text(at - 1);
+                    out.push(match name {
+                        "Int" | "Bool" | "Text" | "Unit" => Fix::safe(format!("remove it: `{}` is built in", name), vec![self.cut(at - 2, at - 1)]),
+                        _ => Fix::suggested("give it one variant", vec![self.after(at - 1, format!(" = {}", name))]),
+                    });
+                }
             }
             Want::Punct(":") => {
                 if matches!(t, "=" | "->" | "=>") {
                     out.push(Fix::safe("write `:`", vec![self.sub(at, at, ":")]));
+                }
+                if t == "," && self.uident(at + 1) && !self.any(at + 2, &["{", "(", "."]) {
+                    out.push(Fix::suggested("write `:`", vec![self.sub(at, at, ":")]));
                 }
                 let literal = self.open_at(at).last().is_some_and(|o| self.is(*o, "{") && self.uident(o - 1));
                 if literal && matches!(t, "," | "}") {
@@ -1563,7 +1824,10 @@ impl<'a> Cx<'a> {
                 if self.any(at + 1, &["requires", "ensures", "{"]) {
                     out.push(Fix::safe("remove the `,`", vec![self.cut(at, at)]));
                 } else {
-                    out.push(Fix::safe("give each contract its own clause", vec![self.sub(at, at, format!(" {}", contract.unwrap()))]));
+                    let (kw, gap) = (contract.unwrap(), Span::new(self.toks[at - 1].span.end, self.toks[at + 1].span.start));
+                    let like = (0..at).rev().find(|i| self.is(*i, kw)).unwrap();
+                    let text = format!("{}{} ", self.gap_like(like), kw);
+                    out.push(Fix::safe("give each contract its own clause", vec![Edit::replace(gap, text)]));
                 }
             }
             "uses" => {
@@ -1598,11 +1862,8 @@ impl<'a> Cx<'a> {
         let (never, arrow) = (self.is(line, "never"), if self.is(line, "never") { "~>" } else { "->" });
         // One more line like `line`, but with these ends.
         let like = |from: &str, to: &str| {
-            let start = self.src[..self.toks[line].span.start].rfind('\n').map_or(0, |i| i + 1);
-            let lead = &self.src[start..self.toks[line].span.start];
-            let gap = if lead.trim().is_empty() { format!("\n{}", lead) } else { " ".to_string() };
             let head = if never { "never".to_string() } else { format!("on {}:", self.text(line + 1)) };
-            format!("{}{} {} {} {}", gap, head, from, arrow, to)
+            format!("{}{} {} {} {}", self.gap_like(line), head, from, arrow, to)
         };
         self.machine_lists(want, line, close, &states, &like, out);
         match (want, t) {
@@ -1676,15 +1937,20 @@ impl<'a> Cx<'a> {
             out.push(Fix::safe("write `on event: From -> To`", vec![self.sub(at, at + 4, line)]));
         }
         if want == Want::Kw("initial") && !states.is_empty() {
-            out.push(Fix::suggested("start in the first state", vec![self.after(at - 1, format!(" initial {}", states[0]))]));
+            out.push(Fix::suggested("start in the first state", vec![self.after(at - 1, format!("{}initial {}", self.gap_like(open + 1), states[0]))]));
         }
         if want == Want::Kw("final") && !states.is_empty() {
             let leaves = |s: &str| (open..close).any(|i| self.is(i, "on") && self.is(i + 3, s));
-            let mut ends: Vec<&str> = states.iter().copied().filter(|s| !leaves(s)).collect();
+            let ends: Vec<&str> = states.iter().copied().filter(|s| !leaves(s)).collect();
+            let line = |text: String| format!("{}{}", self.gap_like(open + 1), text);
             if ends.is_empty() {
-                ends = vec![states[states.len() - 1]];
+                let (end, last) = (free(END, |n| occurrences(self.src, n, 0).is_empty()), states[states.len() - 1]);
+                let listed = self.after(names(open + 2), format!(", {}", end));
+                let lines = line(format!("final {}", end)) + &line(format!("on finish: {} -> {}", last, end));
+                out.push(Fix::suggested("add a final state", vec![listed, self.after(at - 1, lines)]));
+            } else {
+                out.push(Fix::suggested("mark the states with no way out as final", vec![self.after(at - 1, line(format!("final {}", ends.join(", "))))]));
             }
-            out.push(Fix::suggested("mark the states with no way out as final", vec![self.after(at - 1, format!(" final {}", ends.join(", ")))]));
         }
         if want == Want::Punct("{") || self.any(at, &[";", ",", ":", "=", "["]) {
             out.push(Fix::safe(format!("remove `{}`", t), vec![self.cut(at, at)]));
@@ -1701,9 +1967,11 @@ impl<'a> Cx<'a> {
         let sep = |i: usize| self.any(i, &[",", "|", ";"]);
         if at < arrow && sep(at) && self.uident(arrow + 1) {
             let froms: Vec<usize> = (first..arrow).filter(|i| self.uident(*i)).collect();
-            let lines: String = froms[1..].iter().map(|i| like(self.text(*i), self.text(arrow + 1))).collect();
-            let edits = vec![Edit::delete(Span::new(self.toks[first].span.end, self.toks[arrow - 1].span.end)), self.after(arrow + 1, lines)];
-            out.push(Fix::safe(title, edits));
+            if froms.len() > 1 && froms[0] == first {
+                let lines: String = froms[1..].iter().map(|i| like(self.text(*i), self.text(arrow + 1))).collect();
+                let edits = vec![Edit::delete(Span::new(self.toks[first].span.end, self.toks[arrow - 1].span.end)), self.after(arrow + 1, lines)];
+                out.push(Fix::safe(title, edits));
+            }
         }
         if want == Want::Line && sep(at) && at == arrow + 2 {
             let (mut edits, mut i) = (vec![], at);
@@ -1767,6 +2035,14 @@ impl<'a> Cx<'a> {
                 }
             }
             Want::Punct(p @ (")" | "]" | "}" | ">")) => {
+                // Is the bracket never closed, or is this not where it should close?
+                let open = self.open_at(at).last().copied().unwrap_or(0);
+                let closed = self.close_of(open).is_some_and(|c| self.is(c, p));
+                if !closed && self.any(at, &[";", "}", "=>", "{"]) {
+                    let inner: Vec<usize> = self.open_at(at).into_iter().rev().take_while(|o| !self.is(*o, "{")).collect();
+                    let closers = self.closers(&inner.into_iter().rev().collect::<Vec<_>>());
+                    out.push(Fix::suggested(format!("add `{}`", closers), vec![self.after(at - 1, closers)]));
+                }
                 if matches!(t, ";" | "|") {
                     out.push(Fix::safe("write `,`", vec![self.sub(at, at, ",")]));
                 }
@@ -1789,8 +2065,10 @@ impl<'a> Cx<'a> {
     /// replace more and more of the surroundings with a hole.
     fn last_resort(&self, want: Want, out: &mut Vec<Fix>) {
         let at = self.at;
-        let item = (0..=at).rev().find(|i| self.any(*i, ITEMS) && self.opens_line(*i));
-        let next = (at + 1..self.toks.len()).find(|i| self.eof(*i) || self.opens_line(*i) && (self.any(*i, ITEMS) || matches!(self.toks[*i].tok, Tok::Doc(_))));
+        let item = (0..at).rev().find(|i| self.any(*i, ITEMS) && self.opens_line(*i));
+        let starts = |i: usize| self.opens_line(i) && (self.any(i, ITEMS) || matches!(self.toks[i].tok, Tok::Doc(_)));
+        // An item that stands where more of the last one should be is not the one to remove.
+        let next = (at..self.toks.len()).find(|i| self.eof(*i) || if *i == at { want != Want::Item && self.any(at, ITEMS) } else { starts(*i) });
         if let Want::Punct(t) | Want::Kw(t) = want {
             let gap = if t.len() > 1 && t.starts_with(char::is_alphabetic) || matches!(t, "{" | "=" | "=>" | "->") { " " } else { "" };
             out.push(Fix::blunt(format!("add `{}`", t), vec![self.after(at - 1, format!("{}{}", gap, t))]));
@@ -1820,6 +2098,9 @@ impl<'a> Cx<'a> {
                 out.push(Fix::blunt("remove the line", vec![self.cut(line, end - 1)]));
             }
         }
-        out.push(Fix::blunt("remove it, up to the next item", vec![self.cut(if want == Want::Item { at } else { item.unwrap_or(at) }, last)]));
+        let from = if want == Want::Item { at } else { item.unwrap_or(at) };
+        if from <= last {
+            out.push(Fix::blunt("remove it, up to the next item", vec![self.cut(from, last)]));
+        }
     }
 }

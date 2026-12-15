@@ -44,7 +44,7 @@ impl Rng {
     }
 }
 
-/// The text of every token, and whether it opens a line in the source.
+/// The text of every token.
 pub fn token_texts(src: &str) -> Vec<String> {
     let toks = lex(src).unwrap();
     toks.iter().filter(|t| t.tok != Tok::Eof).map(|t| src[t.span.start..t.span.end].to_string()).collect()

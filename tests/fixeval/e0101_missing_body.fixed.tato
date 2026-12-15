@@ -1,0 +1,3 @@
+fn later(n: Int) -> Int { todo() }
+
+fn now() -> Int { later(1) }

@@ -4,6 +4,8 @@
 use std::fs;
 use std::path::PathBuf;
 use tato::diag::Applicability;
+use tato::fix::apply;
+use tato::interp::Interp;
 use tato::{check_json, check_source, fix_source, run_tests};
 
 fn root() -> PathBuf {
@@ -217,6 +219,47 @@ fn syntax_errors() {
     assert_eq!(codes("fn badName() -> Int { 1 }"), vec!["E0106"]);
     assert_eq!(codes("fn f() -> Int { 1 }\n/// dangling"), vec!["E0107"]);
     assert_eq!(codes("fn f() -> Int { 1; }"), vec!["E0108"]);
+}
+
+#[test]
+fn a_hole_can_stand_for_anything() {
+    assert!(codes("fn f() -> Int { match todo() { Some(x) => x, None => 0 } }").is_empty());
+    assert!(codes("fn f(b: Bool) -> Int { let x = todo(); if b { x } else { todo() } }").is_empty());
+}
+
+#[test]
+fn one_mistake_before_a_match_is_one_error() {
+    assert_eq!(codes("fn f() -> Int { match g() { Some(x) => x, None => 0 } }"), vec!["E0202"]);
+    assert_eq!(codes("fn f(o: Option<Int>) -> Int { match o { Som(x) => x, None => 0, _ => 1 } }"), vec!["E0209"]);
+}
+
+#[test]
+fn record_fields_are_given_once() {
+    assert_eq!(codes("type P = { x: Int }\nfn f() -> P { P { x: 1, x: 2 } }"), vec!["E0206"]);
+}
+
+#[test]
+fn bad_escape_before_a_wide_character() {
+    let src = "fn f() -> Text { \"\\é\" }";
+    let d = check_source(src).1;
+    assert_eq!(d.iter().map(|d| (d.code, &src[d.span.start..d.span.end])).collect::<Vec<_>>(), vec![("E0103", "\\é")]);
+}
+
+/// The only compile error that `tato check` does not give, as a program without a `main` is a fine library.
+#[test]
+fn run_without_a_main_to_run() {
+    let main = |src: &str| {
+        let (items, diags) = check_source(src);
+        assert!(diags.is_empty(), "{:?}", diags);
+        Interp::new(src, &items.unwrap()).run_main()
+    };
+    for (src, then) in [("", Ok(())), ("fn f() -> Int { 1 }", Ok(())), ("fn main(n: Int, t: Text) -> Unit { io.print(t) }", Err("E0406"))] {
+        let src = src.replace("Unit {", "Unit uses {io} {");
+        let d = main(&src).unwrap_err();
+        assert_eq!((d.code, d.fixes.len()), ("E0210", 1));
+        let fixed = apply(&src, &[&d.fixes[0]]).0;
+        assert_eq!(main(&fixed).map(|_| ()).map_err(|d| d.code), then, "{}", fixed);
+    }
 }
 
 #[test]

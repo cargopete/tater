@@ -1,0 +1,6 @@
+fn parse(n: Int) -> Result<Int, Text> { if n > 0 { Ok(n) } else { Err("bad") } }
+
+fn twice(n: Int) -> Result<Int, Text> {
+  let m = parse(n);
+  Ok(m? * 2)
+}

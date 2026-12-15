@@ -1,0 +1,4 @@
+fn get(o: Option<Int>) -> Int {
+  let Some(n) = o;
+  n + 1
+}

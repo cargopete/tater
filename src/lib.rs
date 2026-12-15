@@ -18,9 +18,10 @@ use diag::{Applicability, Diag};
 /// Parse + check. Returns the AST (if it parsed) and sorted diagnostics, each with its fixes best first.
 pub fn check_source(src: &str) -> (Option<Vec<ast::Item>>, Vec<Diag>) {
     match parser::parse(src) {
-        Err(_) => (None, recover::diagnose(src)),
+        Err(_) => (None, recover::diagnose(src, None)),
         Ok(items) => {
-            let d = if check::check(src, &items).is_empty() { vec![] } else { recover::diagnose(src) };
+            let found = check::check(src, &items);
+            let d = if found.is_empty() { found } else { recover::diagnose(src, Some(found)) };
             (Some(items), d)
         }
     }

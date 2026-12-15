@@ -1,0 +1,1 @@
+fn stamp() -> Unit uses {time, io} { io.print(time.now()) }

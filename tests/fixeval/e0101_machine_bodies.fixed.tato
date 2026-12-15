@@ -1,0 +1,6 @@
+machine Door {
+  states Closed, Open
+  initial Closed
+  final Open
+  on open: Closed -> Open
+}

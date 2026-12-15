@@ -1,0 +1,5 @@
+fn total(xs: List<Int>) -> Int {
+  let sum = 0;
+  todo();
+  sum
+}

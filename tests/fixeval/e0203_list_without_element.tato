@@ -1,0 +1,3 @@
+type Item = { qty: Int }
+
+fn stock(xs: List) -> Int { match list.get(xs, 0) { Some(x) => x.qty, None => 0 } }

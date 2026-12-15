@@ -1,0 +1,2 @@
+
+fn size(xs: List<Int>) -> Int { list.len(xs) }

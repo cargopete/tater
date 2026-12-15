@@ -1,0 +1,1 @@
+fn f(n: Int) -> Result<Int, Text> { if n > 0 { Ok(n) } else { Err("no") } }

@@ -1,0 +1,3 @@
+fn price_now(n: Int) -> Int { n * todo() }
+
+rule "pricing is pure": forbid effect time in "price_*"

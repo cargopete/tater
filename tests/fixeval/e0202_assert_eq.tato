@@ -1,0 +1,3 @@
+fn one() -> Int { 1 }
+
+test "one" { assert_eq(one(), 1) }

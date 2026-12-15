@@ -1,0 +1,10 @@
+fn index_of(xs: List<Int>, target: Int) -> Option<Int> {
+  go(0, xs, target)
+}
+
+fn go(i: Int, xs: List<Int>, target: Int) -> Option<Int> {
+  match list.get(xs, i) {
+    Some(x) => if x == target { Some(i) } else { go(i + 1, xs, target) },
+    None => None
+  }
+}

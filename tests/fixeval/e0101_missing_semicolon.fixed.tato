@@ -1,0 +1,5 @@
+fn area(w: Int, h: Int) -> Int {
+  let a = w * h;
+  let b = a + 1;
+  b
+}

@@ -1,0 +1,3 @@
+fn get(o: Option<Int>) -> Int {
+  if let Some(n) = o { n } else { 0 }
+}

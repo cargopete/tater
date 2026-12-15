@@ -1,0 +1,1 @@
+fn area(w: Int, h: Int) -> Unit { w * h }

@@ -6,11 +6,18 @@ mod fixits;
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
 use fixits::{hole, tail, Call};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
 const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+
+/// Names that no fn can have.
+fn reserved(name: &str) -> bool {
+    ["assert", "is_err", "is_ok", "todo"].contains(&name) || HOST_NS.contains(&name)
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ty {
@@ -115,9 +122,17 @@ pub struct Checker<'a> {
     rules: Vec<&'a Rule>,
     /// The last variant of each sum type, where another could be added.
     variants: HashMap<String, Span>,
+    /// Who calls each fn, for those who need to know.
+    callers: OnceCell<HashMap<&'a str, Vec<&'a FnDecl>>>,
+    work: Cell<usize>,
 }
 
 pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
+    check_counted(src, items).0
+}
+
+/// Also says how much work went into the fixes, in bytes that could have been read in that time.
+pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
     let mut c = Checker {
         src,
         diags: vec![],
@@ -130,11 +145,13 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
         sigs: HashMap::new(),
         variants: HashMap::new(),
         rules: items.iter().filter_map(|it| if let Item::Rule(r) = it { Some(r) } else { None }).collect(),
+        callers: OnceCell::new(),
+        work: Cell::new(0),
     };
     c.run(items);
     let mut d = c.diags;
     crate::diag::sort_diags(&mut d);
-    d
+    (d, c.work.get())
 }
 
 impl<'a> Checker<'a> {
@@ -215,7 +232,7 @@ impl<'a> Checker<'a> {
         // 3. fn signatures
         for it in items {
             if let Item::Fn(f) = it {
-                if self.fns.contains_key(&f.name) || ["assert", "is_err", "is_ok", "todo"].contains(&f.name.as_str()) || HOST_NS.contains(&f.name.as_str()) {
+                if self.fns.contains_key(&f.name) || reserved(&f.name) {
                     let msg = format!("function `{}` is defined more than once or shadows a built-in", f.name);
                     self.err("E0207", f.name_span, msg, self.duplicate_fn(f));
                     continue;
@@ -415,6 +432,9 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+        if missing.is_empty() {
+            return;
+        }
         // One fix for all of them, or applying one would be in the way of the next.
         let allowed: Vec<&str> = missing.iter().map(|m| m.1).filter(|e| self.blocking(&f.name, e).is_none()).collect();
         let declare = self.declare_all(f, &allowed, graph);
@@ -469,69 +489,56 @@ impl<'a> Checker<'a> {
             let a = known(self, &n.from, Some(n.span));
             known(self, &n.to, Some(n.span)) && a
         });
-        let m = &m2;
+        let (whole, m) = (m, &m2);
         let finals: BTreeSet<&str> = m.finals.iter().map(|f| f.0.as_str()).collect();
         let mut seen: HashMap<(&str, &str), Span> = HashMap::new();
         for t in &m.trans {
             if finals.contains(t.from.0.as_str()) {
                 let msg = format!("transition `{}` leaves `{}`, which is a final state", t.event, t.from.0);
                 let at = m.finals.iter().find(|f| f.0 == t.from.0).unwrap().1;
-                let d = Diag::error("E0503", t.span, msg, self.leaves_final(m, t));
+                let d = Diag::error("E0503", t.span, msg, self.leaves_final(whole, t));
                 self.diags.push(d.note(format!("`{}` is declared final here", t.from.0), at));
             }
             if let Some(prev) = seen.get(&(t.from.0.as_str(), t.event.as_str())) {
                 let msg = format!("machine `{}` already handles event `{}` in state `{}`", m.name, t.event, t.from.0);
-                self.diags.push(Diag::error("E0504", t.span, msg, self.handled_twice(m, t)).note("first transition is here", *prev));
+                self.diags.push(Diag::error("E0504", t.span, msg, self.handled_twice(whole, t)).note("first transition is here", *prev));
             } else {
                 seen.insert((t.from.0.as_str(), t.event.as_str()), t.span);
             }
         }
-        // BFS over transitions: state -> path of (event, to, transition span) from `from`
-        let reach = |from: &str| -> HashMap<String, Path> {
-            let mut paths: HashMap<String, Path> = HashMap::new();
-            let mut q: VecDeque<(String, Path)> = VecDeque::new();
-            q.push_back((from.to_string(), vec![]));
-            while let Some((cur, path)) = q.pop_front() {
-                for t in m.trans.iter().filter(|t| t.from.0 == cur) {
-                    if !paths.contains_key(&t.to.0) {
-                        let mut p = path.clone();
-                        p.push((t.event.clone(), t.to.0.clone(), t.span));
-                        paths.insert(t.to.0.clone(), p.clone());
-                        q.push_back((t.to.0.clone(), p));
-                    }
-                }
-            }
-            paths
-        };
-        let from_init = reach(&m.initial.0);
+        let reach = Reach::new(m);
+        let from_init = reach.from(&m.initial.0);
+        let lost = |x: &str| x != m.initial.0 && !from_init.contains_key(x);
         for (s, sp) in &m.states {
-            if *s != m.initial.0 && !from_init.contains_key(s) {
-                let cut_off = |x: &&(String, Span)| x.0 != m.initial.0 && !from_init.contains_key(&x.0) && reach(&x.0).contains_key(s);
-                let root = m.states.iter().find(cut_off).map_or(s, |x| &x.0);
-                let gets = |a: &str, b: &str| a == b || reach(a).contains_key(b);
-                let allowed = |x: &&str| !m.nevers.iter().any(|n| gets(&n.from.0, x) && gets(root, &n.to.0));
-                let from = m.states.iter().map(|x| x.0.as_str()).filter(|x| !finals.contains(x) && gets(&m.initial.0, x)).find(allowed);
+            if lost(s) {
+                let root = m.states.iter().map(|x| x.0.as_str()).find(|x| lost(x) && reach.from(x).contains_key(s.as_str())).unwrap_or(s);
+                let allowed = |x: &&str| !m.nevers.iter().any(|n| reach.gets(&n.from.0, x) && reach.gets(root, &n.to.0));
+                // States are listed in the order things happen, so the one before is the likeliest to lead here.
+                let at = m.states.iter().position(|x| x.0 == *root).unwrap_or(0);
+                let order = m.states[..at].iter().rev().chain(&m.states[at..]).map(|x| x.0.as_str());
+                let from = order.filter(|x| !finals.contains(x) && reach.gets(&m.initial.0, x)).find(allowed);
                 let msg = format!("state `{}` of machine `{}` is unreachable from initial state `{}`", s, m.name, m.initial.0);
-                self.err("E0501", *sp, msg, self.unreachable(m, s, root, from));
+                self.err("E0501", *sp, msg, self.unreachable(whole, s, root, from));
             }
-            if !finals.contains(s.as_str()) && !m.trans.iter().any(|t| t.from.0 == *s) {
+            if !finals.contains(s.as_str()) && !reach.out.contains_key(s.as_str()) {
                 let msg = format!("state `{}` is not final but has no outgoing transition; mark it `final` or add an `on` transition", s);
-                let mut fixes = self.stuck(m, s);
-                if *s != m.initial.0 && !from_init.contains_key(s) {
-                    fixes.extend(self.unreachable(m, s, s, None));
+                let mut fixes = self.stuck(whole, s);
+                if lost(s) {
+                    fixes.extend(self.unreachable(whole, s, s, None));
                 }
                 self.err("E0502", *sp, msg, fixes);
             }
         }
         for n in &m.nevers {
-            if let Some(path) = reach(&n.from.0).get(&n.to.0) {
-                let steps: Vec<String> = path.iter().map(|(ev, to, _)| format!("--{}--> {}", ev, to)).collect();
+            if let Some(path) = reach.path(&n.from.0, &n.to.0) {
+                let steps: Vec<String> = path.iter().map(|t| format!("--{}--> {}", t.event, t.to.0)).collect();
                 let msg = format!("`never {} ~> {}` is violated by the path {} {}", n.from.0, n.to.0, n.from.0, steps.join(" "));
-                let spans: Vec<Span> = path.iter().map(|p| p.2).collect();
-                let d = Diag::error("E0505", n.span, msg, self.never_broken(m, &spans));
-                self.diags.push(d.note("the path starts with this transition", path[0].2));
+                let spans: Vec<Span> = path.iter().map(|t| t.span).collect();
+                let d = Diag::error("E0505", n.span, msg, self.never_broken(whole, &spans));
+                self.diags.push(d.note("the path starts with this transition", path[0].span));
             }
         }
+        self.work.set(self.work.get() + 8 * reach.work());
     }
 
     fn lookup(env: &[(String, Ty)], n: &str) -> Option<Ty> {
@@ -870,8 +877,10 @@ impl<'a> Checker<'a> {
                     if let Some(m) = self.machines.get(tn).copied() {
                         if member.chars().next().is_some_and(|c| c.is_ascii_lowercase()) {
                             if !m.trans.iter().any(|t| t.event == *member) {
-                                let fixes = self.unknown_event(m, member, callee.span, e);
+                                args.iter().for_each(|a| drop(self.expr(a, env, cx)));
+                                let fixes = self.unknown_event(m, member, callee.span, e, args);
                                 self.err("E0202", callee.span, format!("machine `{}` has no event `{}`", tn, member), fixes);
+                                return Ty::Unknown;
                             }
                             self.args(e, callee, &format!("{}.{}", tn, member), args, &[Ty::Named(tn.clone())], &[], env, cx);
                             return Ty::Result(Box::new(Ty::Named(tn.clone())), Box::new(Ty::Text));
@@ -968,7 +977,11 @@ impl<'a> Checker<'a> {
     }
 
     fn match_expr(&mut self, e: &Expr, scrut: &Expr, arms: &[Arm], env: &mut Env, cx: &mut FnCx) -> Ty {
-        let st = self.expr(scrut, env, cx);
+        let st = match self.expr(scrut, env, cx) {
+            // A hole has the type that the arms want.
+            Ty::Never => Ty::Unknown,
+            t => t,
+        };
         let variants: Option<Vec<(String, Vec<Ty>)>> = match &st {
             Ty::Named(n) => self.sums.get(n).cloned(),
             Ty::Option(t) => Some(vec![("Some".into(), vec![(**t).clone()]), ("None".into(), vec![])]),
@@ -1003,6 +1016,8 @@ impl<'a> Checker<'a> {
                             renames.push(fixes[0].clone());
                             self.err("E0209", *ps, format!("pattern `{}` does not match a value of type `{}`", name, st), fixes);
                         }
+                        // The names are there all the same, and their uses are not to blame.
+                        env.extend(binds.iter().filter(|b| *b != "_").map(|b| (b.clone(), Ty::Unknown)));
                     }
                 },
             }
@@ -1021,11 +1036,11 @@ impl<'a> Checker<'a> {
                     if !missing.is_empty() {
                         let names: Vec<String> = missing.iter().map(|(v, _)| format!("`{}`", v)).collect();
                         let last = &arms.last().unwrap().body;
-                        let indent = self.indent_of(arms.last().unwrap().pat.span().start);
+                        let gap = self.gap_before(arms.last().unwrap().pat.span().start);
                         let mut ins = String::new();
                         for (v, fs) in &missing {
                             let pat = if fs.is_empty() { v.clone() } else { format!("{}({})", v, vec!["_"; fs.len()].join(", ")) };
-                            ins.push_str(&format!(",\n{}{} => todo()", indent, pat));
+                            ins.push_str(&format!(",{}{} => todo()", gap, pat));
                         }
                         renames.push(Fix::suggested("add the missing arms", vec![Edit::insert(last.span.end, ins)]));
                         self.err("E0204", scrut.span, format!("non-exhaustive match on `{}`: missing {}", st, names.join(", ")), renames);
@@ -1033,8 +1048,8 @@ impl<'a> Checker<'a> {
                 }
                 None => {
                     let last = &arms.last().unwrap().body;
-                    let indent = self.indent_of(arms.last().unwrap().pat.span().start);
-                    let fix = Fix::suggested("add a `_` arm", vec![Edit::insert(last.span.end, format!(",\n{}_ => todo()", indent))]);
+                    let gap = self.gap_before(arms.last().unwrap().pat.span().start);
+                    let fix = Fix::suggested("add a `_` arm", vec![Edit::insert(last.span.end, format!(",{}_ => todo()", gap))]);
                     self.err("E0204", scrut.span, format!("non-exhaustive match on `{}`: add a `_` arm", st), vec![fix]);
                 }
             }
@@ -1043,11 +1058,12 @@ impl<'a> Checker<'a> {
         out
     }
 
-    fn indent_of(&self, byte: usize) -> String {
+    /// What separates the thing at `byte` from the one before: a new line and its indent, or a space.
+    fn gap_before(&self, byte: usize) -> String {
         let start = self.src[..byte].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let line = &self.src[start..byte];
         if line.trim().is_empty() {
-            line.to_string()
+            format!("\n{}", line)
         } else {
             " ".to_string()
         }
@@ -1117,4 +1133,50 @@ fn effect_chain(graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>, f: &str
 }
 
 /// A machine path: (event, target state, transition span) steps.
-type Path = Vec<(String, String, Span)>;
+/// Which states of a machine lead to which, worked out when asked.
+struct Reach<'m> {
+    /// The transitions out of each state.
+    out: HashMap<&'m str, Vec<&'m Trans>>,
+    known: RefCell<HashMap<&'m str, Firsts<'m>>>,
+}
+/// The states that can be got to from somewhere, each with the transition that gets there first.
+type Firsts<'m> = Rc<HashMap<&'m str, &'m Trans>>;
+
+impl<'m> Reach<'m> {
+    fn new(m: &'m Machine) -> Reach<'m> {
+        let mut out: HashMap<&str, Vec<&Trans>> = HashMap::new();
+        m.trans.iter().for_each(|t| out.entry(&t.from.0).or_default().push(t));
+        Reach { out, known: RefCell::default() }
+    }
+    fn from(&self, from: &'m str) -> Firsts<'m> {
+        if let Some(firsts) = self.known.borrow().get(from) {
+            return firsts.clone();
+        }
+        let (mut firsts, mut queue) = (HashMap::new(), VecDeque::from([from]));
+        while let Some(cur) = queue.pop_front() {
+            for t in self.out.get(cur).into_iter().flatten() {
+                if !firsts.contains_key(t.to.0.as_str()) {
+                    firsts.insert(t.to.0.as_str(), *t);
+                    queue.push_back(&t.to.0);
+                }
+            }
+        }
+        self.known.borrow_mut().entry(from).or_insert(Rc::new(firsts)).clone()
+    }
+    fn gets(&self, from: &'m str, to: &str) -> bool {
+        from == to || self.from(from).contains_key(to)
+    }
+    /// The shortest way.
+    fn path(&self, from: &'m str, to: &str) -> Option<Vec<&'m Trans>> {
+        let firsts = self.from(from);
+        let mut path = vec![*firsts.get(to)?];
+        while path[path.len() - 1].from.0 != from {
+            path.push(firsts[path[path.len() - 1].from.0.as_str()]);
+        }
+        path.reverse();
+        Some(path)
+    }
+    fn work(&self) -> usize {
+        self.known.borrow().values().map(|f| f.len()).sum()
+    }
+}

@@ -56,8 +56,8 @@ TASKS = {
     "temperature": "a sum type for temperatures in Celsius or Fahrenheit and a function that converts to Celsius",
 }
 
-# The fixes were worked out on programs for the tasks above. These are for seeing how they do on others.
-FRESH = {
+# The fixes were worked out on programs for the tasks above. These were for seeing how they do on others.
+SECOND = {
     "power": "a function that raises an Int to a non-negative power, with contracts",
     "average": "a function that returns the average of a List<Int>, or None when it is empty",
     "contains": "a function that tells whether a List<Text> contains a given Text",
@@ -89,6 +89,42 @@ FRESH = {
     "scores": "a function that returns the name of the player with the highest score in a list of records",
     "parse_command": "a function that turns a Text command into a sum type, or an Err for an unknown one",
 }
+
+# And what those showed was mended, so these again are new to the fixes.
+THIRD = {
+    "absolute": "a function that returns the absolute value of an Int, with contracts",
+    "sort": "an insertion sort for a List<Int>",
+    "positives": "a function that keeps the positive numbers of a List<Int>",
+    "pairwise": "a function that adds two List<Int> values element by element",
+    "repeat": "a function that repeats a Text a given number of times",
+    "count_word": "a function that counts how often a Text occurs in a List<Text>",
+    "perfect": "a function that tells whether an Int is a perfect number",
+    "binary": "a function that turns a non-negative Int into its binary digits as a List<Int>",
+    "interest": "a function that computes compound interest in cents over a number of years",
+    "triangle": "a function that sorts a triangle into a sum type by the lengths of its sides",
+    "weekday": "a sum type for the days of the week and a function that returns the next day",
+    "stack": "a stack of Ints kept in a List<Int>, with push, pop and peek",
+    "tree_depth": "a recursive sum type for a binary tree of Ints and a function that computes its depth",
+    "json_value": "a sum type for JSON values and a function that counts the numbers in one",
+    "matrix": "a record for a 2 by 2 matrix and functions to add and multiply two of them",
+    "cart": "a shopping cart of records with a price and a quantity and a function for the total",
+    "loan": "a loan record and a function that takes a repayment, with contracts",
+    "age": "a function that checks that an age is between 0 and 150 and returns a Result with a reason",
+    "chain": "two functions that return a Result and a third that calls both and passes failures on",
+    "invoice": "a state machine for an invoice that may never be paid after it is voided, with tests",
+    "turnstile": "a state machine for a turnstile that takes a coin and lets one person through, with tests",
+    "job": "a state machine for a background job that can fail and be retried, and a test that drives it",
+    "session": "a state machine for a user session that can time out and never wakes up again, with tests",
+    "vending": "a state machine for a vending machine and a function that returns the change",
+    "heartbeat": "a function that posts the current time to a URL and returns a Result",
+    "table": "a function that prints the multiplication table of an Int from 1 to 10",
+    "elapsed": "a function that prints how many seconds are left until a deadline, using the clock",
+    "audit": "functions that format an audit line and print it, and a rule that keeps the formatting pure",
+    "adults": "a function that counts the adults in a list of person records",
+    "shipping": "a function that returns the shipping cost for a weight and a country, with contracts and tests",
+}
+
+SETS = {1: TASKS, 2: SECOND, 3: THIRD}
 
 
 def guide():
@@ -177,11 +213,11 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--model")
     p.add_argument("--out", default="samples.jsonl")
-    p.add_argument("--fresh", action="store_true", help="use the second set of tasks")
+    p.add_argument("--set", type=int, choices=SETS, default=1, help="which set of tasks to use")
     p.add_argument("--seeds", type=int, default=2)
     p.add_argument("--tokens", type=int, default=900)
     a = p.parse_args()
     subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=ROOT, check=True)
     if a.model:
-        generate(a.model, a.out, FRESH if a.fresh else TASKS, a.seeds, a.tokens)
+        generate(a.model, a.out, SETS[a.set], a.seeds, a.tokens)
     report(a.out)
