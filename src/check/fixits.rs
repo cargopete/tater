@@ -696,9 +696,8 @@ impl Checker<'_> {
         let name = Span::new(e.span.start, e.span.start + n.len());
         let given: BTreeSet<&str> = fields.iter().map(|f| f.0.as_str()).collect();
         let mut v = vec![];
-        if let Some(ty) = self.variant_of.get(n) {
-            let takes = self.sums[ty].iter().find(|(x, _)| x == n).map_or(0, |(_, f)| f.len());
-            if takes == 0 {
+        if let Some((_, takes)) = self.variant_of.get(n) {
+            if takes.is_empty() {
                 v.push(Fix::suggested(format!("`{}` takes no values", n), vec![Edit::delete(Span::new(name.end, e.span.end))]));
             } else {
                 // `Name { a: x, b: y }` to `Name(x, y)`, leaving `x` and `y` alone.

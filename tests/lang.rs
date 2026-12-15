@@ -231,6 +231,19 @@ fn a_hole_can_stand_for_anything() {
 }
 
 #[test]
+fn two_types_of_one_name_are_one_error() {
+    let shapes = "type Shape = Circle(Int) | Square\ntype Shape = Round(Int) | Flat\n";
+    for f in [
+        "fn f() -> Shape { Circle(1) }",
+        "fn f() -> Shape { Round(1) }",
+        "fn f() -> Shape { Square }",
+        "fn f(s: Shape) -> Int { match s { Circle(n) => n, Square => 0 } }",
+    ] {
+        assert_eq!(codes(&format!("{}{}", shapes, f)), vec!["E0207"], "{}", f);
+    }
+}
+
+#[test]
 fn one_mistake_before_a_match_is_one_error() {
     assert_eq!(codes("fn f() -> Int { match g() { Some(x) => x, None => 0 } }"), vec!["E0202"]);
     assert_eq!(codes("fn f(o: Option<Int>) -> Int { match o { Som(x) => x, None => 0, _ => 1 } }"), vec!["E0209"]);

@@ -114,7 +114,8 @@ pub struct Checker<'a> {
     pub diags: Vec<Diag>,
     records: HashMap<String, Vec<(String, Ty)>>,
     sums: HashMap<String, Vec<(String, Vec<Ty>)>>,
-    variant_of: HashMap<String, String>,
+    /// The type of each variant, and what the variant takes.
+    variant_of: HashMap<String, (String, Vec<Ty>)>,
     machines: HashMap<String, &'a Machine>,
     fns: HashMap<String, &'a FnDecl>,
     fn_order: Vec<&'a FnDecl>,
@@ -210,12 +211,12 @@ impl<'a> Checker<'a> {
                                 self.err("E0207", var.span, format!("variant `{}` is defined more than once", var.name), fixes);
                             }
                             variant_spans.insert(var.name.clone(), var.span);
-                            self.variant_of.insert(var.name.clone(), t.name.clone());
-                            let tys = var.fields.iter().map(|f| self.resolve(f, &type_names)).collect();
+                            let tys: Vec<Ty> = var.fields.iter().map(|f| self.resolve(f, &type_names)).collect();
+                            self.variant_of.insert(var.name.clone(), (t.name.clone(), tys.clone()));
                             v.push((var.name.clone(), tys));
                         }
-                        self.variants.insert(t.name.clone(), vs[vs.len() - 1].span);
-                        self.sums.insert(t.name.clone(), v);
+                        self.variants.entry(t.name.clone()).or_insert(vs[vs.len() - 1].span);
+                        self.sums.entry(t.name.clone()).or_insert(v);
                     }
                 },
                 Item::Machine(m) => {
@@ -225,11 +226,11 @@ impl<'a> Checker<'a> {
                             self.err("E0207", *sp, format!("state `{}` is defined more than once", s), self.duplicate_state(m, s, *sp));
                         }
                         variant_spans.insert(s.clone(), *sp);
-                        self.variant_of.insert(s.clone(), m.name.clone());
+                        self.variant_of.insert(s.clone(), (m.name.clone(), vec![]));
                         v.push((s.clone(), vec![]));
                     }
-                    self.sums.insert(m.name.clone(), v);
-                    self.machines.insert(m.name.clone(), m);
+                    self.sums.entry(m.name.clone()).or_insert(v);
+                    self.machines.entry(m.name.clone()).or_insert(m);
                 }
                 _ => {}
             }
@@ -812,8 +813,7 @@ impl<'a> Checker<'a> {
                 Ty::Unknown
             }
             _ => match self.variant_of.get(n).cloned() {
-                Some(t) => {
-                    let fields = &self.sums[&t].iter().find(|(v, _)| v == n).unwrap().1;
+                Some((t, fields)) => {
                     if !fields.is_empty() {
                         self.err("E0205", span, format!("variant `{}` takes {} argument(s)", n, fields.len()), self.missing_args(span, fields.len()));
                     }
@@ -942,13 +942,12 @@ impl<'a> Checker<'a> {
     }
 
     fn variant_call(&mut self, e: &Expr, callee: &Expr, n: &str, args: &[Expr], env: &mut Env, cx: &mut FnCx) -> Ty {
-        let Some(t) = self.variant_of.get(n).cloned() else {
+        let Some((t, fields)) = self.variant_of.get(n).cloned() else {
             let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();
             let fixes = self.unknown_constructor(n, Call { e, callee: callee.span, args, ts: &ts });
             self.err("E0202", callee.span, format!("unknown variant `{}`", n), fixes);
             return Ty::Unknown;
         };
-        let fields = self.sums[&t].iter().find(|(v, _)| v == n).unwrap().1.clone();
         self.args(e, callee, n, args, &fields, &[], env, cx);
         Ty::Named(t)
     }
