@@ -123,14 +123,22 @@
   </div>
   <div class="split">
     <div class="prose">
-      <p>macOS or Linux, with a Rust toolchain. tato builds from the repository; it is one crate with two dependencies.</p>
+      <p>macOS or Linux. Install the release binary with the command below, or build from the repository with a Rust toolchain.</p>
       <p>Not <code>cargo install tato</code>: that name on crates.io belongs to an unrelated crate.</p>
-      <p><code>tato new</code> arrives with <a href="https://github.com/cargopete/tato/pull/37">#37</a>, which is in review. Until it merges, add <code>--branch pete/install-hello-tot</code> to the install line.</p>
     </div>
     <div class="stack">
       <div class="term">
         <div class="term-head">
           <span class="idx">A</span>
+          <span class="term-title">INSTALL // RELEASE BINARY</span>
+          <button class="copy" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/cargopete/tato/main/install.sh | sh" hidden>Copy</button>
+        </div>
+<pre class="term-body"><span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/cargopete/tato/main/install.sh | sh</pre>
+        <p class="term-foot">Downloads one binary, checks it against the SHA-256 published beside it, and installs nothing if they differ.</p>
+      </div>
+      <div class="term">
+        <div class="term-head">
+          <span class="idx">B</span>
           <span class="term-title">INSTALL // CARGO</span>
           <button class="copy" type="button" data-copy="cargo install --locked --git https://github.com/cargopete/tato&#10;tato new hello-tot&#10;cd hello-tot&#10;tato run main.tato" hidden>Copy</button>
         </div>
@@ -138,16 +146,6 @@
 <span class="p">$</span> tato new hello-tot
 <span class="p">$</span> cd hello-tot
 <span class="p">$</span> tato run main.tato</pre>
-      </div>
-      <div class="term">
-        <div class="term-head">
-          <span class="idx">B</span>
-          <span class="term-title">INSTALL // RELEASE BINARY</span>
-          <span class="chip">AFTER v0.1.0</span>
-        </div>
-<pre class="term-body"><span class="c"># returns 404 until v0.1.0 is tagged</span>
-<span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/cargopete/tato/main/install.sh | sh</pre>
-        <p class="term-foot">Downloads one binary, checks it against the SHA-256 published beside it, and installs nothing if they differ.</p>
       </div>
     </div>
   </div>
