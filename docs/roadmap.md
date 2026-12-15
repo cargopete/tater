@@ -168,7 +168,7 @@ A release workflow on tags builds macOS (arm64, x86_64) and Linux (x86_64, aarch
 **Measurement.**
 
 - **How:** Time from a clean machine to `tato run` printing hello-tot output, following only the README.
-- **Current:** Not measured: there are no release binaries and no `tato new` yet.
+- **Current:** In CI, from nothing installed to `tato test` passing: under 2 s on clean macOS, Debian and Alpine machines with the binary served locally, and under 10 s with `cargo install` over the network in a `rust:slim` container. Not measured over the real download yet, because nothing has been released.
 - **Target:** Under five minutes, including the download.
 
 No number is claimed until it is measured in the repo.
