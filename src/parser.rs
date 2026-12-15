@@ -44,11 +44,7 @@ impl Parser {
         matches!(self.peek(), Tok::Kw(x) if *x == k)
     }
     fn err<T>(&self, expected: &str) -> PResult<T> {
-        Err(Diag::new(
-            "E0101",
-            self.span(),
-            format!("expected {}, found {}", expected, self.peek().describe()),
-        ))
+        Err(Diag::new("E0101", self.span(), format!("expected {}, found {}", expected, self.peek().describe())))
     }
     fn expect_p(&mut self, p: &str) -> PResult<Span> {
         if self.is_p(p) {
@@ -323,11 +319,7 @@ impl Parser {
                 continue;
             }
             if self.is_p("}") {
-                return Err(Diag::new(
-                    "E0108",
-                    self.span(),
-                    "block must end with an expression (remove the trailing `;` or add `()`)",
-                ));
+                return Err(Diag::new("E0108", self.span(), "block must end with an expression (remove the trailing `;` or add `()`)"));
             }
             let e = self.expr(false)?;
             if self.is_p(";") {

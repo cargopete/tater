@@ -35,13 +35,13 @@ pub struct Token {
 }
 
 pub const KEYWORDS: &[&str] = &[
-    "type", "fn", "uses", "requires", "ensures", "machine", "states", "initial", "final", "on", "never", "rule",
-    "forbid", "effect", "in", "test", "let", "if", "else", "match", "true", "false",
+    "type", "fn", "uses", "requires", "ensures", "machine", "states", "initial", "final", "on", "never", "rule", "forbid", "effect", "in", "test", "let", "if",
+    "else", "match", "true", "false",
 ];
 
 const PUNCT: &[&str] = &[
-    "~>", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "<", ">", "!", "=", "(", ")", "{", "}",
-    "[", "]", ",", ":", ";", ".", "?", "|", "_",
+    "~>", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "<", ">", "!", "=", "(", ")", "{", "}", "[", "]", ",", ":", ";", ".", "?", "|",
+    "_",
 ];
 
 pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
@@ -74,9 +74,7 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
                 i += 1;
             }
             let text = &src[start..i];
-            let v: i64 = text
-                .parse()
-                .map_err(|_| Diag::new("E0105", Span::new(start, i), format!("integer literal `{}` does not fit in 64 bits", text)))?;
+            let v: i64 = text.parse().map_err(|_| Diag::new("E0105", Span::new(start, i), format!("integer literal `{}` does not fit in 64 bits", text)))?;
             out.push(Token { tok: Tok::Int(v), span: Span::new(start, i) });
             continue;
         }
@@ -99,9 +97,7 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
                         b't' => '\t',
                         b'"' => '"',
                         b'\\' => '\\',
-                        _ => {
-                            return Err(Diag::new("E0103", Span::new(i, i + 2), "unknown escape sequence; use \\n \\t \\\" or \\\\"))
-                        }
+                        _ => return Err(Diag::new("E0103", Span::new(i, i + 2), "unknown escape sequence; use \\n \\t \\\" or \\\\")),
                     });
                     i += 2;
                     continue;

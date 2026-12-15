@@ -119,11 +119,9 @@ impl<'a> Interp<'a> {
             return Err(Diag::new("E0210", f.name_span, "`main` must take no parameters"));
         }
         match self.call_fn(f, vec![], f.name_span) {
-            Ok(Value::Variant(n, args)) if n == "Err" => Err(Diag::new(
-                "E0406",
-                f.name_span,
-                format!("`main` returned Err({})", args.first().map(|v| v.debug()).unwrap_or_default()),
-            )),
+            Ok(Value::Variant(n, args)) if n == "Err" => {
+                Err(Diag::new("E0406", f.name_span, format!("`main` returned Err({})", args.first().map(|v| v.debug()).unwrap_or_default())))
+            }
             Ok(v) => Ok(v),
             Err(Ctrl::Fail(d)) => Err(d),
             Err(Ctrl::Propagate(v)) => Err(Diag::new("E0406", f.name_span, format!("`main` returned Err({})", v.debug()))),
@@ -187,12 +185,9 @@ impl<'a> Interp<'a> {
             ExprKind::Str(s) => Value::Text(s.clone()),
             ExprKind::Bool(b) => Value::Bool(*b),
             ExprKind::Unit => Value::Unit,
-            ExprKind::Var(n) => env
-                .iter()
-                .rev()
-                .find(|(k, _)| k == n)
-                .map(|(_, v)| v.clone())
-                .ok_or_else(|| fail("E0406", e.span, format!("unbound name `{}`", n)))?,
+            ExprKind::Var(n) => {
+                env.iter().rev().find(|(k, _)| k == n).map(|(_, v)| v.clone()).ok_or_else(|| fail("E0406", e.span, format!("unbound name `{}`", n)))?
+            }
             ExprKind::Upper(n) => Value::Variant(n.clone(), vec![]),
             ExprKind::Record(n, fields) => {
                 let mut vs = vec![];
@@ -338,10 +333,7 @@ impl<'a> Interp<'a> {
                             let Value::Variant(state, _) = &vals[0] else { return Err(fail("E0406", e.span, "bad machine state")) };
                             return Ok(match m.trans.iter().find(|t| t.event == *member && t.from.0 == *state) {
                                 Some(t) => Value::Variant("Ok".into(), vec![Value::Variant(t.to.0.clone(), vec![])]),
-                                None => Value::Variant(
-                                    "Err".into(),
-                                    vec![Value::Text(format!("{}: no transition `{}` from `{}`", tn, member, state))],
-                                ),
+                                None => Value::Variant("Err".into(), vec![Value::Text(format!("{}: no transition `{}` from `{}`", tn, member, state))]),
                             });
                         }
                     }

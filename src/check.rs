@@ -361,11 +361,7 @@ impl<'a> Checker<'a> {
             }
             for call in &cx.calls {
                 if let Some(e) = call.effects.first() {
-                    self.err(
-                        "E0402",
-                        call.span,
-                        format!("`{}` clause calls `{}`, which uses `{}`; contracts must be effect-free", kw, call.callee, e),
-                    );
+                    self.err("E0402", call.span, format!("`{}` clause calls `{}`, which uses `{}`; contracts must be effect-free", kw, call.callee, e));
                 }
             }
         }
@@ -386,11 +382,8 @@ impl<'a> Checker<'a> {
                 if declared.contains(e) || !reported.insert(e.clone()) {
                     continue;
                 }
-                let declares = if declared.is_empty() {
-                    "declares no effects".to_string()
-                } else {
-                    format!("declares only `uses {{{}}}`", declared.join(", "))
-                };
+                let declares =
+                    if declared.is_empty() { "declares no effects".to_string() } else { format!("declares only `uses {{{}}}`", declared.join(", ")) };
                 let msg = format!("fn `{}` calls `{}`, which uses `{}`, but `{}` {}", f.name, c.callee, e, f.name, declares);
                 let edit = match &f.uses {
                     None => Edit { span: Span::at(f.ret.span.end), insert: format!(" uses {{{}}}", e) },
@@ -493,12 +486,8 @@ impl<'a> Checker<'a> {
             if let Some(path) = reach(&n.from.0).get(&n.to.0) {
                 let steps: Vec<String> = path.iter().map(|(ev, to, _)| format!("--{}--> {}", ev, to)).collect();
                 self.diags.push(
-                    Diag::new(
-                        "E0505",
-                        n.span,
-                        format!("`never {} ~> {}` is violated by the path {} {}", n.from.0, n.to.0, n.from.0, steps.join(" ")),
-                    )
-                    .note("the path starts with this transition", path[0].2),
+                    Diag::new("E0505", n.span, format!("`never {} ~> {}` is violated by the path {} {}", n.from.0, n.to.0, n.from.0, steps.join(" ")))
+                        .note("the path starts with this transition", path[0].2),
                 );
             }
         }
@@ -854,7 +843,11 @@ impl<'a> Checker<'a> {
             "text.len" => (vec![Ty::Text], Ty::Int, None),
             _ => {
                 self.args(e, &full, args, &[], env, cx);
-                self.err("E0202", e.span, format!("unknown host binding `{}`; available: io.print, net.post, time.now, list.len, list.get, list.push, text.from_int, text.len", full));
+                self.err(
+                    "E0202",
+                    e.span,
+                    format!("unknown host binding `{}`; available: io.print, net.post, time.now, list.len, list.get, list.push, text.from_int, text.len", full),
+                );
                 return Ty::Unknown;
             }
         };
@@ -919,25 +912,21 @@ impl<'a> Checker<'a> {
                             let pat = if fs.is_empty() { v.clone() } else { format!("{}({})", v, vec!["_"; fs.len()].join(", ")) };
                             ins.push_str(&format!(",\n{}{} => todo()", indent, pat));
                         }
-                        self.diags.push(
-                            Diag::new("E0204", scrut.span, format!("non-exhaustive match on `{}`: missing {}", st, names.join(", "))).fix(Fix {
-                                title: "add the missing arms".into(),
-                                applicability: Applicability::Suggested,
-                                edits: vec![Edit { span: Span::at(last.span.end), insert: ins }],
-                            }),
-                        );
+                        self.diags.push(Diag::new("E0204", scrut.span, format!("non-exhaustive match on `{}`: missing {}", st, names.join(", "))).fix(Fix {
+                            title: "add the missing arms".into(),
+                            applicability: Applicability::Suggested,
+                            edits: vec![Edit { span: Span::at(last.span.end), insert: ins }],
+                        }));
                     }
                 }
                 None => {
                     let last = &arms.last().unwrap().body;
                     let indent = self.indent_of(arms.last().unwrap().pat.span().start);
-                    self.diags.push(
-                        Diag::new("E0204", scrut.span, format!("non-exhaustive match on `{}`: add a `_` arm", st)).fix(Fix {
-                            title: "add a `_` arm".into(),
-                            applicability: Applicability::Suggested,
-                            edits: vec![Edit { span: Span::at(last.span.end), insert: format!(",\n{}_ => todo()", indent) }],
-                        }),
-                    );
+                    self.diags.push(Diag::new("E0204", scrut.span, format!("non-exhaustive match on `{}`: add a `_` arm", st)).fix(Fix {
+                        title: "add a `_` arm".into(),
+                        applicability: Applicability::Suggested,
+                        edits: vec![Edit { span: Span::at(last.span.end), insert: format!(",\n{}_ => todo()", indent) }],
+                    }));
                 }
             }
         }
@@ -967,8 +956,7 @@ type Graph = BTreeMap<String, (Vec<String>, BTreeSet<String>, BTreeSet<String>)>
 
 /// eff(f) = declared(f) ∪ host(f) ∪ ⋃ eff(callee), to a fixpoint.
 fn transitive_effects(graph: &Graph) -> BTreeMap<String, BTreeSet<String>> {
-    let mut eff: BTreeMap<String, BTreeSet<String>> =
-        graph.iter().map(|(k, (_, h, d))| (k.clone(), h.union(d).cloned().collect())).collect();
+    let mut eff: BTreeMap<String, BTreeSet<String>> = graph.iter().map(|(k, (_, h, d))| (k.clone(), h.union(d).cloned().collect())).collect();
     loop {
         let mut changed = false;
         for (k, (callees, _, _)) in graph {

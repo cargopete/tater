@@ -30,12 +30,8 @@ pub fn check_json(file: &str, src: &str) -> String {
 
 /// Apply every `safe` fix once (non-overlapping edits only). Returns the new source and how many edits applied.
 pub fn apply_safe_fixes_once(src: &str, diags: &[Diag]) -> (String, usize) {
-    let mut edits: Vec<&diag::Edit> = diags
-        .iter()
-        .flat_map(|d| d.fixes.iter())
-        .filter(|f| f.applicability == Applicability::Safe)
-        .flat_map(|f| f.edits.iter())
-        .collect();
+    let mut edits: Vec<&diag::Edit> =
+        diags.iter().flat_map(|d| d.fixes.iter()).filter(|f| f.applicability == Applicability::Safe).flat_map(|f| f.edits.iter()).collect();
     edits.sort_by_key(|e| (e.span.start, e.span.end));
     let mut out = String::new();
     let mut pos = 0;

@@ -83,7 +83,14 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                     let mut e: Vec<String> = m.trans.iter().map(|t| t.event.clone()).collect();
                     e.dedup();
                     let mut seen = vec![];
-                    e.retain(|x| if seen.contains(x) { false } else { seen.push(x.clone()); true });
+                    e.retain(|x| {
+                        if seen.contains(x) {
+                            false
+                        } else {
+                            seen.push(x.clone());
+                            true
+                        }
+                    });
                     e
                 };
                 for ev in events {
