@@ -144,3 +144,26 @@ fn project_readme_tells_the_truth() {
     assert_eq!(fs::read_to_string(&main).unwrap(), nudged, "`tato fix` leaves the broken `never` alone");
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// The README's `tato` commands and its "now break it" transcript. scripts/smoke.sh runs the whole quickstart,
+/// install included, on clean machines; this catches drift without one.
+#[test]
+fn repo_readme_quickstart_tells_the_truth() {
+    let readme = fs::read_to_string(root().join("README.md")).unwrap();
+    let quickstart = readme.split("\n## ").find(|s| s.starts_with("Quickstart\n")).unwrap();
+    let dir = workdir("quickstart");
+    tato(&dir, &["new", "hello-tot"]);
+    let project = dir.join("hello-tot");
+    let steps = documented(quickstart);
+    assert_eq!(steps.len(), 2);
+    steps.iter().for_each(|s| assert_documented(&project, s));
+
+    let main = project.join("main.tato");
+    let original = fs::read_to_string(&main).unwrap();
+    fs::write(&main, original.replacen("-> Result<Tot, Text> uses {io} {", "-> Result<Tot, Text> {", 1)).unwrap();
+    let (_, _, check) = tato(&project, &["check", "main.tato"]);
+    let (_, fix, _) = tato(&project, &["fix", "main.tato"]);
+    let transcript = format!("```\n$ tato check main.tato\n{check}\n$ tato fix main.tato\n{fix}```\n");
+    assert!(quickstart.contains(&transcript), "the README should show:\n{transcript}");
+    fs::remove_dir_all(dir).unwrap();
+}

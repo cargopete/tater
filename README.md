@@ -1,20 +1,68 @@
 # tato
 
-**tato** is a small, agent-first programming language: a static checker plus a
-tree-walking interpreter in one Rust crate (deps: `serde`, `serde_json`).
+**The language agents write and read.**
 
-It is our pre-launch prediction of the agent-first programming language
-[Lauren Tan (@poteto)](https://x.com/poteto) announced she is building ("the language you
-choose is a form of agent harness", 9 Dec 2026), written down as a working v0.1 before
-hers ships, so we can grade our guesses against the real thing. It is a guess and an
-homage, not affiliated with her or her language. The thesis: **the compiler is the
-reviewer.** Agents write the code; the checker turns "is this change acceptable?"
-into mechanical answers with stable codes and machine-applicable fixes, and a human
-audits the *shape* of a program (types, effects, contracts, machines, rules) with
-`tato view` instead of reading bodies.
+tato is a typed language for agents, and its agents are **tots**. The compiler is the reviewer: before
+anything runs it works out which effects a function can reach and which states a tot can end up in, and
+holds the code to what its signatures and machines say. Every mistake gets a stable code, and `tato fix`
+applies the repairs that need no review. A human reads the *shape* of a program (types, effects,
+contracts, machines, rules) with `tato view` instead of reading bodies.
 
-There is no LLM or agent primitive in the language. It is a language for agents to
-write, not for writing agents.
+```tato
+/// Route a ticket to a lane. This tot may call a model and read orders, and nothing else.
+tot triage(t: Ticket) -> Lane uses {model, orders} {
+  think "Which lane does this ticket belong in? {t.body}"
+}
+```
+
+That is where it is going. `tot`, `think` and user-declared effects are on the [roadmap](docs/roadmap.md)
+and do not parse yet. What runs today is the core underneath them: a static checker and a tree-walking
+interpreter, in one Rust crate (deps: `serde`, `serde_json`).
+
+Inspired by the ideas of [Lauren Tan (@poteto)](https://x.com/poteto), in particular that the language you
+choose is a form of agent harness. tato is an independent project, with no affiliation.
+
+## Quickstart
+
+macOS or Linux, on arm64 or x86_64:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/cargopete/tato/main/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+tato new hello-tot
+cd hello-tot
+tato run main.tato     # hello, world. I am a tot.
+tato test main.tato    # test result: ok. 3 passed; 0 failed
+```
+
+The installer downloads one binary, checks it against the SHA-256 published beside it, and installs
+nothing if they differ. `TATO_VERSION` picks a release and `TATO_INSTALL_DIR` a directory. With a Rust
+toolchain you can build it instead:
+
+```sh
+cargo install --locked --git https://github.com/cargopete/tato
+```
+
+Not `cargo install tato`: that name on crates.io belongs to an unrelated crate.
+
+Now break it. Delete ` uses {io}` from `greet` in `main.tato`. The function still prints, but its
+signature no longer says so, and the compiler will not have it:
+
+```
+$ tato check main.tato
+error[E0301] effect-not-declared: fn `greet` calls `io.print`, which uses `io`, but `greet` declares no effects
+  --> main.tato:25:3
+   |
+25 |   io.print(think_reply(name));
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = fix (safe): declare the effect on `greet`
+   = see: tato explain E0301
+
+1 error(s) in main.tato
+
+$ tato fix main.tato
+applied 1 safe edit(s) to main.tato
+```
 
 ## Showcase: Raft in tato (`examples/raft/`)
 
@@ -69,7 +117,9 @@ cargo build --release
 ./target/release/tato check --json examples/nuthatch/broken_demo.tato
 ```
 
-## Quickstart
+## Commands
+
+From a checkout:
 
 ```sh
 cargo build --release
@@ -85,6 +135,7 @@ cargo test                                            # the whole suite
 
 | Command | Does |
 |---|---|
+| `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
 | `tato run <file>` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json]` | Check, then run every `test` block |
@@ -213,11 +264,13 @@ explain page, embedded in the binary (`tato explain <code>`) and mirrored in
 
 No user generics, traits, closures or higher-order functions; no mutation or loops; no
 modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
-LSP or concurrency; no FFI beyond the host bindings; no LLM primitives.
+LSP or concurrency; no FFI beyond the host bindings.
 
 ## Layout
 
 ```
+install.sh     checksummed installer   scripts/        release binaries, the quickstart on clean machines
+src/scaffold.rs `tato new`, which writes examples/hello-tot/
 src/lexer.rs   tokens + spans          src/check.rs    types, effects, contracts, machines, rules
 src/parser.rs  recursive descent       src/interp.rs   interpreter + runtime contracts
 src/ast.rs     AST                     src/view.rs     human view / Mermaid
