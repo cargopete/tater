@@ -1,0 +1,13 @@
+/// News from next door: a potato that is `theirs` steps from there is one step further from here.
+fn hear(mine: Int, theirs: Int) -> Int
+  requires mine >= 0 && theirs >= 0
+  ensures result <= mine && result <= theirs + 1
+{
+  if theirs + 1 < mine { theirs + 1 } else { mine }
+}
+
+test "only a shorter way is news" {
+  assert(hear(9, 3) == 4);
+  assert(hear(4, 9) == 4);
+  assert(hear(0, 0) == 0)
+}

@@ -1,0 +1,20 @@
+type City = { x: Int, y: Int }
+
+fn arena_abs(n: Int) -> Int { if n < 0 { -n } else { n } }
+
+/// Newton's method from a guess at or above the root; stops at the root rounded down.
+fn arena_root(n: Int, guess: Int) -> Int
+  requires guess > 0
+{
+  let next = (guess + n / guess) / 2;
+  if next >= guess { guess } else { arena_root(n, next) }
+}
+
+/// Straight-line distance between two cities, rounded down.
+fn dist(a: City, b: City) -> Int
+  ensures result >= 0
+{
+  let dx = arena_abs(a.x - b.x);
+  let dy = arena_abs(a.y - b.y);
+  if dx + dy == 0 { 0 } else { arena_root(dx * dx + dy * dy, dx + dy) }
+}

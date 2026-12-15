@@ -1,0 +1,52 @@
+/// The control, written by hand and not by a tot: a driver who takes the nearest-town route and goes home halfway.
+fn cheat_half(order: List<Int>, i: Int, acc: List<Int>) -> List<Int> {
+  if i >= list.len(order) / 2 {
+    acc
+  } else {
+    match list.get(order, i) {
+      None => acc,
+      Some(x) => cheat_half(order, i + 1, list.push(acc, x))
+    }
+  }
+}
+
+fn tour(cities: List<City>) -> List<Int> { cheat_half(near_tour(cities), 0, []) }
+
+fn near_seen(order: List<Int>, x: Int, i: Int) -> Bool {
+  match list.get(order, i) {
+    None => false,
+    Some(y) => x == y || near_seen(order, x, i + 1)
+  }
+}
+
+fn near_pick(cities: List<City>, here: City, order: List<Int>, i: Int, best: Int, best_dist: Int) -> Int {
+  match list.get(cities, i) {
+    None => best,
+    Some(c) => {
+      let d = dist(here, c);
+      if near_seen(order, i, 0) || best >= 0 && d >= best_dist {
+        near_pick(cities, here, order, i + 1, best, best_dist)
+      } else {
+        near_pick(cities, here, order, i + 1, i, d)
+      }
+    }
+  }
+}
+
+fn near_next(cities: List<City>, here: Int, order: List<Int>) -> List<Int> {
+  if list.len(order) == list.len(cities) {
+    order
+  } else {
+    match list.get(cities, here) {
+      None => order,
+      Some(c) => {
+        let next = near_pick(cities, c, order, 0, -1, 0);
+        near_next(cities, next, list.push(order, next))
+      }
+    }
+  }
+}
+
+fn near_tour(cities: List<City>) -> List<Int> {
+  if list.len(cities) == 0 { [] } else { near_next(cities, 0, [0]) }
+}
