@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tato: the language agents write and read</title>
+<meta name="description" content="tato is a typed language for agents, and its agents are tots. The compiler is the reviewer: it proves what a tot can do before it runs.">
+<link rel="canonical" href="https://tato-lang.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="tato">
+<meta property="og:title" content="tato: the language agents write and read">
+<meta property="og:description" content="The compiler is the reviewer. It proves what a tot can do before it runs, and answers every mistake with a fix an agent can apply in one shot.">
+<meta property="og:url" content="https://tato-lang.vercel.app/">
+<meta property="og:image" content="https://tato-lang.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="tato. THE LANGUAGE AGENTS WRITE AND READ. The compiler is the reviewer. Its agents are tots.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="tato: the language agents write and read">
+<meta name="twitter:description" content="The compiler is the reviewer. It proves what a tot can do before it runs.">
+<meta name="twitter:image" content="https://tato-lang.vercel.app/og.png">
+<meta name="theme-color" content="#141414">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/barlow-condensed-900.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="strip">
+  <span>TATO // LANGUAGE APPARATUS</span>
+  <span class="strip-mid">AGENTS ARE TOTS &middot; THE COMPILER IS THE REVIEWER</span>
+  <span class="stamp">PASSED BY THE COMPILER</span>
+</div>
+
+<header class="nav">
+  <a class="brand" href="/" aria-label="tato, home">
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="#141414"/><polygon points="14,9 23,7 29,11 31,19 28,27 20,30 12,27 9,19 10,13" fill="#D6D3C9"/><rect x="7" y="31" width="26" height="4" fill="#D99B26"/></svg>
+    <span class="wordmark">tato</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#install"><b>01</b> Install</a>
+    <a href="#hello-tot"><b>02</b> Hello-tot</a>
+    <a href="#demos"><b>03</b> Demos</a>
+    <a href="#measured"><b>04</b> Measured</a>
+    <a href="#name"><b>05</b> The name</a>
+  </nav>
+  <a class="btn btn-ink nav-gh" href="https://github.com/cargopete/tato">GitHub</a>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="hero-text">
+    <p class="label">AGENT-FIRST LANGUAGE &middot; CHECKER AND INTERPRETER IN RUST &middot; MIT</p>
+    <h1>THE LANGUAGE AGENTS <em>WRITE AND READ.</em></h1>
+    <p class="sub">The compiler is the reviewer. It proves what a tot can do before it runs, and answers every mistake with a fix an agent can apply in one shot.</p>
+    <div class="ctas">
+      <a class="btn btn-red" href="https://github.com/cargopete/tato">View on GitHub</a>
+      <a class="btn" href="#demos">Watch the demos</a>
+      <a class="btn" href="https://github.com/cargopete/tato/issues/15">Roadmap</a>
+    </div>
+    <div class="install-line">
+      <code><span class="p">$</span> cargo install --locked --git https://github.com/cargopete/tato</code>
+      <button class="copy" type="button" data-copy="cargo install --locked --git https://github.com/cargopete/tato" hidden>Copy</button>
+    </div>
+    <p class="status"><b>Status.</b> A static checker and a tree-walking interpreter run today. The <code>tot</code> keyword and <code>think</code> model calls are on the roadmap and do not parse yet.</p>
+  </div>
+  <div class="term hero-term">
+    <div class="term-head">
+      <span class="idx">01</span>
+      <span class="term-title">HELLO-TOT // FIRST RUN</span>
+      <button class="copy" type="button" data-copy="tato new hello-tot&#10;cd hello-tot&#10;tato run main.tato&#10;tato test main.tato" hidden>Copy</button>
+    </div>
+<!-- hero:start -->
+<pre class="term-body">
+<span class="p">$</span> tato new hello-tot
+<span class="o">created hello-tot</span>
+<span class="o"></span>
+<span class="o">  cd hello-tot</span>
+<span class="o">  tato run main.tato</span>
+<span class="o">  tato test main.tato</span>
+<span class="o"></span>
+<span class="o">Then try the two things README.md asks you to break.</span>
+<span class="p">$</span> tato run main.tato
+<span class="o">hello, world. I am a tot.</span>
+<span class="o">Done</span>
+<span class="p">$</span> tato test main.tato
+<span class="ok">test "it greets whoever it is given" ... ok</span>
+<span class="ok">test "a greeting leaves the tot done" ... ok</span>
+<span class="ok">test "a finished tot cannot be woken" ... ok</span>
+<span class="ok">test result: ok. 3 passed; 0 failed</span>
+<span class="c"># delete " uses {io}" from greet</span>
+<span class="p">$</span> tato check main.tato
+<span class="e">error[E0301]</span> effect-not-declared: fn `greet` calls `io.print`, which uses `io`, but `greet` declares no effects
+<span class="o">  --&gt; main.tato:25:3</span>
+<span class="o">   |</span>
+<span class="o">25 |   io.print(think_reply(name));</span>
+<span class="o">   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^</span>
+<span class="ok">   = fix (safe): declare the effect on `greet`</span>
+<span class="o">   = see: tato explain E0301</span>
+<span class="o"></span>
+<span class="o">1 error(s) in main.tato</span>
+<span class="p">$</span> tato fix main.tato
+<span class="o">applied 1 safe edit(s) to main.tato</span>
+<span class="p">$</span> tato check main.tato
+<span class="ok">ok: main.tato checks clean (8 items)</span></pre>
+<!-- hero:end -->
+    <p class="term-foot">Real output, written into this page by <code>site/transcript.sh</code> from a run of tato.</p>
+  </div>
+</section>
+
+<div class="rule-bar" aria-hidden="true"></div>
+
+<section id="install" class="band">
+  <div class="band-head">
+    <span class="tab">01</span>
+    <h2>Install</h2>
+  </div>
+  <div class="split">
+    <div class="prose">
+      <p>macOS or Linux, with a Rust toolchain. tato builds from the repository; it is one crate with two dependencies.</p>
+      <p>Not <code>cargo install tato</code>: that name on crates.io belongs to an unrelated crate.</p>
+      <p><code>tato new</code> arrives with <a href="https://github.com/cargopete/tato/pull/37">#37</a>, which is in review. Until it merges, add <code>--branch pete/install-hello-tot</code> to the install line.</p>
+    </div>
+    <div class="stack">
+      <div class="term">
+        <div class="term-head">
+          <span class="idx">A</span>
+          <span class="term-title">INSTALL // CARGO</span>
+          <button class="copy" type="button" data-copy="cargo install --locked --git https://github.com/cargopete/tato&#10;tato new hello-tot&#10;cd hello-tot&#10;tato run main.tato" hidden>Copy</button>
+        </div>
+<pre class="term-body"><span class="p">$</span> cargo install --locked --git https://github.com/cargopete/tato
+<span class="p">$</span> tato new hello-tot
+<span class="p">$</span> cd hello-tot
+<span class="p">$</span> tato run main.tato</pre>
+      </div>
+      <div class="term">
+        <div class="term-head">
+          <span class="idx">B</span>
+          <span class="term-title">INSTALL // RELEASE BINARY</span>
+          <span class="chip">AFTER v0.1.0</span>
+        </div>
+<pre class="term-body"><span class="c"># returns 404 until v0.1.0 is tagged</span>
+<span class="p">$</span> curl -fsSL https://raw.githubusercontent.com/cargopete/tato/main/install.sh | sh</pre>
+        <p class="term-foot">Downloads one binary, checks it against the SHA-256 published beside it, and installs nothing if they differ.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="hello-tot" class="band band-alt">
+  <div class="band-head">
+    <span class="tab">02</span>
+    <h2>One tot, read by the compiler</h2>
+  </div>
+  <div class="split split-code">
+    <div class="term">
+      <div class="term-head">
+        <span class="idx">02</span>
+        <span class="term-title">HELLO-TOT // MAIN.TATO</span>
+      </div>
+<!-- main:start -->
+<pre class="term-body code">
+<span class="ln"> 1</span><span class="c">/// What a tot may do next. The checker walks every path through this before anything runs.</span>
+<span class="ln"> 2</span><span class="k">machine</span> Tot {
+<span class="ln"> 3</span><span class="k">  states</span> Asleep, Thinking, Done
+<span class="ln"> 4</span><span class="k">  initial</span> Asleep
+<span class="ln"> 5</span><span class="k">  final</span> Done
+<span class="ln"> 6</span><span class="k">  on</span> wake: Asleep -&gt; Thinking
+<span class="ln"> 7</span><span class="k">  on</span> answer: Thinking -&gt; Done
+<span class="ln"> 8</span><span class="k">  never</span> Done ~&gt; Thinking
+<span class="ln"> 9</span>}
+<span class="ln">10</span>
+<span class="ln">11</span><span class="c">/// Holds for every `think_*` function and for everything it calls.</span>
+<span class="ln">12</span><span class="k">rule</span> <span class="s">"thinking never prints"</span>: forbid effect io in <span class="s">"think_*"</span>
+<span class="ln">13</span>
+<span class="ln">14</span><span class="c">/// Work out what to say. There is no `uses` here, so it cannot print, reach the network or read the clock.</span>
+<span class="ln">15</span><span class="k">fn</span> think_reply(name: Text) -&gt; Text
+<span class="ln">16</span><span class="k">  requires</span> text.len(name) &gt; 0
+<span class="ln">17</span><span class="k">  ensures</span> text.len(result) &gt; text.len(name)
+<span class="ln">18</span>{
+<span class="ln">19</span>  <span class="s">"hello, "</span> + name + <span class="s">". I am a tot."</span>
+<span class="ln">20</span>}
+<span class="ln">21</span>
+<span class="ln">22</span><span class="c">/// Wake a tot, let it think, and say the reply. `uses {io}` is the whole list of what this can touch.</span>
+<span class="ln">23</span><span class="k">fn</span> greet(name: Text) -&gt; Result&lt;Tot, Text&gt; <span class="u">uses {io}</span> {
+<span class="ln">24</span><span class="k">  let</span> awake = Tot.wake(Tot.Asleep)?;
+<span class="ln">25</span>  io.print(think_reply(name));
+<span class="ln">26</span>  Tot.answer(awake)
+<span class="ln">27</span>}
+<span class="ln">28</span>
+<span class="ln">29</span><span class="k">fn</span> main() -&gt; Unit <span class="u">uses {io}</span> {
+<span class="ln">30</span><span class="k">  match</span> greet(<span class="s">"world"</span>) {
+<span class="ln">31</span>    Ok(end) =&gt; io.print(end),
+<span class="ln">32</span>    Err(why) =&gt; io.print(why)
+<span class="ln">33</span>  }
+<span class="ln">34</span>}
+<span class="ln">35</span>
+<span class="ln">36</span><span class="k">test</span> <span class="s">"it greets whoever it is given"</span> {
+<span class="ln">37</span>  assert(think_reply(<span class="s">"Sofia"</span>) == <span class="s">"hello, Sofia. I am a tot."</span>)
+<span class="ln">38</span>}
+<span class="ln">39</span>
+<span class="ln">40</span><span class="k">test</span> <span class="s">"a greeting leaves the tot done"</span> {
+<span class="ln">41</span>  assert(greet(<span class="s">"Sofia"</span>)? == Tot.Done)
+<span class="ln">42</span>}
+<span class="ln">43</span>
+<span class="ln">44</span><span class="k">test</span> <span class="s">"a finished tot cannot be woken"</span> {
+<span class="ln">45</span>  assert(is_err(Tot.wake(Tot.Done)))
+<span class="ln">46</span>}</pre>
+<!-- main:end -->
+    </div>
+    <ol class="notes">
+      <li><span class="lines">L2&ndash;9</span><div><b>A machine for what a tot may do next.</b> The checker walks every path through it before anything runs. Add <code>on nudge: Done -&gt; Thinking</code> and the build stops: E0503, a transition out of a final state, and E0505, <code>never Done ~&gt; Thinking</code> violated by the path Done --nudge--&gt; Thinking.</div></li>
+      <li><span class="lines">L12</span><div><b>A rule.</b> No <code>think_*</code> function may print, and neither may anything it calls, however far down.</div></li>
+      <li><span class="lines">L15&ndash;17</span><div><b>No <code>uses</code>, so it is pure.</b> It cannot print, reach the network or read the clock. <code>requires</code> and <code>ensures</code> are contracts on its input and its result.</div></li>
+      <li><span class="lines">L23</span><div><b><code>uses {io}</code> is the whole list.</b> Delete it and the build stops with E0301. <code>tato fix</code> puts it back, because that repair has one right answer.</div></li>
+      <li><span class="lines">L36&ndash;46</span><div><b>Tests live beside the code.</b> <code>tato test</code>: 3 passed, 0 failed.</div></li>
+      <li class="aside"><div><code>tot</code> is not a keyword yet. Today a tot is a <code>machine</code> for what it may do next, plus functions whose signatures say what they can touch.</div></li>
+    </ol>
+  </div>
+</section>
+
+<section id="demos" class="band">
+  <div class="band-head">
+    <span class="tab">03</span>
+    <h2>Five demos</h2>
+  </div>
+  <p class="lede">Every <code>tato</code> command in every demo runs for real, each time, on the viewer's machine. What was recorded and what we set up is marked on each one. The demos are in <a href="https://github.com/cargopete/tato/pull/75">#75</a>, in review.</p>
+  <div class="demos">
+
+    <article class="demo">
+      <div class="term-head">
+        <span class="idx">01</span>
+        <span class="term-title">DEMO // FIX-LOOP</span>
+      </div>
+      <picture>
+        <source srcset="/assets/fix-loop-still.png" media="(prefers-reduced-motion: reduce)">
+        <img src="/assets/fix-loop.gif" width="1240" height="860" loading="lazy" alt="A tot replies with edits to a broken Raft core; tato check, test and run go green after two rounds.">
+      </picture>
+      <div class="demo-body">
+        <p>A tot repaired eight planted faults in a 996-line Raft core in two rounds, with only tato's diagnostics as feedback. Five recorded runs out of five.</p>
+        <dl class="tags">
+          <div><dt>Recorded</dt><dd>The tot's replies, from five live runs. The GIF replays the first, six times as fast, and says so.</dd></div>
+          <div><dt class="staged">Staged</dt><dd>We planted the eight faults.</dd></div>
+        </dl>
+        <a class="src" href="https://github.com/cargopete/tato/tree/pete/killer-demos/examples/demos/fix-loop">examples/demos/fix-loop</a>
+      </div>
+    </article>
+
+    <article class="demo">
+      <div class="term-head">
+        <span class="idx">02</span>
+        <span class="term-title">DEMO // ARENA</span>
+      </div>
+      <picture>
+        <source srcset="/assets/arena-still.png" media="(prefers-reduced-motion: reduce)">
+        <img src="/assets/arena.gif" width="1240" height="980" loading="lazy" alt="Eight tots plan a round trip through 40 Bulgarian towns; verify rejects a planted cheat and picks the shortest valid route.">
+      </picture>
+      <div class="demo-body">
+        <p>Eight tots wrote a route planner in tato. All eight passed <code>tato check</code> first try, and verify threw out a planted cheat that would have won.</p>
+        <dl class="tags">
+          <div><dt>Recorded</dt><dd>The eight replies, from one live run.</dd></div>
+          <div><dt class="staged">Staged</dt><dd>The control row is a cheat we wrote. No tot cheated. <code>arena</code> and <code>verify</code> are not syntax yet (#30, #29).</dd></div>
+        </dl>
+        <a class="src" href="https://github.com/cargopete/tato/tree/pete/killer-demos/examples/demos/arena">examples/demos/arena</a>
+      </div>
+    </article>
+
+    <article class="demo">
+      <div class="term-head">
+        <span class="idx">03</span>
+        <span class="term-title">DEMO // SABOTAGE</span>
+      </div>
+      <picture>
+        <source srcset="/assets/sabotage-still.png" media="(prefers-reduced-motion: reduce)">
+        <img src="/assets/sabotage.gif" width="1240" height="840" loading="lazy" alt="A grid of 458 sabotaged builds of the Raft core fills in as the compiler, contracts and tests catch them.">
+      </picture>
+      <div class="demo-body">
+        <p>We broke Raft 458 ways. tato caught 376, and 205 of those never got to run.</p>
+        <dl class="tags">
+          <div><dt>Recorded</dt><dd>Nothing.</dd></div>
+          <div><dt class="staged">Staged</dt><dd>The edits come from a fixed mechanical list, not from a model. One program, with its own contracts.</dd></div>
+        </dl>
+        <a class="src" href="https://github.com/cargopete/tato/tree/pete/killer-demos/examples/demos/sabotage">examples/demos/sabotage</a>
+      </div>
+    </article>
+
+    <article class="demo">
+      <div class="term-head">
+        <span class="idx">04</span>
+        <span class="term-title">DEMO // NEEDLE</span>
+      </div>
+      <picture>
+        <source srcset="/assets/needle-still.png" media="(prefers-reduced-motion: reduce)">
+        <img src="/assets/needle.gif" width="1240" height="760" loading="lazy" alt="tato check reads a million generated lines and reports the three planted bugs.">
+      </picture>
+      <div class="demo-body">
+        <p><code>tato check</code> reads a million generated lines in about a second, on one thread, and finds all three bugs.</p>
+        <dl class="tags">
+          <div><dt>Recorded</dt><dd>Nothing.</dd></div>
+          <div><dt class="staged">Staged</dt><dd>The lines come from one template, and we planted the bugs. It checks; it generates no code.</dd></div>
+        </dl>
+        <a class="src" href="https://github.com/cargopete/tato/tree/pete/killer-demos/examples/demos/needle">examples/demos/needle</a>
+      </div>
+    </article>
+
+    <article class="demo demo-wide">
+      <div class="term-head">
+        <span class="idx">05</span>
+        <span class="term-title">DEMO // MILLION-TOTS</span>
+      </div>
+      <picture>
+        <source srcset="/assets/million-tots-still.png" media="(prefers-reduced-motion: reduce)">
+        <img src="/assets/million-tots.gif" width="1240" height="1000" loading="lazy" alt="A field of a million tots, with the word TATO cut out, passes on how far the nearest potato is.">
+      </picture>
+      <div class="demo-body">
+        <p>A million tots alive at once on a laptop, in 179 MB, with 254 million messages a second, each judged by a compiled tato function with its contract on.</p>
+        <dl class="tags">
+          <div><dt>Recorded</dt><dd>Nothing.</dd></div>
+          <div><dt class="staged">Staged</dt><dd>Nothing. These tots are small actors and call no model: the actor is Rust, its decision is tato. A plain search solves the same puzzle far quicker. Needs <a href="https://github.com/cargopete/tato/pull/77">#77</a>.</dd></div>
+        </dl>
+        <a class="src" href="https://github.com/cargopete/tato/tree/pete/killer-demos/examples/demos/million-tots">examples/demos/million-tots</a>
+      </div>
+    </article>
+
+  </div>
+</section>
+
+<section id="measured" class="band band-alt">
+  <div class="band-head">
+    <span class="tab">04</span>
+    <h2>Measured</h2>
+  </div>
+  <div class="cells">
+    <div class="cell">
+      <p class="num">75 ms</p>
+      <p class="what">to type-check a generated 100,000-line program.</p>
+      <p class="vs"><code>tsc</code> 218 ms and <code>rustc</code> 1,090 ms on the same program. Front ends only: nothing here generates code.</p>
+      <a class="src" href="https://github.com/cargopete/tato/pull/76">tato-bench, #76</a>
+    </div>
+    <div class="cell">
+      <p class="num">78/80</p>
+      <p class="what">programs compiled and passed first try, two models, a one-page guide in the prompt.</p>
+      <p class="vs">Python 79, TypeScript 80, Rust 80. A draw.</p>
+      <a class="src" href="https://github.com/cargopete/tato/pull/76">tato-bench, #76</a>
+    </div>
+    <div class="cell">
+      <span class="chip chip-red">Target not met</span>
+      <p class="num">1.5&ndash;2.9&times;</p>
+      <p class="what">as many output tokens: what models spend writing tato, against the baseline languages.</p>
+      <p class="vs">tato loses on tokens. The goal in <a href="https://github.com/cargopete/tato/issues/21">#21</a> is fewer.</p>
+      <a class="src" href="https://github.com/cargopete/tato/pull/76">tato-bench, #76</a>
+    </div>
+    <div class="cell">
+      <p class="num">84 MB</p>
+      <p class="what">for a million tots alive at once in the runtime benchmark.</p>
+      <p class="vs">Small actors holding one number each. They call no model.</p>
+      <a class="src" href="https://github.com/cargopete/tato/pull/77">JIT and tots runtime, #77</a>
+    </div>
+    <div class="cell">
+      <p class="num">167 ns</p>
+      <p class="what">to spawn a tot, as the caller sees it.</p>
+      <p class="vs">p99 542 ns. A tot spawned while every worker sleeps starts after 1.6 &micro;s.</p>
+      <a class="src" href="https://github.com/cargopete/tato/pull/77">JIT and tots runtime, #77</a>
+    </div>
+    <div class="cell">
+      <p class="num">2.6 ms</p>
+      <p class="what">for <code>fib(27)</code> with <code>--jit</code>, down from 133 ms.</p>
+      <p class="vs">Real programs are not faster yet: <code>raft.tato</code> stays at 1.0&times;.</p>
+      <a class="src" href="https://github.com/cargopete/tato/pull/77">JIT and tots runtime, #77</a>
+    </div>
+  </div>
+  <p class="fine">Apple M5 Pro, 18 cores, 48 GB, medians. #76 and #77 are in review and not on main yet.</p>
+</section>
+
+<section id="name" class="band">
+  <div class="band-head">
+    <span class="tab">05</span>
+    <h2>On the name</h2>
+  </div>
+  <div class="split name">
+    <figure class="monument" aria-hidden="true">
+      <svg viewBox="0 0 320 300">
+        <rect x="0" y="0" width="320" height="300" fill="#CBC7BC"/>
+        <polygon points="118,52 176,38 218,62 236,112 222,166 172,190 116,178 88,128 94,82" fill="#141414"/>
+        <polygon points="132,70 170,60 200,78 212,114 200,152 168,168 128,160 108,124 112,92" fill="#3F3D38"/>
+        <rect x="96" y="196" width="128" height="18" fill="#141414"/>
+        <rect x="70" y="214" width="180" height="56" fill="#141414"/>
+        <rect x="70" y="270" width="180" height="10" fill="#D99B26"/>
+        <text x="160" y="250" text-anchor="middle" fill="#D6D3C9" font-family="IBM Plex Mono, monospace" font-size="13" letter-spacing="2">THE UNKNOWN TOT</text>
+      </svg>
+      <p class="cyr" lang="bg">ТАТО</p>
+    </figure>
+    <div class="prose">
+      <p class="big">tato is a potato, which is why its agents are tots.</p>
+      <p>In Bulgarian, tato is also a word for dad, and &ldquo;Tato&rdquo; was the nickname of Todor Zhivkov, who ran socialist Bulgaria for 35 years. Hence the concrete. This page is a monument, poured in complete seriousness, to a root vegetable.</p>
+      <p class="credit">Inspired by the ideas of Lauren Tan. Independent of her work.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot-links">
+    <a href="https://github.com/cargopete/tato">Repository</a>
+    <a href="https://github.com/cargopete/tato/issues/15">Roadmap</a>
+    <a href="https://github.com/cargopete/tato/pull/75">Demos</a>
+    <a href="https://github.com/cargopete/tato/pull/76">tato-bench</a>
+    <a href="https://github.com/cargopete/tato/issues/36">This page</a>
+  </div>
+  <p>MIT licence. No trackers, no cookies. Barlow Condensed, Oswald and IBM Plex under the <a href="/assets/fonts/OFL.txt">SIL Open Font License</a>, served from this site.</p>
+</footer>
+
+<script>
+for (const b of document.querySelectorAll("button.copy")) {
+  b.hidden = false;
+  b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; }
+    catch { b.textContent = "Select it"; }
+    setTimeout(() => { b.textContent = "Copy"; }, 1600);
+  });
+}
+</script>
+</body>
+</html>

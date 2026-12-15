@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- Source of og.png. Render at 1200x630: see site/README.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/style.css">
+<style>
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  .strip { font-size: 15px; padding: 12px 40px; }
+  .og { flex: 1; display: grid; grid-template-columns: 700px 1fr; }
+  .og-left { padding: 40px 40px 36px; border-right: var(--rule); display: flex; flex-direction: column; }
+  .og .brand { margin-bottom: 30px; }
+  .og .mark { width: 56px; height: 56px; }
+  .og .wordmark { font-size: 3.4rem; }
+  .og h1 { font-size: 104px; margin: 0; }
+  .og-right { display: flex; flex-direction: column; justify-content: center; padding: 0 32px; }
+  .og .term-body { font-size: 13.5px; line-height: 1.6; }
+  .og .term-title { font-size: 14px; }
+  .og-sub { font: 600 17px/1.4 var(--mono); color: var(--muted); margin-top: 22px; letter-spacing: .02em; }
+  .rule-bar { border-top: var(--rule); }
+</style>
+</head>
+<body>
+<div class="strip">
+  <span>TATO // LANGUAGE APPARATUS</span>
+  <span class="stamp">PASSED BY THE COMPILER</span>
+</div>
+<div class="og">
+  <div class="og-left">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="#141414"/><polygon points="14,9 23,7 29,11 31,19 28,27 20,30 12,27 9,19 10,13" fill="#D6D3C9"/><rect x="7" y="31" width="26" height="4" fill="#D99B26"/></svg>
+      <span class="wordmark">tato</span>
+    </div>
+    <h1>THE LANGUAGE AGENTS <em>WRITE AND READ.</em></h1>
+  </div>
+  <div class="og-right">
+    <div class="term">
+      <div class="term-head"><span class="idx">01</span><span class="term-title">HELLO-TOT // REVIEW</span></div>
+<pre class="term-body">
+<span class="p">$</span> tato check main.tato
+<span class="e">error[E0301]</span> effect-not-declared
+<span class="ok">   = fix (safe): declare the effect on `greet`</span>
+<span class="p">$</span> tato fix main.tato
+applied 1 safe edit(s) to main.tato
+<span class="p">$</span> tato check main.tato
+<span class="ok">ok: main.tato checks clean (8 items)</span></pre>
+    </div>
+    <p class="og-sub">THE COMPILER IS THE REVIEWER.<br>ITS AGENTS ARE TOTS.</p>
+  </div>
+</div>
+<div class="rule-bar"></div>
+</body>
+</html>
