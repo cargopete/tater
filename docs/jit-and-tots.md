@@ -69,8 +69,8 @@ Cranelift's.
 output, every test and every diagnostic: all programs in this repo, the edges written out by hand,
 and random well-typed programs. For this page that was 20,000 random programs, which called native
 code 707,013 times, without a difference. 19 mistakes made in the compiler on purpose, one at a time,
-were each caught. CI runs the tests and 5,000 random programs on x86-64 and arm64, each with Linux and
-macOS (`.github/workflows/native.yml`).
+were each caught. CI runs the tests and 5,000 random programs on x86-64 and arm64 Linux, and on an arm64
+Mac (`.github/workflows/native.yml`). An Intel Mac passed as well, but is too slow to have in CI.
 
 **What it buys.** First `main` alone, contracts on. Then the whole `tato run`, which has to start a process
 and to check and compile the program as well. The first four are in `benches/programs`.
@@ -124,7 +124,7 @@ compiled into states.
 rings, rallies and fork-join trees on one to many workers. Of 19 mistakes made in the runtime on
 purpose it catches 18, and the last one under Miri, in 53 of 64 schedules. Without them Miri finds
 nothing in eight schedules of every test. That is with tree borrows; with stacked borrows it objects
-to `crossbeam-epoch` itself. CI runs the tests on the same four machines as the JIT's, but not Miri.
+to `crossbeam-epoch` itself. CI runs the tests on the same machines as the JIT's, but not Miri.
 
 **What it costs.**
 
