@@ -1,0 +1,4 @@
+fn inc(n: Int) -> Int {
+  let m = n + 1;
+  m
+}

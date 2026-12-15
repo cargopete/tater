@@ -1,0 +1,1 @@
+fn even(n: Int) -> Bool { (n - n / 2 * 2) == 0 }

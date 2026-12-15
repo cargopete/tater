@@ -1,0 +1,2 @@
+# adds one
+fn inc(n: Int) -> Int { n + 1 }

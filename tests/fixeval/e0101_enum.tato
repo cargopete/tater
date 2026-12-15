@@ -1,0 +1,9 @@
+enum Color {
+  Red,
+  Green,
+  Custom(Int),
+}
+
+fn code(c: Color) -> Int {
+  match c { Red => 1, Green => 2, Custom(n) => n }
+}

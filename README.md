@@ -61,6 +61,7 @@ error[E0301] effect-not-declared: fn `greet` calls `io.print`, which uses `io`, 
 1 error(s) in main.tato
 
 $ tato fix main.tato
+main.tato:25:3 E0301 (safe): declare the effect on `greet`
 applied 1 safe edit(s) to main.tato
 ```
 
@@ -141,6 +142,8 @@ cargo test                                            # the whole suite
 | `tato test <file> [--json]` | Check, then run every `test` block |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
+| `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
+| `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato fix <file> [--dry-run]` | Apply all `safe` fixes in place, repeating until none are left (`--dry-run` prints a diff) |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
@@ -267,21 +270,52 @@ message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.p
 then code), then a summary line. Lines/cols are 1-based, `byte` is 0-based, `end` is
 exclusive. Each diagnostic has a stable `code`, a `slug`, notes, and fixes with
 `applicability` `safe` (apply without review; `tato fix` does) or `suggested` (review first).
+An edit puts `insert` in place of `span`, and `delete` says what stands there now, if
+anything. All the errors in a file come at once, syntax errors included.
 
 ```json
 {"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tato","span":{...},"notes":[...],"fixes":[{"title":"declare the effect on `checkout`","applicability":"safe","edits":[{"span":{...},"insert":" uses {net}"}]}],"explain":"tato explain E0301"}
 {"summary":{"errors":1,"warnings":0,"ok":false}}
 ```
 
-**Fix round-trip guarantee:** for every diagnostic with a `safe` fix, applying the fix and
-re-checking removes that diagnostic, and `tato fix` reaches a clean file. `cargo test`
-enforces this over every golden case (`tests/golden/*.tato`, snapshots in `*.json`;
-regenerate with `UPDATE_GOLDEN=1 cargo test`).
+**Every compile error carries a fix**, best first, as edits to apply together. The compiler
+has tried it: errors are mended one at a time in a copy, the copy is checked again, and the
+fix that leaves the fewest errors is the one offered. So the fixes also fit together, and
+making the first one of every diagnostic at once is usually enough. Where a program cannot
+be mended without knowing what it was for, the fix leaves a `todo()` hole. A violated
+`never` or `rule` is the spec, so no fix touches it: it is the code that has to give. The
+five runtime codes (E0403 to E0407) have no mechanical fix, and their pages say why.
+
+**Fix round-trip guarantee:** applying a `safe` fix removes its diagnostic and adds no other.
+The compiler checks that before it calls a fix `safe`, and `cargo test` checks it again on
+every broken program in the repo and on hundreds of damaged ones. `tests/fixeval/` holds
+the broken programs with what one pass makes of them, and `tests/golden/*.json` the exact
+diagnostics; regenerate both with `UPDATE_GOLDEN=1 cargo test`.
+
+With hundreds of errors in one file, or many megabytes of source, the compiler stops trying
+after a fixed amount of work and offers the remaining fixes untried. `safe` is then not proven.
 
 Codes never change meaning. Ranges: `E01xx` syntax, `E02xx` types, `E03xx` effects,
 `E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules, `E07xx` tools. Every code has an
 explain page, embedded in the binary (`tato explain <code>`) and mirrored in
 `docs/explain/<code>.md`; a test fails if any emitted code lacks one.
+
+## Grammar
+
+[`docs/grammar/tato.ebnf`](docs/grammar/tato.ebnf) is the whole syntax, tokens included. From
+it `tato grammar` derives what inference servers take, so that a model can only write
+programs that parse: GBNF for llama.cpp and XGrammar, Lark for llguidance, and an XGrammar
+structural tag for tato inside a Markdown answer. The parser is still written by hand; tests
+hold the two to the same language, token by token. See
+[docs/grammar/README.md](docs/grammar/README.md).
+
+The grammar keeps a model to the syntax but does not teach it the language, so give it this
+README as well:
+
+```sh
+tato grammar gbnf > tato.gbnf
+llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -st -n 1000 -p "Write a ..."
+```
 
 ## Non-goals for v0.1
 
@@ -298,11 +332,15 @@ src/lexer.rs   tokens + spans          src/check.rs    types, effects, contracts
 src/parser.rs  recursive descent       src/interp.rs   interpreter + runtime contracts
 src/ast.rs     AST                     src/view.rs     human view / Mermaid
 src/diag.rs    diagnostics, NDJSON     src/explain.rs  code table + explain texts
+src/repair.rs  fixes for syntax errors src/check/      fixits.rs: fixes for what the checker finds
+src/recover.rs tries them, all errors  src/fix.rs      applies them
+src/grammar.rs grammar exports         docs/grammar/   the grammar and its exports
 src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/schema.rs  tool JSON Schema, JSON encode/decode
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
-tests/         lang.rs, cli.rs, nuthatch.rs, raft.rs, tools.rs, golden/, runtime/, schema/
+tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, golden/, runtime/,
+               schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```

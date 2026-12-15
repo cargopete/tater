@@ -1,0 +1,4 @@
+type Marker = Marker
+
+/// Marks things.
+fn mark() -> Marker { Marker }

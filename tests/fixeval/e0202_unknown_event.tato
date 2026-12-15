@@ -1,0 +1,8 @@
+machine Door {
+  states Closed, Open
+  initial Closed
+  final Open
+  on open: Closed -> Open
+}
+
+test "opens" { assert(Door.opens(Door.Closed)? == Door.Open) }

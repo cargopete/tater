@@ -1,0 +1,1 @@
+fn first(xs: List<Int>) -> Int { match list.get(xs, 0) { Some(x) => x, None => todo() } }

@@ -1,7 +1,7 @@
 //! Tree-walking interpreter with runtime contract checks.
 
 use crate::ast::*;
-use crate::diag::{Diag, Span};
+use crate::diag::{Diag, Edit, Fix, Span};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,10 +113,17 @@ impl<'a> Interp<'a> {
 
     fn run_main_inner(&mut self) -> Result<Value, Diag> {
         let Some(f) = self.fns.get("main").copied() else {
-            return Err(Diag::new("E0210", Span::default(), "no `fn main()` to run; add `fn main() -> Unit { ... }`"));
+            let gap = if self.src.is_empty() || self.src.ends_with('\n') { "\n" } else { "\n\n" };
+            let add = vec![Edit::insert(self.src.len(), format!("{}fn main() -> Unit {{ () }}\n", gap))];
+            let msg = "no `fn main()` to run; add `fn main() -> Unit { ... }`";
+            return Err(Diag::error("E0210", Span::default(), msg, vec![Fix::suggested("add an empty `main`", add)]));
         };
         if !f.params.is_empty() {
-            return Err(Diag::new("E0210", f.name_span, "`main` must take no parameters"));
+            let (first, last) = (&f.params[0], &f.params[f.params.len() - 1]);
+            let lets: String = f.params.iter().map(|p| format!(" let {}: {} = todo();", p.name, self.text(p.ty.span))).collect();
+            let edits = vec![Edit::delete(first.span.to(last.ty.span)), Edit::insert(f.body.span.start + 1, lets)];
+            let fix = Fix::suggested("give the parameters values inside `main`", edits);
+            return Err(Diag::error("E0210", f.name_span, "`main` must take no parameters", vec![fix]));
         }
         match self.call_fn(f, vec![], f.name_span) {
             Ok(Value::Variant(n, args)) if n == "Err" => {

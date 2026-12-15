@@ -1,0 +1,9 @@
+machine Order {
+  states Draft, Paid, Shipped, Cancelled
+  initial Draft
+  final Shipped, Cancelled
+  on pay: Draft -> Paid
+  on ship: Paid -> Shipped
+  on cancel: Draft -> Cancelled
+  never Cancelled ~> Shipped
+}

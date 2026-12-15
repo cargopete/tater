@@ -1,0 +1,8 @@
+machine Light {
+  states Red, Green, Done
+  initial Red
+  final Done
+  on finish: Green -> Done
+  on go: Red -> Green
+  on halt: Green -> Red
+}

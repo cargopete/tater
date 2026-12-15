@@ -1,0 +1,3 @@
+fn price_of(n: Int) -> Int { n * 3 }
+
+rule pure_prices: forbid effect net in price_*
