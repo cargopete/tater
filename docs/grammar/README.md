@@ -9,11 +9,13 @@ only one to edit. `tato grammar <format>` derives the others from it, for server
 | `tato.lark` | Lark | llguidance |
 | `tato.structural-tag.json` | XGrammar structural tag: tato in a ` ```tato ` block, anything around it | XGrammar |
 
-With `llama-server -m model.gguf` running:
+With `llama-server -m model.gguf` running, and the README to teach the model the language:
 
 ```sh
-jq -n --rawfile g docs/grammar/tato.gbnf '{messages: [{role: "user", content: "Write a tato program that ..."}], grammar: $g}' |
-  curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d @-
+jq -n --rawfile g docs/grammar/tato.gbnf --rawfile readme README.md '{
+  messages: [{role: "system", content: $readme}, {role: "user", content: "Write a tato program that ..."}],
+  grammar: $g
+}' | curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d @-
 ```
 
 ## What it promises
@@ -39,6 +41,9 @@ engine that shares no code with the derivation, and fails when the two differ:
 - on programs generated from the grammar, which all have to parse;
 - on the keywords and operators of the lexer, which all have to be in the grammar;
 - on the exports here, which have to be current.
+
+It also fails when there are more than a few ways to read a text so far. llama.cpp follows them all, one character at a
+time, and while the grammar let every block be read in two ways, thirteen blocks inside each other took it 40 seconds.
 
 No test there reads Lark, only that its rules are those of the GBNF. `uv run docs/grammar/verify.py` puts every program in
 the repo and some 7,000 damaged copies through XGrammar and llguidance themselves.

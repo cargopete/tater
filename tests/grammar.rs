@@ -186,6 +186,31 @@ fn parser_and_grammar_allow_the_same_next_token() {
 }
 
 /// What a server can emit under the grammar is a random walk through it, so the parser must take any of them.
+/// llama.cpp keeps a stack for every way to read the text so far, and searches them one by one. If anything that nests
+/// can be read in two ways, a few levels of it bring a server to a halt.
+#[test]
+fn there_are_few_ways_to_read_a_text() {
+    let mut g = Gbnf::new(&grammar::gbnf());
+    let nests = ["{ ", "{ a; ", "{ let a = ", "(", "[", "f(", "A(", "- ", "if a { ", "if a { 1 } else ", "match a { A => ", "A { a: ", "{ f([A { a: "];
+    let nested: Vec<String> = nests.iter().map(|s| format!("fn f() -> Int {{ {}", s.repeat(30))).collect();
+    let mut rng = Rng(3);
+    let generated: Vec<String> = (0..300).map(|_| g.generate(&mut rng, 400)).collect();
+    let mut read = |src: &str| {
+        let mut state = g.start();
+        for (i, c) in src.char_indices() {
+            state = g.step(&state, c);
+            assert!(state.len() < 64, "{} ways to read {}", state.len(), &src[..i]);
+        }
+        state.len()
+    };
+    for src in nested.iter().chain(&generated) {
+        assert!(read(src) > 0, "not the beginning of a program: {}", src);
+    }
+    for (_, src) in repo_programs() {
+        read(&src);
+    }
+}
+
 #[test]
 fn every_generated_program_parses() {
     let g = Gbnf::new(&grammar::gbnf());

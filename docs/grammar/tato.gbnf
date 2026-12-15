@@ -14,8 +14,8 @@ transition ::= "on" ws1 ident ws ":" ws uident ws "->" ws uident
 never ::= "never" ws1 uident ws "~>" ws uident
 rule-decl ::= "rule" ws string ws ":" ws "forbid" ws1 "effect" ws1 ident ws1 "in" ws string
 test-decl ::= "test" ws string ws block
-block ::= "{" ( ws statement )* ws expr ws "}"
-statement ::= "let" ws1 ident ( ws ":" ws type )? ws1 "=" ws expr ws ";" | expr ws ";"
+block ::= "{" ws rest
+rest ::= "let" ws1 ident ( ws ":" ws type )? ws1 "=" ws expr ws ";" ws rest | expr ( ws ";" ws rest | ws "}" )
 expr ::= if-expr | match-expr | unary ( ws binop ws unary )*
 binop ::= "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/"
 unary ::= ( "!" | "-" ) ws unary | ( record | atom ) ( ws suffix )*
