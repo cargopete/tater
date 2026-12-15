@@ -1,9 +1,13 @@
+mod scaffold;
+
 use std::process::ExitCode;
 use tato::diag::{render_human, render_json, to_json, LineMap};
 
 const USAGE: &str = "tato v0.1: an agent-first language
 
 usage:
+  tato --version                 print the version
+  tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
   tato run <file>                check, then run `main` with contracts enabled
   tato test <file> [--json]      check, then run every `test` block
@@ -15,6 +19,10 @@ exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
+        println!("tato {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
@@ -31,6 +39,26 @@ fn main() -> ExitCode {
             None => {
                 eprintln!("unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules", arg);
                 ExitCode::from(1)
+            }
+        };
+    }
+    if *cmd == "new" {
+        if pos.len() > 2 {
+            eprintln!("`tato new` takes one name\n\n{}", USAGE);
+            return ExitCode::from(2);
+        }
+        return match scaffold::create(std::path::Path::new(arg)) {
+            Ok(()) => {
+                let dir = arg.trim_end_matches('/');
+                println!(
+                    "created {}\n\n  cd {}\n  tato run main.tato\n  tato test main.tato\n\nThen try the two things README.md asks you to break.",
+                    dir, dir
+                );
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{}", e);
+                ExitCode::from(2)
             }
         };
     }
