@@ -216,8 +216,8 @@ every broken program in the repo and on hundreds of damaged ones. `tests/fixeval
 the broken programs with what one pass makes of them, and `tests/golden/*.json` the exact
 diagnostics; regenerate both with `UPDATE_GOLDEN=1 cargo test`.
 
-In a very large file with very many errors the compiler stops trying after a fixed amount of
-work and offers the remaining fixes untried.
+With hundreds of errors in one file, or many megabytes of source, the compiler stops trying
+after a fixed amount of work and offers the remaining fixes untried. `safe` is then not proven.
 
 Codes never change meaning. Ranges: `E01xx` syntax, `E02xx` types, `E03xx` effects,
 `E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules. Every code has an
