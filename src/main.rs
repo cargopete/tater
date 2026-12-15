@@ -1,5 +1,5 @@
 use std::process::ExitCode;
-use tato::diag::{render_human, render_json, to_json, LineMap};
+use tato::diag::{render_human, render_json, to_json, Applicability, LineMap};
 
 const USAGE: &str = "tato v0.1: an agent-first language
 
@@ -9,7 +9,9 @@ usage:
   tato test <file> [--json]      check, then run every `test` block
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
-  tato fix <file> [--dry-run]    apply all `safe` fixes in place (or print a diff)
+  tato fix <file>                apply every `safe` fix in place, until none is left
+      [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
+      [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
@@ -86,28 +88,44 @@ fn main() -> ExitCode {
             }
         }
         "fix" => {
-            let (fixed, n) = tato::fix_source(&src);
-            if has("--dry-run") {
-                if n > 0 {
-                    print!("{}", tato::line_diff(&file, &src, &fixed));
+            let level = if has("--suggested") { Applicability::Suggested } else { Applicability::Safe };
+            let (fixed, log) = tato::fix::fix(&src, level);
+            let dry = has("--dry-run");
+            if !dry && !log.is_empty() {
+                if let Err(e) = std::fs::write(path, &fixed) {
+                    eprintln!("cannot write {}: {}", arg, e);
+                    return ExitCode::from(2);
                 }
-                println!("{} safe edit(s) would be applied", n);
-            } else {
-                if n > 0 {
-                    if let Err(e) = std::fs::write(path, &fixed) {
-                        eprintln!("cannot write {}: {}", arg, e);
-                        return ExitCode::from(2);
-                    }
+            }
+            let left = tato::check_source(&fixed).1;
+            let exit = if left.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) };
+            if json {
+                for a in &log {
+                    let at = serde_json::json!({"line": a.line, "col": a.col});
+                    let applied = serde_json::json!({"code": a.code, "title": a.title, "applicability": a.applicability.as_str(), "at": at});
+                    println!("{}", serde_json::json!({ "applied": applied }));
                 }
-                println!("applied {} safe edit(s) to {}", n, file);
+                print!("{}", render_json(&left, &file, &fixed));
+                return exit;
             }
-            let (_, left) = tato::check_source(&fixed);
-            if left.is_empty() {
-                ExitCode::SUCCESS
+            if dry && !log.is_empty() {
+                print!("{}", tato::line_diff(&file, &src, &fixed));
+            }
+            for a in &log {
+                println!("{}:{}:{} {} ({}): {}", file, a.line, a.col, a.code, a.applicability.as_str(), a.title);
+            }
+            let n: usize = log.iter().map(|a| a.edits).sum();
+            let kind = if level == Applicability::Safe { "safe edit(s)" } else { "safe or suggested edit(s)" };
+            if dry {
+                println!("{} {} would be applied", n, kind);
             } else {
-                eprintln!("{} diagnostic(s) remain; they need a `suggested` fix or a manual change (run `tato check`)", left.len());
-                ExitCode::from(1)
+                println!("applied {} {} to {}", n, kind, file);
             }
+            if !left.is_empty() {
+                let next = if level == Applicability::Safe { "try `--suggested`, or change them by hand" } else { "change them by hand" };
+                eprintln!("{} diagnostic(s) remain; {} (run `tato check`)", left.len(), next);
+            }
+            exit
         }
         "view" | "run" | "test" if !diags.is_empty() => {
             report(&diags);

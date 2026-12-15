@@ -92,7 +92,7 @@ fn both_reject_syntax_errors() {
     }
     for good in [
         "fn f() -> Int { 9223372036854775807 }",
-        "fn _f(_: Int) -> Int { 1 }".replace("_:", "__:").as_str(),
+        "fn _f(__: Int) -> Int { 1 }",
         "fn f() -> Int { letx; matcher; types; i; inn; _fn }",
         "fn f() -> Int { if (P { x: 1 }) == p { 1 } else if a { 2 } else { 3 } }",
         "fn f() -> Int { --1 - -2 }",
@@ -150,7 +150,11 @@ fn parser_and_grammar_allow_the_same_next_token() {
                 let longer = format!("{}{}\n", src, t);
                 let parsed = parse(&longer);
                 // The parser reports an error at the first token it cannot use: at the end means "go on".
-                let parser = parsed.as_ref().err().is_none_or(|d| d.code == "E0107" || d.span.start == longer.len());
+                // A doc line has to wait for its item before anyone can say.
+                let parser = parsed.as_ref().err().is_none_or(|d| match d.code {
+                    "E0107" => parse(&format!("{}type A = A", longer)).is_ok(),
+                    _ => d.span.start == longer.len(),
+                });
                 let after = format!("{}\n", t).chars().fold(state.clone(), |s, c| g.step(&s, c));
                 assert_eq!(parser, !after.is_empty(), "may `{}` come next? parser {:?}, in:\n{}", t, parsed.err(), longer);
                 assert_eq!(parsed.is_ok(), g.accepts(&after), "is this a whole program?\n{}", longer);

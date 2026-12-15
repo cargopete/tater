@@ -36,17 +36,46 @@ impl Applicability {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Edit {
     pub span: Span,
     pub insert: String,
 }
 
-#[derive(Clone, Debug)]
+impl Edit {
+    pub fn insert(at: usize, text: impl Into<String>) -> Edit {
+        Edit { span: Span::at(at), insert: text.into() }
+    }
+    pub fn replace(span: Span, text: impl Into<String>) -> Edit {
+        Edit { span, insert: text.into() }
+    }
+    pub fn delete(span: Span) -> Edit {
+        Edit { span, insert: String::new() }
+    }
+}
+
+/// Edits that belong together: apply all of them or none.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Fix {
     pub title: String,
     pub applicability: Applicability,
     pub edits: Vec<Edit>,
+    /// Throws something away just to get past the error, so it is only offered when nothing else works.
+    pub blunt: bool,
+}
+
+impl Fix {
+    /// For a fix that has only one sensible reading.
+    pub fn safe(title: impl Into<String>, edits: Vec<Edit>) -> Fix {
+        Fix { title: title.into(), applicability: Applicability::Safe, edits, blunt: false }
+    }
+    /// For a best guess, or a hole (`todo()`) that someone has to fill.
+    pub fn suggested(title: impl Into<String>, edits: Vec<Edit>) -> Fix {
+        Fix { title: title.into(), applicability: Applicability::Suggested, edits, blunt: false }
+    }
+    pub fn blunt(title: impl Into<String>, edits: Vec<Edit>) -> Fix {
+        Fix { blunt: true, ..Fix::suggested(title, edits) }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -59,8 +88,14 @@ pub struct Diag {
 }
 
 impl Diag {
+    /// A runtime failure. The compiler's own errors go through `error`, which asks for a fix.
     pub fn new(code: &'static str, span: Span, message: impl Into<String>) -> Diag {
         Diag { code, message: message.into(), span, notes: vec![], fixes: vec![] }
+    }
+    /// A compile error, with its fixes best first.
+    pub fn error(code: &'static str, span: Span, message: impl Into<String>, fixes: Vec<Fix>) -> Diag {
+        debug_assert!(!fixes.is_empty(), "{} has no fix", code);
+        Diag { code, message: message.into(), span, notes: vec![], fixes }
     }
     pub fn note(mut self, message: impl Into<String>, span: Span) -> Diag {
         self.notes.push((message.into(), span));

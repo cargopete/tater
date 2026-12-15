@@ -4,20 +4,23 @@ pub mod ast;
 pub mod check;
 pub mod diag;
 pub mod explain;
+pub mod fix;
 pub mod grammar;
 pub mod interp;
 pub mod lexer;
 pub mod parser;
+mod recover;
+mod repair;
 pub mod view;
 
 use diag::{Applicability, Diag};
 
-/// Parse + check. Returns the AST (if it parsed) and sorted diagnostics.
+/// Parse + check. Returns the AST (if it parsed) and sorted diagnostics, each with its fixes best first.
 pub fn check_source(src: &str) -> (Option<Vec<ast::Item>>, Vec<Diag>) {
     match parser::parse(src) {
-        Err(d) => (None, vec![d]),
+        Err(_) => (None, recover::diagnose(src)),
         Ok(items) => {
-            let d = check::check(src, &items);
+            let d = if check::check(src, &items).is_empty() { vec![] } else { recover::diagnose(src) };
             (Some(items), d)
         }
     }
@@ -29,43 +32,10 @@ pub fn check_json(file: &str, src: &str) -> String {
     diag::render_json(&d, file, src)
 }
 
-/// Apply every `safe` fix once (non-overlapping edits only). Returns the new source and how many edits applied.
-pub fn apply_safe_fixes_once(src: &str, diags: &[Diag]) -> (String, usize) {
-    let mut edits: Vec<&diag::Edit> =
-        diags.iter().flat_map(|d| d.fixes.iter()).filter(|f| f.applicability == Applicability::Safe).flat_map(|f| f.edits.iter()).collect();
-    edits.sort_by_key(|e| (e.span.start, e.span.end));
-    let mut out = String::new();
-    let mut pos = 0;
-    let mut n = 0;
-    let mut last_insert_at: Option<usize> = None;
-    for e in edits {
-        if e.span.start < pos || last_insert_at == Some(e.span.start) {
-            continue; // overlaps an edit already taken; picked up on the next round
-        }
-        out.push_str(&src[pos..e.span.start]);
-        out.push_str(&e.insert);
-        pos = e.span.end;
-        last_insert_at = Some(e.span.start);
-        n += 1;
-    }
-    out.push_str(&src[pos..]);
-    (out, n)
-}
-
-/// Apply safe fixes until none remain (at most 16 rounds).
+/// Applies safe fixes until none remain. Returns the new source and how many edits that took.
 pub fn fix_source(src: &str) -> (String, usize) {
-    let mut cur = src.to_string();
-    let mut total = 0;
-    for _ in 0..16 {
-        let (_, d) = check_source(&cur);
-        let (next, n) = apply_safe_fixes_once(&cur, &d);
-        if n == 0 {
-            break;
-        }
-        total += n;
-        cur = next;
-    }
-    (cur, total)
+    let (out, log) = fix::fix(src, Applicability::Safe);
+    (out, log.iter().map(|a| a.edits).sum())
 }
 
 /// Minimal line diff (LCS) for `tato fix --dry-run`.

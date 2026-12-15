@@ -1,0 +1,187 @@
+# /// script
+# requires-python = ">=3.10"
+# ///
+"""Has a local model write tato with and without the grammar, and counts what the compiler says.
+
+    uv run docs/grammar/measure.py --model coder.gguf --out samples.jsonl     # generate, then report
+    uv run docs/grammar/measure.py --out samples.jsonl                        # report on recorded samples
+
+Needs llama-server (llama.cpp) on PATH. Nothing leaves the machine.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import tempfile
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TATO = ROOT / "target/release/tato"
+PORT = 8177
+
+TASKS = {
+    "clamp": "a function that clamps an Int between a lower and an upper bound, with contracts",
+    "sum_list": "a function that sums a List<Int>",
+    "max_list": "a function that returns the largest element of a List<Int> as an Option<Int>",
+    "count_even": "a function that counts the even numbers in a List<Int>",
+    "fizzbuzz": "a function that returns the FizzBuzz Text for an Int, and a main that prints 1 to 15",
+    "reverse": "a function that reverses a List<Int>",
+    "factorial": "a factorial function with contracts",
+    "gcd": "a function that computes the greatest common divisor of two Ints",
+    "is_prime": "a function that tells whether an Int is prime",
+    "shapes": "a Shape sum type (circle, rectangle, square) and a function for its area",
+    "expr_tree": "a sum type for arithmetic expressions and a function that evaluates one",
+    "safe_divide": "a division function that returns a Result and never divides by zero",
+    "index_of": "a function that finds the index of an Int in a List<Int> as an Option<Int>",
+    "withdraw": "a bank account record and a withdraw function that fails when funds are short",
+    "traffic_light": "a state machine for a traffic light that can be switched off, and a test that drives it",
+    "order": "a state machine for an order that may never ship after it is cancelled, with tests",
+    "door": "a state machine for a door that can be locked only when closed, with tests",
+    "post_total": "a function that posts an order total to a URL, and a pure function that computes the total",
+    "log_list": "a function that prints every element of a List<Text>",
+    "pure_rule": "pricing functions and a rule that keeps them free of network access",
+    "join": "a function that joins a List<Text> with a separator",
+    "binary_search": "a binary search over a sorted List<Int>",
+    "merge": "a function that merges two sorted List<Int> values",
+    "replay": "a function that folds a list of events over a counter",
+    "default": "a function that returns the value in an Option<Int> or a default",
+    "grade": "a function that maps a score from 0 to 100 to a letter grade",
+    "stopwatch": "a function that returns the seconds since a start time, using the clock",
+    "inventory": "an inventory record and a function that removes stock or reports how much is missing",
+    "retry": "a function that posts to a URL and tries again a limited number of times",
+    "temperature": "a sum type for temperatures in Celsius or Fahrenheit and a function that converts to Celsius",
+}
+
+# The fixes were worked out on programs for the tasks above. These are for seeing how they do on others.
+FRESH = {
+    "power": "a function that raises an Int to a non-negative power, with contracts",
+    "average": "a function that returns the average of a List<Int>, or None when it is empty",
+    "contains": "a function that tells whether a List<Text> contains a given Text",
+    "fibonacci": "a function that returns the nth Fibonacci number",
+    "digits_sum": "a function that sums the decimal digits of an Int",
+    "collatz": "a function that counts the Collatz steps from an Int down to 1",
+    "range": "a function that builds the List<Int> from one bound to another",
+    "last": "a function that returns the last element of a List<Text> as an Option<Text>",
+    "partition": "functions that split a List<Int> into the elements below and above a pivot",
+    "lcm": "a function that computes the least common multiple of two Ints",
+    "leap_year": "a function that tells whether a year is a leap year, with tests",
+    "change": "a function that tells how many coins make up an amount, largest first",
+    "vector": "a record for a 2D point and functions to add and scale points",
+    "payment": "a sum type for payment methods (card, cash, transfer) and a function that returns the fee for each",
+    "linked_list": "a recursive sum type for a linked list of Ints and a function that computes its length",
+    "login": "a function that checks a user name and a password and returns a Result with a reason",
+    "transfer": "a function that moves money between two account records and fails when funds are short",
+    "ticket": "a state machine for a support ticket that may never reopen after it is archived, with tests",
+    "elevator": "a state machine for an elevator with doors that never moves with the doors open",
+    "download": "a state machine for a download that can be paused, resumed and cancelled, and a test that drives it",
+    "subscription": "a state machine for a subscription with a trial, active and expired state, and a test",
+    "report": "a function that prints a one-line summary of an order record",
+    "countdown": "a function that prints the numbers from n down to 1",
+    "deadline": "a function that tells whether a deadline has passed, using the clock",
+    "notify": "a function that posts a message to every URL in a List<Text>",
+    "tax_rule": "tax functions and a rule that keeps them free of input and output",
+    "discount": "a function that applies a percentage discount to a price, with contracts and tests",
+    "lookup": "a list of key and value records and a function that finds the value for a key",
+    "scores": "a function that returns the name of the player with the highest score in a list of records",
+    "parse_command": "a function that turns a Text command into a sum type, or an Err for an unknown one",
+}
+
+
+def guide():
+    """The README's language tour, as an agent would be given it, and one whole program."""
+    readme = (ROOT / "README.md").read_text()
+    tour = readme[readme.index("**Types.**") : readme.index("## Diagnostics")]
+    shop = (ROOT / "examples/shop.tato").read_text()
+    return (
+        "You write tato, a small typed language. Answer with one complete tato program and nothing else.\n\n"
+        f"{tour}\nA complete program:\n\n```tato\n{shop}```\n"
+    )
+
+
+def ask(task, seed, grammar, tokens):
+    body = {
+        "messages": [{"role": "system", "content": guide()}, {"role": "user", "content": f"Write {task}."}],
+        "temperature": 0.7,
+        "seed": seed,
+        "max_tokens": tokens,
+        "cache_prompt": True,
+    }
+    if grammar:
+        body["grammar"] = grammar
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{PORT}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=600) as r:
+        choice = json.load(r)["choices"][0]
+    text = choice["message"]["content"]
+    fence = re.search(r"```\w*\n(.*?)(```|\Z)", text, re.S)
+    return {"program": fence.group(1) if fence else text, "finished": choice["finish_reason"] == "stop"}
+
+
+def generate(model, out, tasks, seeds, tokens):
+    gbnf = subprocess.run([TATO, "grammar", "gbnf"], check=True, capture_output=True, text=True).stdout
+    server = subprocess.Popen(
+        ["llama-server", "-m", model, "--port", str(PORT), "-c", "32768", "-np", "4", "-ngl", "99", "--log-disable"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(240):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.5)
+        jobs = [(n, s, c) for s in range(seeds) for n in tasks for c in ("free", "grammar")]
+
+        def run(job):
+            name, seed, condition = job
+            got = ask(tasks[name], seed, gbnf if condition == "grammar" else None, tokens)
+            return {"model": Path(model).stem, "task": name, "seed": seed, "condition": condition, **got}
+
+        with ThreadPoolExecutor(4) as pool, open(out, "w") as f:
+            for rec in pool.map(run, jobs):
+                f.write(json.dumps(rec) + "\n")
+                f.flush()
+    finally:
+        server.terminate()
+
+
+def tato(args, program):
+    with tempfile.NamedTemporaryFile("w", suffix=".tato") as f:
+        f.write(program)
+        f.flush()
+        out = subprocess.run([TATO, *args, f.name], capture_output=True, text=True).stdout
+        return [json.loads(line) for line in out.splitlines() if line.startswith("{")], Path(f.name).read_text()
+
+
+def codes(program):
+    return [d["code"] for d in tato(["check", "--json"], program)[0] if "code" in d]
+
+
+def report(path):
+    recs = [json.loads(line) for line in open(path)]
+    for condition in ("free", "grammar"):
+        rs = [r for r in recs if r["condition"] == condition]
+        done = [r for r in rs if r["finished"]]
+        found = [codes(r["program"]) for r in done]
+        syntax = sum(any(c.startswith("E01") for c in cs) for cs in found)
+        print(f"{condition}: {len(done)} finished of {len(rs)}; {syntax} with syntax errors, {sum(not cs for cs in found)} clean")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--model")
+    p.add_argument("--out", default="samples.jsonl")
+    p.add_argument("--fresh", action="store_true", help="use the second set of tasks")
+    p.add_argument("--seeds", type=int, default=2)
+    p.add_argument("--tokens", type=int, default=900)
+    a = p.parse_args()
+    subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=ROOT, check=True)
+    if a.model:
+        generate(a.model, a.out, FRESH if a.fresh else TASKS, a.seeds, a.tokens)
+    report(a.out)
