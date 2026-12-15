@@ -56,7 +56,7 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 docs(&mut out, &f.doc);
                 let ps: Vec<String> = f.params.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
                 let uses = if f.declared_effects().is_empty() { "pure".to_string() } else { format!("uses {{{}}}", f.declared_effects().join(", ")) };
-                out.push_str(&format!("fn {}({}) -> {}  [{}]\n", f.name, ps.join(", "), f.ret, uses));
+                out.push_str(&format!("{} {}({}) -> {}  [{}]\n", if f.tool { "tool" } else { "fn" }, f.name, ps.join(", "), f.ret, uses));
                 for r in &f.requires {
                     out.push_str(&format!("  requires {}\n", src_of(src, r)));
                 }

@@ -99,11 +99,11 @@ impl Parser {
             }
             let item = match self.peek() {
                 Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
-                Tok::Kw("fn") => Item::Fn(self.fn_decl(doc)?),
+                Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
-                _ => return self.err("an item (`type`, `fn`, `machine`, `rule` or `test`)"),
+                _ => return self.err("an item (`type`, `fn`, `tool`, `machine`, `rule` or `test`)"),
             };
             items.push(item);
         }
@@ -178,7 +178,8 @@ impl Parser {
     }
 
     fn fn_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
-        self.expect_kw("fn")?;
+        let tool = self.is_kw("tool");
+        self.bump();
         let (name, name_span) = self.ident()?;
         self.expect_p("(")?;
         let mut params = vec![];
@@ -224,7 +225,7 @@ impl Parser {
             return self.err("`{` to start the function body");
         }
         let body = self.block()?;
-        Ok(FnDecl { name, name_span, params, ret, uses, requires, ensures, body, doc })
+        Ok(FnDecl { tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
     }
 
     fn ulist(&mut self) -> PResult<Vec<(String, Span)>> {
