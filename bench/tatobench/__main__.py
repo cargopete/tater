@@ -28,7 +28,7 @@ def run(args: argparse.Namespace) -> None:
         "tato_commit": host.tato_commit(),
         "tools": tools.versions(),
     }
-    others: dict[str, float] = {}
+    others: dict[str, host.Load] = {}
     suites = {
         "compile": lambda: compile_suite.measure(tools, scratch / "compile", args.fast),
         "startup": lambda: startup.measure(tools, scratch / "startup", args.fast),
@@ -41,7 +41,8 @@ def run(args: argparse.Namespace) -> None:
             # Scoring recorded programs is not timed, so nothing can disturb it.
             limit = None if name == "authoring" else args.quiet
             result[name], others[name] = host.undisturbed(suites[name], limit, say)
-    result["other_cores_busy"] = others
+    result["other_cores_busy"] = {name: round(load.cores, 2) for name, load in others.items()}
+    result["other_gpu_busy"] = {name: load.gpu and round(load.gpu, 3) for name, load in others.items()}
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / f"{args.name}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n")
     text = report.render(result)
@@ -62,7 +63,9 @@ def main() -> int:
     p = commands.add_parser("run", help="measure, then write a JSON file and a markdown table")
     p.add_argument("--fast", action="store_true", help="a small subset for CI; not for quoting")
     p.add_argument("--only", nargs="+", choices=SUITES, default=SUITES)
-    p.add_argument("--quiet", type=float, metavar="CORES", help="repeat a timed suite until everything else used fewer cores than this meanwhile")
+    p.add_argument(
+        "--quiet", type=float, metavar="CORES", help="repeat a timed suite until everything else used fewer cores than this meanwhile, and hardly any GPU"
+    )
     p.add_argument("--tato", help="tato binary to measure (default: target/release/tato)")
     p.add_argument("--out", type=Path, default=host.ROOT / "out")
     p.add_argument("--name", default="latest", help="file name for the results, without extension")

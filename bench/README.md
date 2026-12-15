@@ -7,7 +7,7 @@ throughput, startup, task spawn, and how often a model writes a program that com
 ./run.sh                       # everything, into out/latest.json and out/latest.md
 ./run.sh --fast                # a small subset: proves the harness works, not for quoting
 ./run.sh --only compile spawn  # some of the suites
-./run.sh --quiet 1             # for quoting: repeats a suite if anything else used a core meanwhile
+./run.sh --quiet 1             # for quoting: repeats a suite if anything else used a core or the GPU meanwhile
 ```
 
 You need Python 3.14, Node 26, Rust, and network access for the first run. `run.sh` installs the pinned
@@ -54,8 +54,9 @@ so a failure belongs to the program and not to the task.
 - **One attempt per cell, one provider.** The intervals are 95% Wilson intervals, and they are wide. Fix
   rounds, cost in money and the speed of the solutions are not measured.
 - **A laptop is a noisy place.** Commands take turns, so a busy minute hits all of them alike, and tables show
-  medians with quartiles. The first paragraph of the results says how many cores everything else on the
-  machine kept busy. `--quiet` decides on that figure alone, never on the timings.
+  medians with quartiles. The first paragraph of the results says how much everything else on the machine
+  kept busy. `--quiet` decides on that alone, never on the timings. It watches the GPU too, because that shares
+  the memory: with a local model answering, node's promise batch took 156 ns instead of 121.
 
 ## Recording a model
 

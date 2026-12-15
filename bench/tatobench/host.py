@@ -10,9 +10,13 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# A desktop drawing itself takes 5 to 10%.
+GPU_CALM = 0.25
 
 
 def ask(*argv: str) -> str | None:
@@ -66,25 +70,53 @@ def busy_ticks() -> int:
     return user + system + nice
 
 
+def gpu_time() -> dict[str, int]:
+    """Nanoseconds of GPU time per client so far. Empty where the system does not say.
+
+    Apple's GPU shares the memory bus, so a model server next door slows allocation-heavy rows without using a core.
+    """
+    if sys.platform != "darwin":
+        return {}
+    clients = ask("ioreg", "-r", "-d", "1", "-w", "0", "-c", "AGXDeviceUserClient") or ""
+    parts = re.split(r"<class AGXDeviceUserClient, id (\w+)", clients)
+    return {who: sum(map(int, re.findall(r'"accumulatedGPUTime"=(\d+)', text))) for who, text in zip(parts[1::2], parts[2::2], strict=True)}
+
+
+@dataclass(frozen=True)
+class Load:
+    cores: float
+    gpu: float | None
+
+    def calm(self, limit: float) -> bool:
+        return self.cores < limit and (self.gpu or 0) < GPU_CALM
+
+    def __str__(self) -> str:
+        return f"{self.cores:.2g} cores" + ("" if self.gpu is None else f" and {self.gpu:.0%} of the GPU")
+
+
 class Neighbours:
-    """How many cores everything else on the machine kept busy, on average, since this was made."""
+    """What everything else on the machine kept busy, on average, since this was made."""
 
     def __init__(self) -> None:
         self.before = self.read()
 
     @staticmethod
-    def read() -> tuple[float, int, float]:
+    def read() -> tuple[dict[str, int], float, int, float]:
+        gpu = gpu_time()
         mine = [resource.getrusage(who) for who in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)]
-        return time.monotonic(), busy_ticks(), sum(u.ru_utime + u.ru_stime for u in mine)
+        return gpu, time.monotonic(), busy_ticks(), sum(u.ru_utime + u.ru_stime for u in mine)
 
-    def cores(self) -> float:
-        (t0, busy0, mine0), (t1, busy1, mine1) = self.before, self.read()
+    def load(self) -> Load:
+        (gpu0, t0, busy0, mine0), (gpu1, t1, busy1, mine1) = self.before, self.read()
         busy = (busy1 - busy0) % 2**32 / os.sysconf("SC_CLK_TCK")
-        return max(0.0, (busy - (mine1 - mine0)) / (t1 - t0))
+        # Client by client: one that exits takes its time with it, and that must not cancel another's work.
+        # A client that came and went in between is missed.
+        gpu = sum(spent - gpu0.get(who, 0) for who, spent in gpu1.items()) / 1e9 / (t1 - t0) if gpu1 else None
+        return Load(max(0.0, (busy - (mine1 - mine0)) / (t1 - t0)), gpu)
 
 
-def undisturbed[T](job: Callable[[], T], limit: float | None, say: Callable[[str], None]) -> tuple[T, float]:
-    """Run `job` until everything else used fewer than `limit` cores meanwhile. Says how many it was.
+def undisturbed[T](job: Callable[[], T], limit: float | None, say: Callable[[str], None]) -> tuple[T, Load]:
+    """Run `job` until everything else used fewer than `limit` cores meanwhile, and hardly any GPU. Says how much it was.
 
     The job's own result plays no part in the decision, so this cannot pick a flattering run.
     """
@@ -94,17 +126,17 @@ def undisturbed[T](job: Callable[[], T], limit: float | None, say: Callable[[str
         while limit is not None and calm < 3:
             before = Neighbours()
             time.sleep(2)
-            cores = before.cores()
-            calm = calm + 1 if cores < limit else 0
+            load = before.load()
+            calm = calm + 1 if load.calm(limit) else 0
             if calm == 0 and not warned:
                 warned = True
-                say(f"waiting: something else is using {cores:.1f} cores")
+                say(f"waiting: something else is using {load}")
         during = Neighbours()
         result = job()
-        cores = during.cores()
-        if limit is None or cores < limit:
-            return result, round(cores, 2)
-        say(f"disturbed: something else used {cores:.1f} cores; once more")
+        load = during.load()
+        if limit is None or load.calm(limit):
+            return result, load
+        say(f"disturbed: something else used {load}; once more")
 
 
 def now() -> str:

@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
+from .host import Load
 from .toolchains import TITLE
 
 Json = dict[str, Any]
@@ -183,13 +184,14 @@ SECTIONS: dict[str, Callable[[Json], str]] = {"compile": compile_section, "start
 
 def render(result: Json) -> str:
     h = result["hardware"]
-    others = ", ".join(f"{cores} during {name}" for name, cores in result["other_cores_busy"].items() if name != "authoring") or "not measured"
+    gpu = result.get("other_gpu_busy", {})
+    others = ", ".join(f"{Load(cores, gpu.get(name))} during {name}" for name, cores in result["other_cores_busy"].items() if name != "authoring")
     clusters = f" ({' + '.join(h['core_clusters'])})" if h["core_clusters"] else ""
     head = [
         f"# tato-bench results{' (fast subset)' if result['fast'] else ''}",
         f"{h['chip']}{f' ({h["model"]})' if h['model'] else ''}, {h['cores']} cores{clusters}, {h['memory_gb']} GB, {h['os']}, {h['arch']}. "
         f"Measured {result['measured_at'][:10]} on tato `{result['tato_commit']}`. Times are medians with the quartiles "
-        f"in brackets. Cores kept busy by everything else on the machine, on average: {others}.",
+        f"in brackets. Kept busy by everything else on the machine, on average: {others or 'not measured'}.",
         ", ".join(v if k != "tokio" else f"tokio {v}" for k, v in versions(result["tools"]).items()) + ".",
     ]
     if result["fast"]:
