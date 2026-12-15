@@ -238,7 +238,7 @@ README as well:
 
 ```sh
 tato grammar gbnf > tato.gbnf
-llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -p "Write a tato program that ..."
+llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -st -n 1000 -p "Write a ..."
 ```
 
 ## Non-goals for v0.1

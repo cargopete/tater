@@ -9,12 +9,12 @@ only one to edit. `tato grammar <format>` derives the others from it, for server
 | `tato.lark` | Lark | llguidance |
 | `tato.structural-tag.json` | XGrammar structural tag: tato in a ` ```tato ` block, anything around it | XGrammar |
 
-With `llama-server -m model.gguf` running, and the README to teach the model the language:
+With `llama-server -m model.gguf --port 8080` running, and the README to teach the model the language:
 
 ```sh
 jq -n --rawfile g docs/grammar/tato.gbnf --rawfile readme README.md '{
   messages: [{role: "system", content: $readme}, {role: "user", content: "Write a tato program that ..."}],
-  grammar: $g
+  grammar: $g, max_tokens: 1000
 }' | curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d @-
 ```
 
@@ -22,7 +22,8 @@ jq -n --rawfile g docs/grammar/tato.gbnf --rawfile readme README.md '{
 
 Whatever the grammar allows, the parser accepts, so a reply that was held to it has no E01xx. That is all: names, types,
 effects, contracts and machines are still for the checker to judge. And it holds for whole replies. One that was cut off
-by a token limit is the beginning of a program, so check `finish_reason`.
+by a token limit is the beginning of a program, so check `finish_reason`. Do set a limit: a model held to a language it
+hardly knows may not find an end by itself.
 
 The other way round, every program can be written, but not in every layout. The exports allow one space or up to three
 line breaks and an indent between tokens, put each item on a line of its own, and have no leading zeros. A model that may

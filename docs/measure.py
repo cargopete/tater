@@ -1,24 +1,28 @@
 # /// script
 # requires-python = ">=3.10"
 # ///
-"""Has a local model write tato with and without the grammar, or repair it with and without fixes, and counts what the
-compiler says about the results.
+"""Has a model write tato with and without the grammar, or repair it with and without fixes, and counts what the compiler
+says about the results.
 
     uv run docs/measure.py --model coder.gguf --out samples.jsonl             # write programs, then report
     uv run docs/measure.py --model coder.gguf --repair --out repairs.jsonl    # repair tests/fixeval, one attempt each
+    uv run docs/measure.py --command "COMMAND" --repair --out repairs.jsonl   # the same with any command that reads a prompt
     uv run docs/measure.py --out samples.jsonl                                # report on recorded samples
 
-Needs llama-server (llama.cpp) on PATH. Nothing leaves the machine.
+--model needs llama-server (llama.cpp) on PATH, and nothing leaves the machine. What a --command does is its own affair.
 """
 
 import argparse
 import json
 import re
+import shlex
 import subprocess
 import tempfile
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,7 +171,18 @@ def repairing():
             }
 
 
-def ask(system, user, tokens, grammar=None, **options):
+def program(reply):
+    fence = re.search(r"```\w*\n(.*?)(```|\Z)", reply, re.S)
+    return fence.group(1) if fence else reply
+
+
+def ask_command(command, system, user, **_):
+    run = subprocess.run(shlex.split(command), input=f"{system}\n\n{user}", capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
+    return {"program": program(run.stdout), "finished": True}
+
+
+def ask_server(tokens, system, user, grammar=None, **options):
     body = {
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "max_tokens": tokens,
@@ -181,12 +196,11 @@ def ask(system, user, tokens, grammar=None, **options):
     )
     with urllib.request.urlopen(req, timeout=600) as r:
         choice = json.load(r)["choices"][0]
-    text = choice["message"]["content"]
-    fence = re.search(r"```\w*\n(.*?)(```|\Z)", text, re.S)
-    return {"program": fence.group(1) if fence else text, "finished": choice["finish_reason"] == "stop"}
+    return {"program": program(choice["message"]["content"]), "finished": choice["finish_reason"] == "stop"}
 
 
-def generate(model, out, jobs, tokens):
+@contextmanager
+def llama_server(model):
     server = subprocess.Popen(
         ["llama-server", "-m", model, "--port", str(PORT), "-c", "32768", "-np", "4", "-ngl", "99", "--log-disable"],
         stdout=subprocess.DEVNULL,
@@ -199,18 +213,20 @@ def generate(model, out, jobs, tokens):
                 break
             except OSError:
                 time.sleep(0.5)
-
-        def run(job):
-            name, seed, condition, question = job
-            got = ask(tokens=tokens, **question)
-            return {"model": Path(model).stem, "task": name, "seed": seed, "condition": condition, **got}
-
-        with ThreadPoolExecutor(4) as pool, open(out, "w") as f:
-            for rec in pool.map(run, jobs):
-                f.write(json.dumps(rec) + "\n")
-                f.flush()
+        yield
     finally:
         server.terminate()
+
+
+def record(model, out, jobs, ask):
+    def run(job):
+        name, seed, condition, question = job
+        return {"model": model, "task": name, "seed": seed, "condition": condition, **ask(**question)}
+
+    with ThreadPoolExecutor(4) as pool, open(out, "w") as f:
+        for rec in pool.map(run, jobs):
+            f.write(json.dumps(rec) + "\n")
+            f.flush()
 
 
 def check(program):
@@ -223,6 +239,13 @@ def check(program):
     return [d for d in map(json.loads, p.stdout.splitlines()) if "code" in d]
 
 
+def gutted(rec):
+    """Does a repair lack an item that the expected one has? An empty file has no errors either."""
+    item = re.compile(r'^\s*(?:fn|type|machine|rule|test)\s+(\w+|"[^"\n]*")', re.M)
+    expected = ROOT / "tests/fixeval" / f"{rec['task']}.fixed.tato"
+    return expected.exists() and not set(item.findall(expected.read_text())) <= set(item.findall(rec["program"]))
+
+
 def report(path):
     recs = [json.loads(line) for line in open(path)]
     for condition in dict.fromkeys(r["condition"] for r in recs):
@@ -230,21 +253,29 @@ def report(path):
         done = [r for r in rs if r["finished"]]
         found = [[d["code"] for d in check(r["program"])] for r in done]
         syntax = sum(any(c.startswith("E01") for c in cs) for cs in found)
-        clean = [r["program"] for r, cs in zip(done, found) if not cs]
-        holes = sum("todo()" in p for p in clean)
-        print(f"{condition}: {len(done)} finished of {len(rs)}; {syntax} with syntax errors, {len(clean)} clean, {holes} of them with a todo()")
+        clean = [r for r, cs in zip(done, found) if not cs]
+        holes, lost = sum("todo()" in r["program"] for r in clean), sum(map(gutted, clean))
+        print(f"{condition}: {len(done)} finished of {len(rs)}, {syntax} with syntax errors, {len(clean)} clean")
+        print(f"    of the clean ones {holes} have a todo() and {lost} lack an item or name it otherwise")
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--model")
+    p.add_argument("--model", help="a GGUF file")
+    p.add_argument("--command", help="reads a prompt on stdin and prints the reply; for --repair only, as it knows no grammar")
     p.add_argument("--out", default="samples.jsonl")
     p.add_argument("--set", type=int, choices=SETS, default=1, help="which set of tasks to use")
     p.add_argument("--repair", action="store_true", help="repair tests/fixeval instead of writing programs")
     p.add_argument("--seeds", type=int, default=2)
     p.add_argument("--tokens", type=int, default=900)
     a = p.parse_args()
+    if a.command and not a.repair:
+        p.error("--command needs --repair")
     subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=ROOT, check=True)
-    if a.model:
-        generate(a.model, a.out, repairing() if a.repair else writing(SETS[a.set], a.seeds), a.tokens)
+    jobs = repairing() if a.repair else writing(SETS[a.set], a.seeds)
+    if a.command:
+        record(a.command, a.out, jobs, partial(ask_command, a.command))
+    elif a.model:
+        with llama_server(a.model):
+            record(Path(a.model).stem, a.out, jobs, partial(ask_server, a.tokens))
     report(a.out)
