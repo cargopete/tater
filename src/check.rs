@@ -203,8 +203,11 @@ impl<'a> Checker<'a> {
                     self.err("E0207", f.name_span, format!("function `{}` is defined more than once or shadows a built-in", f.name));
                     continue;
                 }
-                let params = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
+                let params: Vec<Ty> = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
                 let ret = self.resolve(&f.ret, &type_names);
+                if f.tool {
+                    self.check_tool(f, &params, &ret);
+                }
                 if let Some(u) = &f.uses {
                     for (e, s) in &u.effects {
                         if !EFFECTS.contains(&e.as_str()) {
@@ -361,11 +364,7 @@ impl<'a> Checker<'a> {
             }
             for call in &cx.calls {
                 if let Some(e) = call.effects.first() {
-                    self.err(
-                        "E0402",
-                        call.span,
-                        format!("`{}` clause calls `{}`, which uses `{}`; contracts must be effect-free", kw, call.callee, e),
-                    );
+                    self.err("E0402", call.span, format!("`{}` clause calls `{}`, which uses `{}`; contracts must be effect-free", kw, call.callee, e));
                 }
             }
         }
@@ -386,11 +385,8 @@ impl<'a> Checker<'a> {
                 if declared.contains(e) || !reported.insert(e.clone()) {
                     continue;
                 }
-                let declares = if declared.is_empty() {
-                    "declares no effects".to_string()
-                } else {
-                    format!("declares only `uses {{{}}}`", declared.join(", "))
-                };
+                let declares =
+                    if declared.is_empty() { "declares no effects".to_string() } else { format!("declares only `uses {{{}}}`", declared.join(", ")) };
                 let msg = format!("fn `{}` calls `{}`, which uses `{}`, but `{}` {}", f.name, c.callee, e, f.name, declares);
                 let edit = match &f.uses {
                     None => Edit { span: Span::at(f.ret.span.end), insert: format!(" uses {{{}}}", e) },
@@ -417,6 +413,37 @@ impl<'a> Checker<'a> {
                 d = d.fix(Fix { title: format!("declare the effect on `{}`", f.name), applicability, edits: vec![edit] });
                 self.diags.push(d);
             }
+        }
+    }
+
+    fn check_tool(&mut self, f: &FnDecl, params: &[Ty], ret: &Ty) {
+        if f.doc.is_empty() {
+            self.err("E0701", f.name_span, format!("tool `{}` has no `///` doc; it is the description a model reads to decide when to call it", f.name));
+        }
+        let sites = f.params.iter().zip(params).map(|(p, t)| (format!("parameter `{}`", p.name), p.ty.span, t));
+        for (what, span, ty) in sites.chain(std::iter::once(("the return type".to_string(), f.ret.span, ret))) {
+            if let Some(bad) = self.nested_option(ty, &mut BTreeSet::new()) {
+                self.err(
+                    "E0702",
+                    span,
+                    format!("tool `{}` cannot cross the JSON boundary: {} contains `{}`, whose `None` and `Some` would both encode as null", f.name, what, bad),
+                );
+            }
+        }
+    }
+
+    /// The first `Option<Option<_>>` or `Option<Unit>` reachable from `t`, through record fields and variant payloads.
+    fn nested_option(&self, t: &Ty, seen: &mut BTreeSet<String>) -> Option<Ty> {
+        match t {
+            Ty::Option(inner) if matches!(**inner, Ty::Option(_) | Ty::Unit) => Some(t.clone()),
+            Ty::Option(x) | Ty::List(x) => self.nested_option(x, seen),
+            Ty::Result(a, b) => self.nested_option(a, seen).or_else(|| self.nested_option(b, seen)),
+            Ty::Named(n) if seen.insert(n.clone()) => {
+                let fields = self.records.get(n).into_iter().flatten().map(|(_, t)| t);
+                let payloads = self.sums.get(n).into_iter().flatten().flat_map(|(_, ts)| ts);
+                fields.chain(payloads).find_map(|t| self.nested_option(t, seen))
+            }
+            _ => None,
         }
     }
 
@@ -493,12 +520,8 @@ impl<'a> Checker<'a> {
             if let Some(path) = reach(&n.from.0).get(&n.to.0) {
                 let steps: Vec<String> = path.iter().map(|(ev, to, _)| format!("--{}--> {}", ev, to)).collect();
                 self.diags.push(
-                    Diag::new(
-                        "E0505",
-                        n.span,
-                        format!("`never {} ~> {}` is violated by the path {} {}", n.from.0, n.to.0, n.from.0, steps.join(" ")),
-                    )
-                    .note("the path starts with this transition", path[0].2),
+                    Diag::new("E0505", n.span, format!("`never {} ~> {}` is violated by the path {} {}", n.from.0, n.to.0, n.from.0, steps.join(" ")))
+                        .note("the path starts with this transition", path[0].2),
                 );
             }
         }
@@ -854,7 +877,11 @@ impl<'a> Checker<'a> {
             "text.len" => (vec![Ty::Text], Ty::Int, None),
             _ => {
                 self.args(e, &full, args, &[], env, cx);
-                self.err("E0202", e.span, format!("unknown host binding `{}`; available: io.print, net.post, time.now, list.len, list.get, list.push, text.from_int, text.len", full));
+                self.err(
+                    "E0202",
+                    e.span,
+                    format!("unknown host binding `{}`; available: io.print, net.post, time.now, list.len, list.get, list.push, text.from_int, text.len", full),
+                );
                 return Ty::Unknown;
             }
         };
@@ -919,25 +946,21 @@ impl<'a> Checker<'a> {
                             let pat = if fs.is_empty() { v.clone() } else { format!("{}({})", v, vec!["_"; fs.len()].join(", ")) };
                             ins.push_str(&format!(",\n{}{} => todo()", indent, pat));
                         }
-                        self.diags.push(
-                            Diag::new("E0204", scrut.span, format!("non-exhaustive match on `{}`: missing {}", st, names.join(", "))).fix(Fix {
-                                title: "add the missing arms".into(),
-                                applicability: Applicability::Suggested,
-                                edits: vec![Edit { span: Span::at(last.span.end), insert: ins }],
-                            }),
-                        );
+                        self.diags.push(Diag::new("E0204", scrut.span, format!("non-exhaustive match on `{}`: missing {}", st, names.join(", "))).fix(Fix {
+                            title: "add the missing arms".into(),
+                            applicability: Applicability::Suggested,
+                            edits: vec![Edit { span: Span::at(last.span.end), insert: ins }],
+                        }));
                     }
                 }
                 None => {
                     let last = &arms.last().unwrap().body;
                     let indent = self.indent_of(arms.last().unwrap().pat.span().start);
-                    self.diags.push(
-                        Diag::new("E0204", scrut.span, format!("non-exhaustive match on `{}`: add a `_` arm", st)).fix(Fix {
-                            title: "add a `_` arm".into(),
-                            applicability: Applicability::Suggested,
-                            edits: vec![Edit { span: Span::at(last.span.end), insert: format!(",\n{}_ => todo()", indent) }],
-                        }),
-                    );
+                    self.diags.push(Diag::new("E0204", scrut.span, format!("non-exhaustive match on `{}`: add a `_` arm", st)).fix(Fix {
+                        title: "add a `_` arm".into(),
+                        applicability: Applicability::Suggested,
+                        edits: vec![Edit { span: Span::at(last.span.end), insert: format!(",\n{}_ => todo()", indent) }],
+                    }));
                 }
             }
         }
@@ -967,8 +990,7 @@ type Graph = BTreeMap<String, (Vec<String>, BTreeSet<String>, BTreeSet<String>)>
 
 /// eff(f) = declared(f) ∪ host(f) ∪ ⋃ eff(callee), to a fixpoint.
 fn transitive_effects(graph: &Graph) -> BTreeMap<String, BTreeSet<String>> {
-    let mut eff: BTreeMap<String, BTreeSet<String>> =
-        graph.iter().map(|(k, (_, h, d))| (k.clone(), h.union(d).cloned().collect())).collect();
+    let mut eff: BTreeMap<String, BTreeSet<String>> = graph.iter().map(|(k, (_, h, d))| (k.clone(), h.union(d).cloned().collect())).collect();
     loop {
         let mut changed = false;
         for (k, (callees, _, _)) in graph {

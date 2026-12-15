@@ -77,9 +77,7 @@ impl Diag {
 
 /// Deterministic order: by start byte, then end byte, then code, then message.
 pub fn sort_diags(diags: &mut Vec<Diag>) {
-    diags.sort_by(|a, b| {
-        (a.span.start, a.span.end, a.code, &a.message).cmp(&(b.span.start, b.span.end, b.code, &b.message))
-    });
+    diags.sort_by(|a, b| (a.span.start, a.span.end, a.code, &a.message).cmp(&(b.span.start, b.span.end, b.code, &b.message)));
     diags.dedup_by(|a, b| a.code == b.code && a.span == b.span && a.message == b.message);
 }
 
@@ -164,10 +162,7 @@ impl LineMap {
     pub fn jspan(&self, s: Span) -> JSpan {
         let (l1, c1) = self.line_col(s.start);
         let (l2, c2) = self.line_col(s.end);
-        JSpan {
-            start: JPos { line: l1, col: c1, byte: s.start },
-            end: JPos { line: l2, col: c2, byte: s.end },
-        }
+        JSpan { start: JPos { line: l1, col: c1, byte: s.start }, end: JPos { line: l2, col: c2, byte: s.end } }
     }
 }
 
@@ -201,11 +196,7 @@ pub fn render_json(diags: &[Diag], file: &str, src: &str) -> String {
         out.push_str(&serde_json::to_string(&to_json(d, file, &lm)).unwrap());
         out.push('\n');
     }
-    out.push_str(&format!(
-        "{{\"summary\":{{\"errors\":{},\"warnings\":0,\"ok\":{}}}}}\n",
-        diags.len(),
-        diags.is_empty()
-    ));
+    out.push_str(&format!("{{\"summary\":{{\"errors\":{},\"warnings\":0,\"ok\":{}}}}}\n", diags.len(), diags.is_empty()));
     out
 }
 

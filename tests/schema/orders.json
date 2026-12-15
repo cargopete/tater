@@ -1,0 +1,230 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Look up an order by id. Read-only.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "lookup_order",
+      "outputSchema": {
+        "$defs": {
+          "Line": {
+            "additionalProperties": false,
+            "description": "One line of an order: a SKU and how many were bought.",
+            "properties": {
+              "qty": {
+                "type": "integer"
+              },
+              "sku": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sku",
+              "qty"
+            ],
+            "type": "object"
+          },
+          "Shipment": {
+            "description": "Where a parcel is. Refunds are only quoted for delivered orders.",
+            "enum": [
+              "Placed",
+              "Packed",
+              "Shipped",
+              "Delivered",
+              "Returned"
+            ],
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "An order as support sees it.",
+        "properties": {
+          "customer": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/$defs/Line"
+            },
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/$defs/Shipment"
+          }
+        },
+        "required": [
+          "id",
+          "customer",
+          "lines",
+          "status"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Quote a refund for some lines of an order at a unit price in cents.\nRefunds over 50000 cents are refused so that a human handles them.",
+      "inputSchema": {
+        "$defs": {
+          "Line": {
+            "additionalProperties": false,
+            "description": "One line of an order: a SKU and how many were bought.",
+            "properties": {
+              "qty": {
+                "type": "integer"
+              },
+              "sku": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sku",
+              "qty"
+            ],
+            "type": "object"
+          },
+          "Order": {
+            "additionalProperties": false,
+            "description": "An order as support sees it.",
+            "properties": {
+              "customer": {
+                "type": "string"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "lines": {
+                "items": {
+                  "$ref": "#/$defs/Line"
+                },
+                "type": "array"
+              },
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "$ref": "#/$defs/Shipment"
+              }
+            },
+            "required": [
+              "id",
+              "customer",
+              "lines",
+              "status"
+            ],
+            "type": "object"
+          },
+          "Shipment": {
+            "description": "Where a parcel is. Refunds are only quoted for delivered orders.",
+            "enum": [
+              "Placed",
+              "Packed",
+              "Shipped",
+              "Delivered",
+              "Returned"
+            ],
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/$defs/Line"
+            },
+            "type": "array"
+          },
+          "order": {
+            "$ref": "#/$defs/Order"
+          },
+          "unit_cents": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order",
+          "lines",
+          "unit_cents"
+        ],
+        "type": "object"
+      },
+      "name": "quote_refund",
+      "outputSchema": {
+        "additionalProperties": false,
+        "description": "A refund the agent may offer, in cents.",
+        "properties": {
+          "cents": {
+            "type": "integer"
+          },
+          "order_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_id",
+          "cents"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "description": "Add a note to the order's support thread.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_id",
+          "note"
+        ],
+        "type": "object"
+      },
+      "name": "add_note"
+    }
+  ]
+}

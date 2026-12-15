@@ -11,11 +11,7 @@ fn root() -> PathBuf {
 }
 
 fn files(dir: &str, ext: &str) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = fs::read_dir(root().join(dir))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == ext))
-        .collect();
+    let mut v: Vec<PathBuf> = fs::read_dir(root().join(dir)).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == ext)).collect();
     v.sort();
     v
 }
@@ -158,10 +154,7 @@ fn machine_never_violated() {
 fn machine_unreachable_and_stuck_states() {
     let d = check_source(&golden("unreachable_state.tato")).1;
     assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), vec!["E0501", "E0501"]);
-    assert_eq!(
-        codes("machine M {\n states A, B, C\n initial A\n final C\n on go: A -> B\n on end: A -> C\n}"),
-        vec!["E0502"]
-    );
+    assert_eq!(codes("machine M {\n states A, B, C\n initial A\n final C\n on go: A -> B\n on end: A -> C\n}"), vec!["E0502"]);
 }
 
 #[test]
@@ -279,11 +272,7 @@ fn fix_round_trip_for_every_safe_fix() {
     for p in files("tests/golden", "tato") {
         let src = fs::read_to_string(&p).unwrap();
         let (_, d) = check_source(&src);
-        let safe: Vec<&str> = d
-            .iter()
-            .filter(|d| d.fixes.iter().any(|f| f.applicability == Applicability::Safe))
-            .map(|d| d.code)
-            .collect();
+        let safe: Vec<&str> = d.iter().filter(|d| d.fixes.iter().any(|f| f.applicability == Applicability::Safe)).map(|d| d.code).collect();
         if safe.is_empty() {
             continue;
         }
@@ -324,12 +313,12 @@ fn every_code_has_an_explain_page() {
         assert!(c.text.len() > 40 && !c.slug.is_empty());
         let r = tato::explain::render(c.code).unwrap();
         // docs/explain/<code>.md mirrors the embedded text exactly.
-        let doc = fs::read_to_string(root().join("docs/explain").join(format!("{}.md", c.code)))
-            .unwrap_or_else(|_| panic!("missing docs/explain/{}.md", c.code));
+        let doc =
+            fs::read_to_string(root().join("docs/explain").join(format!("{}.md", c.code))).unwrap_or_else(|_| panic!("missing docs/explain/{}.md", c.code));
         assert_eq!(doc, r, "docs/explain/{}.md is stale; regenerate with `tato explain {}`", c.code, c.code);
         // code ranges
         let range = &c.code[..3];
-        assert!(["E01", "E02", "E03", "E04", "E05", "E06"].contains(&range));
+        assert!(["E01", "E02", "E03", "E04", "E05", "E06", "E07"].contains(&range));
     }
 }
 

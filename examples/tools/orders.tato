@@ -1,0 +1,77 @@
+/// Where a parcel is. Refunds are only quoted for delivered orders.
+machine Shipment {
+  states Placed, Packed, Shipped, Delivered, Returned
+  initial Placed
+  final Returned
+  on pack: Placed -> Packed
+  on ship: Packed -> Shipped
+  on deliver: Shipped -> Delivered
+  on send_back: Delivered -> Returned
+  never Returned ~> Shipped
+}
+
+/// One line of an order: a SKU and how many were bought.
+type Line = { sku: Text, qty: Int }
+
+/// An order as support sees it.
+type Order = { id: Int, customer: Text, lines: List<Line>, status: Shipment, note: Option<Text> }
+
+/// A refund the agent may offer, in cents.
+type Refund = { order_id: Int, cents: Int }
+
+/// Why no refund can be quoted. NotDelivered(status), OverLimit(cents, limit).
+type Refusal = NotDelivered(Shipment) | OverLimit(Int, Int) | NothingToRefund
+
+/// Look up an order by id. Read-only.
+tool lookup_order(id: Int) -> Result<Order, Text>
+  requires id > 0
+{
+  if id == 1001 {
+    Ok(Order { id: 1001, customer: "ada@example.com", lines: [Line { sku: "KETTLE-2L", qty: 1 }, Line { sku: "MUG", qty: 4 }], status: Delivered, note: None })
+  } else {
+    Err("no order " + text.from_int(id))
+  }
+}
+
+/// Quote a refund for some lines of an order at a unit price in cents.
+/// Refunds over 50000 cents are refused so that a human handles them.
+tool quote_refund(order: Order, lines: List<Line>, unit_cents: Int) -> Result<Refund, Refusal>
+  requires unit_cents >= 0
+{
+  let cents = total_qty(lines, 0) * unit_cents;
+  match order.status {
+    Delivered => if cents == 0 {
+      Err(NothingToRefund)
+    } else {
+      if cents > 50000 { Err(OverLimit(cents, 50000)) } else { Ok(Refund { order_id: order.id, cents: cents }) }
+    },
+    _ => Err(NotDelivered(order.status))
+  }
+}
+
+/// Add a note to the order's support thread.
+tool add_note(order_id: Int, note: Text) -> Result<Unit, Text> uses {net}
+  requires text.len(note) > 0
+{
+  net.post("https://support.example/orders/notes", note)
+}
+
+/// Total quantity across lines, from index i.
+fn total_qty(lines: List<Line>, i: Int) -> Int {
+  match list.get(lines, i) {
+    Some(l) => l.qty + total_qty(lines, i + 1),
+    None => 0
+  }
+}
+
+test "a delivered order gets a refund quote" {
+  let o = lookup_order(1001)?;
+  assert(quote_refund(o, [Line { sku: "MUG", qty: 2 }], 900) == Ok(Refund { order_id: 1001, cents: 1800 }))
+}
+
+test "large refunds and undelivered orders are refused" {
+  let o = lookup_order(1001)?;
+  assert(quote_refund(o, o.lines, 20000) == Err(OverLimit(100000, 50000)));
+  let packed = Order { id: o.id, customer: o.customer, lines: o.lines, status: Packed, note: o.note };
+  assert(quote_refund(packed, o.lines, 100) == Err(NotDelivered(Packed)))
+}
