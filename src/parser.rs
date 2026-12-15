@@ -21,9 +21,6 @@ impl Parser {
     fn peek(&self) -> &Tok {
         &self.toks[self.pos].tok
     }
-    fn peek_at(&self, n: usize) -> &Tok {
-        &self.toks[(self.pos + n).min(self.toks.len() - 1)].tok
-    }
     fn span(&self) -> Span {
         self.toks[self.pos].span
     }
@@ -503,7 +500,7 @@ impl Parser {
             }
             Tok::UIdent(n) => {
                 self.bump();
-                if !ns && self.is_p("{") && matches!(self.peek_at(1), Tok::Ident(_)) && self.peek_at(2) == &Tok::Punct(":") {
+                if !ns && self.is_p("{") {
                     self.bump();
                     let mut fields = vec![];
                     loop {

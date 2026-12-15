@@ -1,0 +1,58 @@
+/* The tato v0.1 grammar, in W3C-style EBNF. This file is the source: `tato grammar` derives the GBNF, Lark and
+   structural-tag exports from it, and tests/grammar.rs holds it to src/parser.rs in both directions.
+
+   lowercase names are syntax rules and read tokens. Whitespace may stand between any two tokens, and must where
+   the two would otherwise lex as one (`let x`, `List<Int> =`). There is no comment token.
+   UPPERCASE names are tokens and read characters. */
+
+program      ::= item*
+item         ::= DOC item | type_decl | fn_decl | machine_decl | rule_decl | test_decl
+
+type_decl    ::= "type" UIDENT "=" ( "{" field ( "," field )* ","? "}" | variant ( "|" variant )* )
+field        ::= IDENT ":" type
+variant      ::= UIDENT ( "(" type ( "," type )* ")" )?
+type         ::= UIDENT ( "<" type ( "," type )* ">" )?
+
+fn_decl      ::= "fn" IDENT "(" ( field ( "," field )* )? ")" "->" type uses? contract* block
+uses         ::= "uses" "{" ( IDENT ( "," IDENT )* )? "}"
+contract     ::= ( "requires" | "ensures" ) head
+
+machine_decl ::= "machine" UIDENT "{" "states" states "initial" UIDENT "final" states ( transition | never )* "}"
+states       ::= UIDENT ( "," UIDENT )*
+transition   ::= "on" IDENT ":" UIDENT "->" UIDENT
+never        ::= "never" UIDENT "~>" UIDENT
+
+rule_decl    ::= "rule" STRING ":" "forbid" "effect" IDENT "in" STRING
+test_decl    ::= "test" STRING block
+
+/* A block is its last expression; `{ f(); }` is not a block, `{ f(); () }` is. */
+block        ::= "{" statement* expr "}"
+statement    ::= "let" IDENT ( ":" type )? "=" expr ";" | expr ";"
+
+/* Binary operators are left-associative. Loosest to tightest: ||, &&, == !=, < <= > >=, + -, * /.
+   `if` and `match` are not operands: parenthesise them. */
+expr         ::= if_expr | match_expr | unary ( binop unary )*
+binop        ::= "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/"
+unary        ::= ( "!" | "-" ) unary | ( record | atom ) suffix*
+suffix       ::= "(" ( expr ( "," expr )* )? ")" | "." ( IDENT | UIDENT ) | "?"
+atom         ::= INT | STRING | "true" | "false" | IDENT | UIDENT | "(" expr? ")" | "[" ( expr ( "," expr )* ","? )? "]" | block
+record       ::= UIDENT "{" field_init ( "," field_init )* ","? "}"
+field_init   ::= IDENT ":" expr
+
+/* A head is an expression that a `{` follows, so a record literal in it needs parentheses. */
+head         ::= if_expr | match_expr | head_unary ( binop head_unary )*
+head_unary   ::= ( "!" | "-" ) head_unary | atom suffix*
+
+if_expr      ::= "if" head block "else" ( if_expr | block )
+match_expr   ::= "match" head "{" arm ( "," arm )* ","? "}"
+arm          ::= pattern "=>" expr
+pattern      ::= "_" | UIDENT ( "(" binding ( "," binding )* ")" )?
+binding      ::= "_" | IDENT
+
+/* Tokens. Two rules EBNF cannot say: an IDENT is never a keyword or a lone `_`, and an INT is at most
+   9223372036854775807. The exports encode both. */
+IDENT        ::= [a-z_] [a-z0-9_]*
+UIDENT       ::= [A-Z] [A-Za-z0-9]*
+INT          ::= [0-9]+
+STRING       ::= "\"" ( [^"\\\n] | "\\" [nt"\\] )* "\""
+DOC          ::= "///" [^\n]* "\n"

@@ -10,6 +10,7 @@ usage:
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file> [--dry-run]    apply all `safe` fixes in place (or print a diff)
+  tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -31,6 +32,18 @@ fn main() -> ExitCode {
             None => {
                 eprintln!("unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules", arg);
                 ExitCode::from(1)
+            }
+        };
+    }
+    if *cmd == "grammar" {
+        return match tato::grammar::export(arg) {
+            Some(g) => {
+                print!("{}", g);
+                ExitCode::SUCCESS
+            }
+            None => {
+                eprintln!("unknown grammar format `{}`; formats are {}", arg, tato::grammar::FORMATS.join(", "));
+                ExitCode::from(2)
             }
         };
     }

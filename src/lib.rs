@@ -4,6 +4,7 @@ pub mod ast;
 pub mod check;
 pub mod diag;
 pub mod explain;
+pub mod grammar;
 pub mod interp;
 pub mod lexer;
 pub mod parser;
