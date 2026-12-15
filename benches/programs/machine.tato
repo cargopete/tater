@@ -1,0 +1,39 @@
+/// A vending machine fed by a pseudo-random stream of events: enums and matches.
+type Event = Coin | Push | Kick
+
+machine Vend {
+  states Idle, Paid, Vending, Broken
+  initial Idle
+  final Broken
+  on pay: Idle -> Paid
+  on push: Paid -> Vending
+  on done: Vending -> Idle
+  on kick: Idle -> Broken
+}
+
+fn mod(a: Int, b: Int) -> Int requires b > 0 { a - a / b * b }
+
+fn event(seed: Int) -> Event {
+  let r = mod(seed / 64, 8);
+  if r < 4 { Coin } else { if r < 7 { Push } else { Kick } }
+}
+
+fn step(s: Vend, e: Event) -> Vend {
+  match s {
+    Idle => match e { Coin => Paid, _ => Idle },
+    Paid => match e { Push => Vending, Kick => Idle, Coin => Paid },
+    Vending => Idle,
+    Broken => Broken
+  }
+}
+
+fn play(left: Int, seed: Int, s: Vend, sold: Int) -> Int {
+  if left == 0 { sold } else {
+    let next = step(s, event(seed));
+    play(left - 1, mod(seed * 1103515245 + 12345, 2147483648), next, if next == Vending { sold + 1 } else { sold })
+  }
+}
+
+fn games(n: Int, acc: Int) -> Int { if n == 0 { acc } else { games(n - 1, acc + play(1000, n, Idle, 0)) } }
+
+fn main() -> Int { games(50, 0) }

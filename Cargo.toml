@@ -5,9 +5,24 @@ edition = "2021"
 description = "tato: a small agent-first language (checker + interpreter)"
 license = "MIT"
 
+[features]
+default = ["tots"]
+# `tato run --jit`: the Cranelift backend. Opt-in while it is a spike: it needs rustc 1.97, and takes a clean release
+# build from 6 s to 34 s.
+jit = ["dep:cranelift-codegen", "dep:cranelift-frontend", "dep:cranelift-jit", "dep:cranelift-module", "dep:cranelift-native"]
+# `tato::tots`: the green-task runtime.
+tots = ["dep:bumpalo", "dep:crossbeam-deque"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+bumpalo = { version = "3", optional = true }
+cranelift-codegen = { version = "0.138", optional = true }
+cranelift-frontend = { version = "0.138", optional = true }
+cranelift-jit = { version = "0.138", optional = true }
+cranelift-module = { version = "0.138", optional = true }
+cranelift-native = { version = "0.138", optional = true }
+crossbeam-deque = { version = "0.8", optional = true }
 
 [[bin]]
 name = "tato"
@@ -37,5 +52,18 @@ path = "examples/demos/million-tots/main.rs"
 name = "tato"
 path = "src/lib.rs"
 
+# Both only for `benches/tots.rs`: peak memory, and something to compare with.
 [dev-dependencies]
+libc = "0.2"
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
 jsonschema = { version = "0.66", default-features = false }
+
+[[bench]]
+name = "jit"
+harness = false
+required-features = ["jit"]
+
+[[bench]]
+name = "tots"
+harness = false
+required-features = ["jit", "tots"]

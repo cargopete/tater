@@ -1,0 +1,10 @@
+/// Trial division: a tight loop with a division in it.
+fn has_factor(n: Int, d: Int) -> Bool {
+  if d * d > n { false } else { if n - n / d * d == 0 { true } else { has_factor(n, d + 1) } }
+}
+
+fn count(n: Int, found: Int) -> Int {
+  if n < 2 { found } else { count(n - 1, if has_factor(n, 2) { found } else { found + 1 }) }
+}
+
+fn main() -> Int { count(9000, 0) }

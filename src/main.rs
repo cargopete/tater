@@ -9,15 +9,16 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
-  tato run <file>                check, then run `main` with contracts enabled
-  tato test <file> [--json]      check, then run every `test` block
+  tato run <file> [--jit]        check, then run `main` with contracts enabled
+  tato test <file> [--json] [--jit]
+                                 check, then run every `test` block
+  tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file>                apply every `safe` fix in place, until none is left
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
       [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
-  tato fix <file> [--dry-run]    apply all `safe` fixes in place (or print a diff)
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
 
@@ -161,7 +162,7 @@ fn main() -> ExitCode {
             }
             exit
         }
-        "view" | "run" | "test" | "schema" | "call" if !diags.is_empty() => {
+        "view" | "run" | "test" | "jit" | "schema" | "call" if !diags.is_empty() => {
             report(&diags);
             ExitCode::from(1)
         }
@@ -169,6 +170,7 @@ fn main() -> ExitCode {
             print!("{}", tato::view::render(&src, items.as_ref().unwrap(), has("--mermaid")));
             ExitCode::SUCCESS
         }
+        "jit" => jit_report(&file, &src, &items.unwrap()),
         "schema" => {
             println!("{}", serde_json::to_string_pretty(&tato::tool_schemas(items.as_ref().unwrap())).unwrap());
             ExitCode::SUCCESS
@@ -206,8 +208,10 @@ fn main() -> ExitCode {
         }
         "run" => {
             let items = items.unwrap();
+            let native = if has("--jit") { compile(&src, &items) } else { None };
             let mut it = tato::interp::Interp::new(&src, &items);
             it.echo = true;
+            it.native = native.as_deref();
             match it.run_main() {
                 Ok(v) => {
                     if v != tato::interp::Value::Unit {
@@ -223,7 +227,8 @@ fn main() -> ExitCode {
         }
         "test" => {
             let items = items.unwrap();
-            let results = tato::run_tests(&src, &items);
+            let native = if has("--jit") { compile(&src, &items) } else { None };
+            let results = tato::run_tests_with(&src, &items, native.as_deref());
             let lm = LineMap::new(&src);
             let failed = results.iter().filter(|r| r.result.is_err()).count();
             let passed = results.len() - failed;
@@ -260,4 +265,55 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// Without native code the program still runs, on the interpreter, so this only warns.
+#[cfg(feature = "jit")]
+fn compile(src: &str, items: &[tato::ast::Item]) -> Option<Box<dyn tato::interp::Native>> {
+    match tato::jit::Jit::compile(src, items) {
+        Ok(j) => Some(Box::new(j)),
+        Err(e) => {
+            eprintln!("warning: --jit is unavailable, using the interpreter: {}", e);
+            None
+        }
+    }
+}
+
+#[cfg(not(feature = "jit"))]
+const NO_JIT: &str = "this tato was built without it (`cargo build --release --features jit`)";
+
+#[cfg(not(feature = "jit"))]
+fn compile(_: &str, _: &[tato::ast::Item]) -> Option<Box<dyn tato::interp::Native>> {
+    eprintln!("warning: --jit is unavailable, using the interpreter: {}", NO_JIT);
+    None
+}
+
+#[cfg(feature = "jit")]
+fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
+    let j = match tato::jit::Jit::compile(src, items) {
+        Ok(j) => j,
+        Err(e) => {
+            eprintln!("cannot compile {}: {}", file, e);
+            return ExitCode::from(1);
+        }
+    };
+    let lm = LineMap::new(src);
+    let report = j.report();
+    for f in &report {
+        match &f.native {
+            Ok(size) => println!("native  {} ({} bytes)", f.name, size),
+            Err((span, why)) => {
+                let (line, col) = lm.line_col(span.start);
+                println!("interp  {}: {} ({}:{}:{})", f.name, why, file, line, col);
+            }
+        }
+    }
+    println!("{} of {} functions compile to native code", report.iter().filter(|f| f.native.is_ok()).count(), report.len());
+    ExitCode::SUCCESS
+}
+
+#[cfg(not(feature = "jit"))]
+fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
+    eprintln!("no JIT: {}", NO_JIT);
+    ExitCode::from(2)
 }

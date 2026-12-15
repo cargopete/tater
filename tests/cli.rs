@@ -168,3 +168,19 @@ fn fix_leaves_suggested_fixes_alone() {
     assert!(err.contains("2 diagnostic(s) remain"));
     let _ = std::fs::remove_dir_all(p.parent().unwrap());
 }
+
+/// `--jit` never changes what a program does, not even when there is no JIT.
+#[test]
+#[cfg(not(feature = "jit"))]
+fn jit_without_the_feature() {
+    for command in ["run", "test"] {
+        let (c, out, _) = tato(&[command, "examples/shop.tato"]);
+        let (c_jit, out_jit, err) = tato(&[command, "--jit", "examples/shop.tato"]);
+        assert_eq!((c, &out), (c_jit, &out_jit));
+        assert!(err.contains("--jit is unavailable, using the interpreter"), "{}", err);
+        assert!(err.contains("--features jit"), "{}", err);
+    }
+    let (c, out, err) = tato(&["jit", "examples/shop.tato"]);
+    assert_eq!((c, out.as_str()), (2, ""));
+    assert!(err.contains("--features jit"), "{}", err);
+}

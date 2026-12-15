@@ -60,6 +60,20 @@ pub enum Ctrl {
 
 type R = Result<Value, Ctrl>;
 
+/// A call may be made with at most this many already active.
+pub const MAX_DEPTH: usize = 10_000;
+
+pub(crate) fn too_deep() -> String {
+    format!("recursion is too deep (more than {} calls)", MAX_DEPTH)
+}
+
+/// Compiled functions the interpreter can call instead of evaluating them itself.
+pub trait Native: Sync {
+    /// Runs `name` with contracts on, or returns `None` if it is not compiled. `depth` is the number of calls already
+    /// active, and `call_span` is where diagnostics about the call itself point.
+    fn call(&self, name: &str, args: &[Value], depth: usize, call_span: Span) -> Option<Result<Value, Diag>>;
+}
+
 pub struct Interp<'a> {
     src: &'a str,
     fns: HashMap<String, &'a FnDecl>,
@@ -67,13 +81,16 @@ pub struct Interp<'a> {
     pub output: Vec<String>,
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
+    pub native: Option<&'a dyn Native>,
     depth: usize,
 }
 
-/// Deep recursion is the only loop in tato, so evaluate on a thread with a large stack.
+/// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
+pub(crate) const STACK: usize = 1 << 30;
+
 fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|s| {
-        std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, f).expect("spawn interpreter thread").join().expect("interpreter thread panicked")
+        std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, f).expect("spawn interpreter thread").join().expect("interpreter thread panicked")
     })
 }
 
@@ -96,7 +113,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -163,8 +180,11 @@ impl<'a> Interp<'a> {
     }
 
     fn call_fn(&mut self, f: &'a FnDecl, args: Vec<Value>, call_span: Span) -> R {
-        if self.depth > 10_000 {
-            return Err(fail("E0406", call_span, "recursion is too deep (more than 10000 calls)"));
+        if let Some(r) = self.native.and_then(|n| n.call(&f.name, &args, self.depth, call_span)) {
+            return r.map_err(Ctrl::Fail);
+        }
+        if self.depth > MAX_DEPTH {
+            return Err(fail("E0406", call_span, too_deep()));
         }
         let mut env: Vec<(String, Value)> = f.params.iter().map(|p| p.name.clone()).zip(args).collect();
         let shown: Vec<String> = env.iter().map(|(k, v)| format!("{} = {}", k, v.debug())).collect();

@@ -141,24 +141,29 @@ cargo build --release
 ./target/release/tato check tests/golden/shop.tato --json   # NDJSON diagnostics
 ./target/release/tato fix   tests/golden/shop.tato --dry-run
 ./target/release/tato explain E0301
-cargo test                                            # the whole suite
+cargo test --all-features                             # the whole suite, with the JIT's
 ```
 
 | Command | Does |
 |---|---|
 | `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
-| `tato run <file>` | Check, then run `main` with contracts enabled |
-| `tato test <file> [--json]` | Check, then run every `test` block |
+| `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
+| `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
+| `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
-| `tato fix <file> [--dry-run]` | Apply all `safe` fixes in place, repeating until none are left (`--dry-run` prints a diff) |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
+
+`--jit` is a spike, and only there if you build with `--features jit`. It compiles functions over
+`Int`, `Bool` and payload-free enums, and interprets the rest; output and diagnostics are the same
+either way. [docs/jit-and-tots.md](docs/jit-and-tots.md) says what it covers, what it costs and what
+is missing, and the same for the runtime for tots that is being built next to it.
 
 ## Language tour
 
@@ -361,11 +366,13 @@ src/repair.rs  fixes for syntax errors src/check/      fixits.rs: fixes for what
 src/recover.rs tries them, all errors  src/fix.rs      applies them
 src/grammar.rs grammar exports         docs/grammar/   the grammar and its exports
 src/lib.rs     check/fix/test API      src/main.rs     CLI
+src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
-tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, golden/, runtime/,
+benches/       jit.rs, tots.rs: plain programs that print what they measured and on what machine
+tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```

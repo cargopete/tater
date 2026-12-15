@@ -1,0 +1,13 @@
+/// Every call checks a precondition and a postcondition.
+fn gcd(a: Int, b: Int) -> Int
+  requires a > 0 && b >= 0
+  ensures result > 0 && a - a / result * result == 0
+{ if b == 0 { a } else { gcd(b, a - a / b * b) } }
+
+fn coprime(a: Int, b: Int, acc: Int) -> Int {
+  if b == 0 { acc } else { coprime(a, b - 1, if gcd(a, b) == 1 { acc + 1 } else { acc }) }
+}
+
+fn pairs(a: Int, acc: Int) -> Int { if a == 0 { acc } else { pairs(a - 1, acc + coprime(a, a, 0)) } }
+
+fn main() -> Int { pairs(250, 0) }
