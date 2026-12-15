@@ -1,0 +1,10 @@
+fn lcm(a: Int, b: Int) -> Int
+  requires a > 0
+  requires b > 0
+{
+  a * b / gcd(a, b)
+}
+
+fn gcd(x: Int, y: Int) -> Int {
+  if y == 0 { x } else { gcd(y, x - x / y * y) }
+}

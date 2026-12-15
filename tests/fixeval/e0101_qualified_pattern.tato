@@ -1,0 +1,8 @@
+type Day = Mon | Sun
+
+fn rest(d: Day) -> Bool {
+  match d {
+    Day.Sun => true,
+    Day::Mon => false
+  }
+}

@@ -1,0 +1,4 @@
+fn outer(n: Int) -> Int {
+  fn inner(m: Int) -> Int { m + 1 }
+  inner(n)
+}

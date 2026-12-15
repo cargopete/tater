@@ -1,0 +1,4 @@
+fn size(xs: List<Int>) -> Int {
+  let n: Text = text.from_int(list.len(xs));
+  1
+}

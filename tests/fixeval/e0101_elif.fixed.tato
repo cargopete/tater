@@ -1,0 +1,3 @@
+fn grade(n: Int) -> Text {
+  if n > 89 { "A" } else if n > 79 { "B" } else { "C" }
+}

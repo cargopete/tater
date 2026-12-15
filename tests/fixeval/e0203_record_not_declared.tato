@@ -1,0 +1,4 @@
+fn origin() -> Int {
+  let p = Point { x: 0, y: 0 };
+  p.x
+}

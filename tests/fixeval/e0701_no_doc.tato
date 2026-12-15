@@ -1,0 +1,3 @@
+tool lookup(id: Int) -> Text { "order" }
+
+fn main() -> Int { 0 }

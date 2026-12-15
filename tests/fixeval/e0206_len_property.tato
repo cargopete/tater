@@ -1,0 +1,1 @@
+fn size(s: Text) -> Int { s.length }

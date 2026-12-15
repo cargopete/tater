@@ -1,0 +1,4 @@
+fn get(o: Option<Int>) -> Int {
+  let n = match o { Some(n) => n, _ => todo() };
+  n + 1
+}

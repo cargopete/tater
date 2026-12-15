@@ -1,0 +1,9 @@
+machine Order {
+  states Draft, Paid, Refunding, Refunded
+  initial Draft
+  final Refunded
+  on pay: Draft -> Paid
+  on refund: Refunding -> Refunded
+  on close: Paid -> Refunded
+  on to_refunding: Paid -> Refunding
+}

@@ -1,0 +1,1 @@
+fn pattern() -> Text { "\d and \$ and \u{e9}" }

@@ -1,0 +1,3 @@
+fn ok(a: Bool, b: Bool) -> Bool {
+  if a && !b || b { true } else { false }
+}

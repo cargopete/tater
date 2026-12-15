@@ -1,0 +1,4 @@
+fn swap(n: Int) -> Int {
+  let a = n; let b = n + 1;
+  a + b
+}

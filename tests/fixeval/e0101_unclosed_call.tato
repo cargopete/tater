@@ -1,0 +1,4 @@
+fn total(xs: List<Int>) -> Int {
+  let n = list.len(xs;
+  n + 1
+}

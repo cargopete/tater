@@ -1,0 +1,4 @@
+fn shout(loud: Bool) -> Unit uses {io} {
+  if loud { io.print("HEY") } else { () };
+  io.print("bye")
+}

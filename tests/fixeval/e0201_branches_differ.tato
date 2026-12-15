@@ -1,0 +1,4 @@
+fn pick(b: Bool) -> Text {
+  let s = if b { "one" } else { 2 };
+  s
+}

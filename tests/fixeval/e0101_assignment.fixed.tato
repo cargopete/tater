@@ -1,0 +1,6 @@
+fn bump(n: Int) -> Int {
+  let x = n;
+  let x = x + 1;
+  let x = x + 2;
+  x
+}

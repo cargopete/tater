@@ -1,0 +1,1 @@
+fn size(m: Map<Text, Int>) -> Int { 0 }

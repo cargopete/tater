@@ -1,0 +1,4 @@
+fn abs(n: Int) -> Int {
+  let m = if n < 0 { -n } else { n };
+  m
+}

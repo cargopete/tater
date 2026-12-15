@@ -1,0 +1,3 @@
+/// That is all.
+fn inc(n: Int) -> Int { n + 1 }
+

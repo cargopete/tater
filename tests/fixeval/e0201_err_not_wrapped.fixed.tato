@@ -1,0 +1,3 @@
+fn half(n: Int) -> Result<Int, Text> {
+  Err("cannot halve")
+}
