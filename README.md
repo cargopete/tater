@@ -1,7 +1,7 @@
 # tato
 
 **tato** is a small, agent-first programming language: a static checker plus a
-tree-walking interpreter in one Rust crate (deps: `serde`, `serde_json`).
+tree-walking interpreter in one Rust crate, with an experimental JIT (`--jit`).
 
 It is our pre-launch prediction of the agent-first programming language
 [Lauren Tan (@poteto)](https://x.com/poteto) announced she is building ("the language you
@@ -80,19 +80,25 @@ cargo build --release
 ./target/release/tato check tests/golden/shop.tato --json   # NDJSON diagnostics
 ./target/release/tato fix   tests/golden/shop.tato --dry-run
 ./target/release/tato explain E0301
-cargo test                                            # the whole suite
+cargo test --all-features                             # the whole suite, with the JIT's
 ```
 
 | Command | Does |
 |---|---|
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
-| `tato run <file>` | Check, then run `main` with contracts enabled |
-| `tato test <file> [--json]` | Check, then run every `test` block |
+| `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
+| `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
+| `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--dry-run]` | Apply all `safe` fixes in place, repeating until none are left (`--dry-run` prints a diff) |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
+
+`--jit` is a spike, and only there if you build with `--features jit`. It compiles functions over
+`Int`, `Bool` and payload-free enums, and interprets the rest; output and diagnostics are the same
+either way. [docs/jit-and-tots.md](docs/jit-and-tots.md) says what it covers, what it costs and what
+is missing, and the same for the runtime for tots that is being built next to it.
 
 ## Language tour
 
@@ -223,8 +229,10 @@ src/parser.rs  recursive descent       src/interp.rs   interpreter + runtime con
 src/ast.rs     AST                     src/view.rs     human view / Mermaid
 src/diag.rs    diagnostics, NDJSON     src/explain.rs  code table + explain texts
 src/lib.rs     check/fix/test API      src/main.rs     CLI
+src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
-tests/         lang.rs, cli.rs, nuthatch.rs, raft.rs, golden/, runtime/
+tests/         lang.rs, cli.rs, nuthatch.rs, raft.rs, jit.rs, tots.rs, golden/, runtime/
+benches/       jit.rs, tots.rs: plain programs that print what they measured and on what machine
 ```
