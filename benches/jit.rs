@@ -8,21 +8,25 @@ mod common;
 
 use common::{print_machine, time};
 use std::fmt::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 use tato::ast::Item;
 use tato::check_source;
 use tato::interp::{Interp, Native, Value};
 use tato::jit::Jit;
 
-const PROGRAMS: [(&str, &str); 4] = [
-    ("fib", include_str!("programs/fib.tato")),
-    ("primes", include_str!("programs/primes.tato")),
-    ("contracts", include_str!("programs/contracts.tato")),
-    ("machine", include_str!("programs/machine.tato")),
-];
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
-const EXAMPLES: [(&str, &str); 2] =
-    [("nuthatch/indexer", include_str!("../examples/nuthatch/indexer.tato")), ("raft", include_str!("../examples/raft/raft.tato"))];
+const PROGRAMS: [&str; 4] = ["benches/programs/fib.tato", "benches/programs/primes.tato", "benches/programs/contracts.tato", "benches/programs/machine.tato"];
+
+const EXAMPLES: [&str; 2] = ["examples/nuthatch/indexer.tato", "examples/raft/raft.tato"];
+
+/// A program's name and source.
+fn load(path: &str) -> (&str, String) {
+    let name = path.rsplit('/').next().unwrap().trim_end_matches(".tato");
+    (name, std::fs::read_to_string(Path::new(ROOT).join(path)).unwrap())
+}
 
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1e3
@@ -51,15 +55,31 @@ fn run(src: &str, items: &[Item], native: Option<&dyn Native>) -> (Value, Vec<St
 fn run_time() {
     println!("\nrun time of `main`, contracts on, median of 9 (native: of 99)");
     println!("program             interpreter       native  speed-up   functions native");
-    for (name, src) in PROGRAMS.iter().chain(&EXAMPLES) {
-        let items = parse(src);
-        let jit = Jit::compile(src, &items).unwrap();
-        assert_eq!(run(src, &items, None), run(src, &items, Some(&jit)), "{}", name);
-        let slow = median(9, || drop(run(src, &items, None)));
-        let fast = median(99, || drop(run(src, &items, Some(&jit))));
+    for path in PROGRAMS.iter().chain(&EXAMPLES) {
+        let (name, src) = load(path);
+        let items = parse(&src);
+        let jit = Jit::compile(&src, &items).unwrap();
+        assert_eq!(run(&src, &items, None), run(&src, &items, Some(&jit)), "{}", name);
+        let slow = median(9, || drop(run(&src, &items, None)));
+        let fast = median(99, || drop(run(&src, &items, Some(&jit))));
         let report = jit.report();
         let native = report.iter().filter(|f| f.native.is_ok()).count();
         println!("{:<18} {:>9.3} ms {:>9.3} ms {:>8.1}x   {} of {}", name, ms(slow), ms(fast), slow.as_secs_f64() / fast.as_secs_f64(), native, report.len());
+    }
+}
+
+/// What someone at a prompt waits for: the process has to start, and to check and compile the program, as well.
+fn whole_command() {
+    println!("\nthe whole command, median of 31");
+    println!("program                tato run   with --jit  speed-up");
+    let tato = |args: &[&str]| {
+        let status = Command::new(env!("CARGO_BIN_EXE_tato")).args(args).current_dir(ROOT).stdout(Stdio::null()).status().unwrap();
+        assert!(status.success(), "{:?}", args);
+    };
+    for path in PROGRAMS.iter().chain(&EXAMPLES) {
+        let slow = median(31, || tato(&["run", path]));
+        let fast = median(31, || tato(&["run", path, "--jit"]));
+        println!("{:<18} {:>9.2} ms {:>9.2} ms {:>8.1}x", load(path).0, ms(slow), ms(fast), slow.as_secs_f64() / fast.as_secs_f64());
     }
 }
 
@@ -146,9 +166,10 @@ fn compile_time() {
 /// What a small program waits for before it runs.
 fn start_up() {
     println!("\ncompiling a program that fits on a screen, median of 99");
-    for (name, src) in PROGRAMS {
-        let items = parse(src);
-        let d = median(99, || drop(Jit::compile(src, &items).unwrap()));
+    for path in PROGRAMS {
+        let (name, src) = load(path);
+        let items = parse(&src);
+        let d = median(99, || drop(Jit::compile(&src, &items).unwrap()));
         println!("  {:<12} {:>6.2} ms for {} function(s)", name, ms(d), items.iter().filter(|i| matches!(i, Item::Fn(_))).count());
     }
 }
@@ -156,6 +177,7 @@ fn start_up() {
 fn main() {
     print_machine();
     run_time();
+    whole_command();
     call_costs();
     start_up();
     compile_time();

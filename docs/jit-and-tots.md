@@ -27,11 +27,11 @@ Neither is ready for production. Part by part:
 | Spawn in under 1 µs | 167 ns at the median, 542 ns at p99. 0.21% take longer than 1 µs | Met, for whoever spawns |
 | | Until it runs: 70 ns on average if the tot that spawned it then ends, 1.6 µs if every worker is asleep | Missed for a sleeping runtime. The OS needs 1.4 µs of that to wake a thread |
 | Over 1M tots on one machine | 1M in 84 MB, 100M in 8.0 GB, each of which then answered a message | Met |
-| Over 1M lines/s, source to native | 1.18M on 18 threads, 0.26M on one | Met with every core, missed by far with one |
+| Over 1M lines/s, source to native | 1.05M on 18 threads, 0.25M on one | Only just met with every core, missed by far with one |
 
 Apple M5 Pro (18 cores, 48 GB), macOS, rustc 1.98.1, medians. The machine was at least 90% idle before
 and after each run, which matters: with other builds going, the last figure fell to 0.91M and the first
-rose to 250 ns. To repeat them:
+rose to 250 ns. Quiet runs differ too: another one reached 1.18M. To repeat them:
 
 ```sh
 cargo bench --features jit --bench jit
@@ -72,30 +72,31 @@ code 707,013 times, without a difference. 19 mistakes made in the compiler on pu
 were each caught. CI runs the tests and 5,000 random programs on x86-64 and arm64, each with Linux and
 macOS (`.github/workflows/native.yml`).
 
-**What it buys.** `main` of each program in `benches/programs`, and of two examples, contracts on:
+**What it buys.** First `main` alone, contracts on. Then the whole `tato run`, which has to start a process
+and to check and compile the program as well. The first four are in `benches/programs`.
 
-| | Interpreter | Native | Faster | Functions native |
-|---|---|---|---|---|
-| `fib`: nothing but calls | 136 ms | 0.94 ms | 145x | 2 of 2 |
-| `primes`: a loop with a division in it | 50.7 ms | 0.20 ms | 260x | 3 of 3 |
-| `contracts`: one before and one after every call | 105 ms | 0.66 ms | 159x | 4 of 4 |
-| `machine`: enums and matches | 111 ms | 0.26 ms | 421x | 6 of 6 |
-| `examples/nuthatch/indexer.tato` | 3.8 ms | 3.8 ms | 1.0x | 5 of 49 |
-| `examples/raft/raft.tato` | 139 ms | 133 ms | 1.0x | 3 of 92 |
+| | `main` | Native | | `tato run` | `--jit` | | Functions native |
+|---|---|---|---|---|---|---|---|
+| `fib`: nothing but calls | 131 ms | 0.94 ms | 140x | 133 ms | 2.58 ms | 51x | 2 of 2 |
+| `primes`: a loop with a division in it | 49.7 ms | 0.20 ms | 253x | 52.6 ms | 2.03 ms | 26x | 3 of 3 |
+| `contracts`: one before and one after every call | 104 ms | 0.65 ms | 160x | 108 ms | 2.55 ms | 42x | 4 of 4 |
+| `machine`: enums and matches | 109 ms | 0.26 ms | 422x | 113 ms | 2.27 ms | 50x | 6 of 6 |
+| `examples/nuthatch/indexer.tato` | 3.7 ms | 3.8 ms | 1.0x | 6.47 ms | 6.52 ms | 1.0x | 5 of 49 |
+| `examples/raft/raft.tato` | 137 ms | 136 ms | 1.0x | 148 ms | 146 ms | 1.0x | 3 of 92 |
 
-A call from native code to native code takes 1.4 ns, and from Rust to native code and back 4.0 ns.
+A call from native code to native code takes 1.45 ns, and from Rust to native code and back 4.5 ns.
 
 **What it costs.** A generated file of 100,000 lines, all of it in the subset:
 
 | | One thread | 18 threads |
 |---|---|---|
-| Parse and check, always on one | 51 ms | 51 ms |
-| Lower to IR | 11 ms | 3 ms |
-| Generate code | 322 ms | 28 ms |
+| Parse and check, always on one | 56 ms | 56 ms |
+| Lower to IR | 12 ms | 5 ms |
+| Generate code | 331 ms | 32 ms |
 | Link | 2 ms | 2 ms |
-| Source to native | 385 ms, 0.26M lines/s | 85 ms, 1.18M lines/s |
+| Source to native | 401 ms, 0.25M lines/s | 95 ms, 1.05M lines/s |
 
-A program that fits on a screen compiles in 0.08 to 0.23 ms.
+A program that fits on a screen compiles in 0.09 to 0.24 ms.
 
 ## Tots
 
