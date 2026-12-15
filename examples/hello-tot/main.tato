@@ -21,14 +21,14 @@ fn think_reply(name: Text) -> Text
 
 /// Wake a tot, let it think, and say the reply. `uses {io}` is the whole list of what this can touch.
 fn greet(name: Text) -> Result<Tot, Text> uses {io} {
-  let tot = Tot.wake(Tot.Asleep)?;
+  let awake = Tot.wake(Tot.Asleep)?;
   io.print(think_reply(name));
-  Tot.answer(tot)
+  Tot.answer(awake)
 }
 
 fn main() -> Unit uses {io} {
   match greet("world") {
-    Ok(tot) => io.print(tot),
+    Ok(end) => io.print(end),
     Err(why) => io.print(why)
   }
 }
