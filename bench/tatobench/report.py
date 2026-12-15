@@ -75,8 +75,8 @@ the same answer before anything was timed. Parse and type-check only, {c["runs"]
 
 {table(["Checker", "Lines", "Wall", "CPU", "Peak memory", "Lines/s", "Lines/s, startup excluded"], rows)}
 
-tato has no code generator yet ([#25]({ISSUES}/25)), so this compares front ends and not whole compilers.
-Its checker also has less to do: no generics, traits, closures or modules."""
+These are front ends, not whole compilers: nothing here generates code, which tato gets with [#25]({ISSUES}/25).
+Its checker also has less to do than the others: no generics, traits, closures or modules."""
 
 
 def startup_section(s: Json) -> str:

@@ -39,7 +39,7 @@ so a failure belongs to the program and not to the task.
 
 ## Read this before quoting a number
 
-- **This compares front ends.** tato has no code generator, and its checker has less to do than the others: no
+- **This compares front ends.** No checker here generates code, and tato's has less to do than the others: no
   generics, traits, closures or modules. Nothing here says how fast tato programs run.
 - **The corpus is synthetic.** It is one shape of code, repeated. Real projects have imports and dependencies.
 - **The tasks were written by this project** and stay inside what tato can express: integers, text, lists,

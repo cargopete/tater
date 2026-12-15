@@ -89,12 +89,16 @@ def undisturbed[T](job: Callable[[], T], limit: float | None, say: Callable[[str
     The job's own result plays no part in the decision, so this cannot pick a flattering run.
     """
     while True:
-        calm = 0
+        calm, warned = 0, False
         # Three calm samples in a row: the gap between two builds is not a quiet machine.
         while limit is not None and calm < 3:
             before = Neighbours()
             time.sleep(2)
-            calm = calm + 1 if before.cores() < limit else 0
+            cores = before.cores()
+            calm = calm + 1 if cores < limit else 0
+            if calm == 0 and not warned:
+                warned = True
+                say(f"waiting: something else is using {cores:.1f} cores")
         during = Neighbours()
         result = job()
         cores = during.cores()

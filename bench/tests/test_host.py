@@ -33,7 +33,8 @@ class Undisturbed(unittest.TestCase):
     def test_waits_for_calm_and_repeats_a_disturbed_run(self) -> None:
         wait, calm = [0.1, 5.0, 0.1, 0.1, 0.1], [0.1, 0.1, 0.1]
         (run, cores), said = self.run_with([*wait, 3.0, *calm, 0.2], limit=1)
-        self.assertEqual((run, cores, len(said)), (2, 0.2, 1))
+        self.assertEqual((run, cores), (2, 0.2))
+        self.assertEqual([line.split(":")[0] for line in said], ["waiting", "disturbed"])
 
     def test_without_a_limit_it_runs_once_and_still_says_what_it_saw(self) -> None:
         self.assertEqual(self.run_with([7.0], limit=None), ((1, 7.0), []))

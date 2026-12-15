@@ -28,6 +28,16 @@ class Committed(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertEqual(path.with_suffix(".md").read_text(), report.render(json.loads(path.read_text())))
 
+    def test_the_readme_quotes_the_latest_results(self) -> None:
+        latest = RESULTS[-1].with_suffix(".md")
+        section = (host.ROOT.parent / "README.md").read_text().split("\n## Benchmarks\n")[1].split("\n## ")[0]
+        self.assertIn(f"bench/results/{latest.name}", section)
+        self.assertIn(f"results/{latest.name}", (host.ROOT / "README.md").read_text())
+        quoted = re.findall(r"[\d,.]+ ms|\d+/\d+", section)
+        self.assertEqual(len(quoted), 12)
+        for cell in quoted:
+            self.assertIn(f" {cell} ", latest.read_text())
+
     def test_nothing_personal_is_committed(self) -> None:
         for path in [*RESULTS, *authoring.SAMPLES.glob("*.jsonl")]:
             with self.subTest(path.name):
