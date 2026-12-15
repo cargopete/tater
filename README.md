@@ -53,6 +53,16 @@ error[E0505] never-violated: `never Granted ~> Open` is violated by the path Gra
 See [examples/raft/README.md](examples/raft/README.md) for the scenario trace, the Mermaid diagrams and
 an honest list of simplifications.
 
+## Demos: `examples/demos/`
+
+![A tot repairs eight faults planted in the Raft core, guided by what tato prints](examples/demos/fix-loop/demo.gif)
+
+A model repairs eight faults planted in the Raft core, with nothing to go on but what tato prints. Its
+replies are a recording of a live run; every check happens on your machine. The others: eight tots compete
+under a verify step, 458 sabotaged builds of Raft meet the compiler, three bugs hide in a million lines,
+and a million tots are alive at once. Each is one script that runs offline, and
+[examples/demos/README.md](examples/demos/README.md) says what is real in it and what is staged.
+
 ## Showcase: `examples/nuthatch/`
 
 A mini Nuthatch-style on-chain indexer and Polymarket order-lifecycle alert engine written

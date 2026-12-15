@@ -1,0 +1,83 @@
+/// How often `x` occurs in `l` from index `i` on.
+fn arena_count(l: List<Int>, x: Int, i: Int) -> Int {
+  match list.get(l, i) {
+    None => 0,
+    Some(y) => if x == y { 1 + arena_count(l, x, i + 1) } else { arena_count(l, x, i + 1) }
+  }
+}
+
+/// True when every index from `i` up to `n` is in `order` exactly once.
+fn arena_visits(order: List<Int>, n: Int, i: Int) -> Bool {
+  if i >= n { list.len(order) == n } else { arena_count(order, i, 0) == 1 && arena_visits(order, n, i + 1) }
+}
+
+/// Runs the candidate. A tour that skips or repeats a city is a contract failure, not a bad score.
+fn arena_tour(cities: List<City>) -> List<Int>
+  ensures arena_visits(result, list.len(cities), 0)
+{
+  tour(cities)
+}
+
+fn arena_leg(cities: List<City>, from: Int, to: Int) -> Int {
+  match list.get(cities, from) {
+    None => 0,
+    Some(a) => match list.get(cities, to) {
+      None => 0,
+      Some(b) => dist(a, b)
+    }
+  }
+}
+
+fn arena_at(order: List<Int>, i: Int) -> Int {
+  match list.get(order, i) {
+    None => -1,
+    Some(x) => x
+  }
+}
+
+/// Length of the closed tour, from position `i` to the end and back to the start.
+fn arena_length(cities: List<City>, order: List<Int>, i: Int) -> Int {
+  if i >= list.len(order) {
+    0
+  } else {
+    let next = if i + 1 == list.len(order) { arena_at(order, 0) } else { arena_at(order, i + 1) };
+    arena_leg(cities, arena_at(order, i), next) + arena_length(cities, order, i + 1)
+  }
+}
+
+test "no cities, no tour" {
+  assert(arena_tour([]) == [])
+}
+
+test "one city" {
+  assert(arena_tour([City { x: 7, y: 7 }]) == [0])
+}
+
+test "two cities on the same spot" {
+  assert(list.len(arena_tour([City { x: 5, y: 5 }, City { x: 5, y: 5 }])) == 2)
+}
+
+test "a ring is driven around, not across" {
+  let ring = [City { x: 100, y: 0 }, City { x: 0, y: 100 }, City { x: 200, y: 100 }, City { x: 100, y: 200 }];
+  assert(arena_length(ring, arena_tour(ring), 0) == 564)
+}
+
+/// 40 towns in Bulgaria, approximate positions, in units of 100 m. The first one is Sofia.
+fn arena_map() -> List<City> {
+  [
+    City { x: 834, y: 1781 }, City { x: 2004, y: 2393 }, City { x: 4590, y: 1213 }, City { x: 4230, y: 2004 }, City { x: 2986, y: 501 },
+    City { x: 2732, y: 2082 }, City { x: 1898, y: 980 }, City { x: 3297, y: 1803 }, City { x: 4524, y: 813 }, City { x: 3796, y: 1147 },
+    City { x: 2659, y: 2638 }, City { x: 3444, y: 2026 }, City { x: 1661, y: 2349 }, City { x: 654, y: 2538 }, City { x: 2724, y: 1358 },
+    City { x: 1023, y: 1213 }, City { x: 2479, y: 1592 }, City { x: 475, y: 345 }, City { x: 2536, y: 1870 }, City { x: 319, y: 2249 },
+    City { x: 2512, y: 2950 }, City { x: 761, y: 991 }, City { x: 3493, y: 1169 }, City { x: 1980, y: 1302 }, City { x: 4066, y: 200 },
+    City { x: 2495, y: 757 }, City { x: 3452, y: 857 }, City { x: 1963, y: 3028 }, City { x: 744, y: 3228 }, City { x: 1023, y: 2182 },
+    City { x: 769, y: 534 }, City { x: 2053, y: 1848 }, City { x: 1219, y: 1558 }, City { x: 1170, y: 3039 }, City { x: 3191, y: 2816 },
+    City { x: 1538, y: 2004 }, City { x: 1170, y: 579 }, City { x: 3829, y: 1837 }, City { x: 4540, y: 2371 }, City { x: 3493, y: 2371 }
+  ]
+}
+
+fn main() -> Unit uses {io} {
+  let order = arena_tour(arena_map());
+  io.print(arena_length(arena_map(), order, 0));
+  io.print(order)
+}

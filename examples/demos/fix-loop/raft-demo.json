@@ -1,0 +1,173 @@
+{
+ "recorded": "2026-12-15",
+ "machine": "Apple M5 Pro, 18 cores",
+ "note": "fix-loop --job raft-demo: all 3 live runs of one batch, made side by side",
+ "tots": [
+  {
+   "name": "run 1",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 12944,
+     "out_tokens": 2707,
+     "arrivals": [
+      [
+       11504,
+       64
+      ],
+      [
+       11611,
+       140
+      ],
+      [
+       11718,
+       221
+      ],
+      [
+       11824,
+       301
+      ],
+      [
+       11932,
+       370
+      ],
+      [
+       12039,
+       444
+      ],
+      [
+       12147,
+       519
+      ],
+      [
+       12254,
+       581
+      ],
+      [
+       12362,
+       650
+      ]
+     ],
+     "text": "<<<<\n  on restart: Granted -> Open\n====\n  on restart: Granted -> Granted\n>>>>\n\n<<<<\n  on overwrite: Committed -> Truncated\n  never Committed\n====\n  never Committed\n>>>>\n\n<<<<\nfn raft_election_due(last_heartbeat: Int, timeout: Int) -> Bool {\n====\nfn raft_election_due(now: Int, last_heartbeat: Int, timeout: Int) -> Bool {\n>>>>\n\n<<<<\ntime.now() - last_heartbeat > timeout\n====\nnow - last_heartbeat > timeout\n>>>>\n\n<<<<\n    AppendAck(_, ok) => if ok { \"ack\" } else { \"mismatch\" }\n====\n    AppendAck(_, ok) => if ok { \"ack\" } else { \"mismatch\" },\n    InstallSnapshot(_, last_included_index) => \"snapshot up to \" + text.from_int(last_included_index)\n>>>>",
+     "verdict": [
+      "E0505",
+      "E0505",
+      "E0601",
+      "E0301",
+      "E0204"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "run 2",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 11655,
+     "out_tokens": 2377,
+     "arrivals": [
+      [
+       10407,
+       77
+      ],
+      [
+       10534,
+       164
+      ],
+      [
+       10641,
+       244
+      ],
+      [
+       10749,
+       315
+      ],
+      [
+       10854,
+       392
+      ],
+      [
+       10962,
+       459
+      ],
+      [
+       11071,
+       528
+      ]
+     ],
+     "text": "<<<<\n  on restart: Granted -> Open\n====\n  on restart: Granted -> Granted\n>>>>\n\n<<<<\n  on conflict: Appended -> Truncated\n  on overwrite: Committed -> Truncated\n====\n  on conflict: Appended -> Truncated\n>>>>\n\n<<<<\n  time.now() - last_heartbeat > timeout\n====\n  last_heartbeat > timeout\n>>>>\n\n<<<<\n    AppendAck(_, ok) => if ok { \"ack\" } else { \"mismatch\" }\n====\n    AppendAck(_, ok) => if ok { \"ack\" } else { \"mismatch\" },\n    InstallSnapshot(_, last_included_index) => \"snapshot up to \" + text.from_int(last_included_index)\n>>>>",
+     "verdict": [
+      "E0505",
+      "E0505",
+      "E0601",
+      "E0301",
+      "E0204"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "run 3",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 10585,
+     "out_tokens": 2213,
+     "arrivals": [
+      [
+       9170,
+       77
+      ],
+      [
+       9291,
+       165
+      ],
+      [
+       9399,
+       240
+      ],
+      [
+       9507,
+       326
+      ],
+      [
+       9614,
+       404
+      ],
+      [
+       9721,
+       468
+      ],
+      [
+       9830,
+       548
+      ],
+      [
+       9936,
+       651
+      ],
+      [
+       10043,
+       663
+      ]
+     ],
+     "text": "<<<<\n  on restart: Granted -> Open\n====\n  on restart: Granted -> Granted\n>>>>\n<<<<\n  on overwrite: Committed -> Truncated\n  never Committed ~> Truncated\n====\n  never Committed ~> Truncated\n>>>>\n<<<<\nfn raft_election_due(last_heartbeat: Int, timeout: Int) -> Bool {\n  time.now() - last_heartbeat > timeout\n====\nfn raft_election_due(now: Int, last_heartbeat: Int, timeout: Int) -> Bool {\n  now - last_heartbeat > timeout\n>>>>\n<<<<\n    AppendAck(_, ok) => if ok { \"ack\" } else { \"mismatch\" }\n====\n    AppendAck(_, ok) => if ok { \"ack\" } else { \"mismatch\" },\n    InstallSnapshot(_, last_included_index) => \"snapshot through \" + text.from_int(last_included_index)\n>>>>",
+     "verdict": [
+      "E0505",
+      "E0505",
+      "E0601",
+      "E0301",
+      "E0204"
+     ]
+    }
+   ]
+  }
+ ]
+}

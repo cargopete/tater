@@ -1,0 +1,127 @@
+{
+ "recorded": "2026-12-15",
+ "machine": "Apple M5 Pro, 18 cores",
+ "note": "fix-loop --job nuthatch-demo: all 3 live runs of one batch, made side by side",
+ "tots": [
+  {
+   "name": "run 1",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 5992,
+     "out_tokens": 989,
+     "arrivals": [
+      [
+       4998,
+       73
+      ],
+      [
+       5105,
+       138
+      ],
+      [
+       5212,
+       219
+      ],
+      [
+       5319,
+       302
+      ],
+      [
+       5427,
+       335
+      ]
+     ],
+     "text": "<<<<\n  emit(\"debit \" + text.from_int(amount));\n  balance - amount\n====\n  balance - amount\n>>>>\n\n<<<<\n    OrderFilled(id, qty) => \"fill \" + text.from_int(id) + \" x\" + text.from_int(qty)\n====\n    OrderFilled(id, qty) => \"fill \" + text.from_int(id) + \" x\" + text.from_int(qty),\n    OrderCancelled(id) => \"cancel \" + text.from_int(id)\n>>>>",
+     "verdict": [
+      "E0601",
+      "E0301",
+      "E0204"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "run 2",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 5371,
+     "out_tokens": 820,
+     "arrivals": [
+      [
+       4209,
+       65
+      ],
+      [
+       4318,
+       138
+      ],
+      [
+       4424,
+       219
+      ],
+      [
+       4531,
+       302
+      ],
+      [
+       4639,
+       335
+      ]
+     ],
+     "text": "<<<<\n  emit(\"debit \" + text.from_int(amount));\n  balance - amount\n====\n  balance - amount\n>>>>\n\n<<<<\n    OrderFilled(id, qty) => \"fill \" + text.from_int(id) + \" x\" + text.from_int(qty)\n====\n    OrderFilled(id, qty) => \"fill \" + text.from_int(id) + \" x\" + text.from_int(qty),\n    OrderCancelled(id) => \"cancel \" + text.from_int(id)\n>>>>",
+     "verdict": [
+      "E0601",
+      "E0301",
+      "E0204"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "run 3",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 5446,
+     "out_tokens": 838,
+     "arrivals": [
+      [
+       4263,
+       73
+      ],
+      [
+       4369,
+       138
+      ],
+      [
+       4476,
+       219
+      ],
+      [
+       4584,
+       302
+      ],
+      [
+       4694,
+       335
+      ]
+     ],
+     "text": "<<<<\n  emit(\"debit \" + text.from_int(amount));\n  balance - amount\n====\n  balance - amount\n>>>>\n\n<<<<\n    OrderFilled(id, qty) => \"fill \" + text.from_int(id) + \" x\" + text.from_int(qty)\n====\n    OrderFilled(id, qty) => \"fill \" + text.from_int(id) + \" x\" + text.from_int(qty),\n    OrderCancelled(id) => \"cancel \" + text.from_int(id)\n>>>>",
+     "verdict": [
+      "E0601",
+      "E0301",
+      "E0204"
+     ]
+    }
+   ]
+  }
+ ]
+}

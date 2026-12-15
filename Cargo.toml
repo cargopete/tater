@@ -13,6 +13,26 @@ serde_json = "1"
 name = "tato"
 path = "src/main.rs"
 
+[[example]]
+name = "demo-fix-loop"
+path = "examples/demos/fix-loop/main.rs"
+
+[[example]]
+name = "demo-arena"
+path = "examples/demos/arena/main.rs"
+
+[[example]]
+name = "demo-sabotage"
+path = "examples/demos/sabotage/main.rs"
+
+[[example]]
+name = "demo-needle"
+path = "examples/demos/needle/main.rs"
+
+[[example]]
+name = "demo-million-tots"
+path = "examples/demos/million-tots/main.rs"
+
 [lib]
 name = "tato"
 path = "src/lib.rs"

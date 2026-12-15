@@ -1,0 +1,18 @@
+# Written by: examples/demos/sabotage/run.sh --pick 8 --seed 1974
+# Each comment says what caught the fault when it was the only one.
+# compiler
+raft_on_append:533:25 | swap two arguments | raft_follow(.. n, a.term ..) | raft_follow(.. a.term, n ..)
+# contract
+raft_vote_requests:351:29 | swap + and - | p + 1 | p - 1
+# compiler
+raft_on_request_vote:392:46 | swap two arguments | raft_vote_reply(.. g, r.from ..) | raft_vote_reply(.. r.from, g ..)
+# test
+raft_on_append_ack:613:52 | swap two arguments | set_int(.. p, mi + 1 ..) | set_int(.. mi + 1, p ..)
+# compiler
+raft_commit_notes:591:126 | swap two arguments | raft_replicas(.. before, last ..) | raft_replicas(.. last, before ..)
+# compiler
+raft_handle:656:5 | forget a case | AppendEntries(a) => .. | 
+# compiler
+raft_on_timeout:365:42 | swap two arguments | with_term(.. n.id, ballot ..) | with_term(.. ballot, n.id ..)
+# compiler
+raft_merge:468:5 | forget a case | Some(e) => .. | 

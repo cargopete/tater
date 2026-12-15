@@ -1,0 +1,533 @@
+{
+ "recorded": "2026-12-15",
+ "machine": "Apple M5 Pro, 18 cores",
+ "note": "fix-loop --job raft: all 5 live runs of one batch, made side by side; two earlier trial runs also went green and are not here",
+ "tots": [
+  {
+   "name": "run 1",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 30531,
+     "out_tokens": 7755,
+     "arrivals": [
+      [
+       28519,
+       56
+      ],
+      [
+       28622,
+       130
+      ],
+      [
+       28730,
+       195
+      ],
+      [
+       28838,
+       272
+      ],
+      [
+       28944,
+       356
+      ],
+      [
+       29051,
+       440
+      ],
+      [
+       29159,
+       531
+      ],
+      [
+       29266,
+       617
+      ],
+      [
+       29375,
+       693
+      ],
+      [
+       29481,
+       754
+      ],
+      [
+       29589,
+       823
+      ],
+      [
+       29695,
+       888
+      ],
+      [
+       29803,
+       959
+      ],
+      [
+       29911,
+       1020
+      ],
+      [
+       30017,
+       1064
+      ]
+     ],
+     "text": "<<<<\nlet c = with_term(n, role, n.term + 1, ballot, n.id, [n.id]);\n====\nlet c = with_term(n, role, n.term + 1, n.id, ballot, [n.id]);\n>>>>\n\n<<<<\nraft_vote_reply(r.from, g, true)\n====\nraft_vote_reply(g, r.from, true)\n>>>>\n\n<<<<\n  match list.get(entries, j) {\n    None => Ok(log)\n  }\n====\n  match list.get(entries, j) {\n    None => Ok(log),\n    Some(e) => if at + j > list.len(log) {\n      raft_merge(n, list.push(log, e), at, entries, j + 1)\n    } else if term_at(log, at + j) == e.term {\n      raft_merge(n, log, at, entries, j + 1)\n    } else {\n      EntryState.conflict(entry_state(n, at + j))?;\n      raft_merge(n, list.push(take(log, at + j - 1, 0, []), e), at, entries, j + 1)\n    }\n  }\n>>>>\n\n<<<<\nlet m = raft_follow(a.term, n)?;\n====\nlet m = raft_follow(n, a.term)?;\n>>>>\n\n<<<<\nraft_replicas(last, before, 1)\n====\nraft_replicas(before, last, 1)\n>>>>\n\n<<<<\nVote(v) => raft_on_vote(n, v),\n====\nVote(v) => raft_on_vote(n, v),\n    AppendEntries(a) => raft_on_append(n, a),\n>>>>\n\n<<<<\nset_int(n.next, mi + 1, p, 0, [])\n====\nset_int(n.next, p, mi + 1, 0, [])\n>>>>",
+     "verdict": [
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204"
+     ]
+    },
+    {
+     "ms": 4970,
+     "out_tokens": 692,
+     "arrivals": [
+      [
+       4128,
+       54
+      ],
+      [
+       4233,
+       90
+      ]
+     ],
+     "text": "<<<<\n    raft_vote_requests(n, p - 1, acc)\n====\n    raft_vote_requests(n, p + 1, acc)\n>>>>",
+     "verdict": [
+      "E0403",
+      "E0403"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "run 2",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 62618,
+     "out_tokens": 15517,
+     "arrivals": [
+      [
+       60679,
+       183
+      ],
+      [
+       60791,
+       251
+      ],
+      [
+       60900,
+       328
+      ],
+      [
+       61007,
+       411
+      ],
+      [
+       61114,
+       507
+      ],
+      [
+       61221,
+       598
+      ],
+      [
+       61328,
+       689
+      ],
+      [
+       61435,
+       771
+      ],
+      [
+       61543,
+       839
+      ],
+      [
+       61650,
+       896
+      ],
+      [
+       61757,
+       959
+      ],
+      [
+       61864,
+       1036
+      ],
+      [
+       61971,
+       1117
+      ],
+      [
+       62079,
+       1194
+      ],
+      [
+       62187,
+       1248
+      ]
+     ],
+     "text": "<<<<\n  let c = with_term(n, role, n.term + 1, ballot, n.id, [n.id]);\n====\n  let c = with_term(n, role, n.term + 1, n.id, ballot, [n.id]);\n>>>>\n\n<<<<\nOk(Step { node: g, out: [raft_vote_reply(r.from, g, true)],\n====\nOk(Step { node: g, out: [raft_vote_reply(g, r.from, true)],\n>>>>\n\n<<<<\n  match list.get(entries, j) {\n    None => Ok(log)\n  }\n====\n  match list.get(entries, j) {\n    None => Ok(log),\n    Some(e) => {\n      let idx = at + j;\n      if idx > last_index(log) {\n        raft_merge(n, list.push(log, e), at, entries, j + 1)\n      } else if term_at(log, idx) == e.term {\n        raft_merge(n, log, at, entries, j + 1)\n      } else {\n        EntryState.conflict(entry_state(n, idx))?;\n        raft_merge(n, list.push(take(log, idx - 1, 0, []), e), at, entries, j + 1)\n      }\n    }\n  }\n>>>>\n\n<<<<\n    let m = raft_follow(a.term, n)?;\n====\n    let m = raft_follow(n, a.term)?;\n>>>>\n\n<<<<\nset_int(n.next, mi + 1, p, 0, [])\n====\nset_int(n.next, p, mi + 1, 0, [])\n>>>>\n\n<<<<\nraft_replicas(last, before, 1) < majority(before.size)\n====\nraft_replicas(before, last, 1) < majority(before.size)\n>>>>\n\n<<<<\n    AppendAck(r) => raft_on_append_ack(n, r)\n====\n    AppendEntries(a) => raft_on_append(n, a),\n    AppendAck(r) => raft_on_append_ack(n, r)\n>>>>",
+     "verdict": [
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204"
+     ]
+    },
+    {
+     "ms": 6117,
+     "out_tokens": 1028,
+     "arrivals": [
+      [
+       5427,
+       52
+      ],
+      [
+       5533,
+       90
+      ]
+     ],
+     "text": "<<<<\n    raft_vote_requests(n, p - 1, acc)\n====\n    raft_vote_requests(n, p + 1, acc)\n>>>>",
+     "verdict": [
+      "E0403",
+      "E0403"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "run 3",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 43817,
+     "out_tokens": 11400,
+     "arrivals": [
+      [
+       42065,
+       151
+      ],
+      [
+       42182,
+       223
+      ],
+      [
+       42289,
+       307
+      ],
+      [
+       42396,
+       394
+      ],
+      [
+       42504,
+       479
+      ],
+      [
+       42610,
+       570
+      ],
+      [
+       42717,
+       646
+      ],
+      [
+       42825,
+       691
+      ],
+      [
+       42932,
+       755
+      ],
+      [
+       43041,
+       830
+      ],
+      [
+       43147,
+       895
+      ],
+      [
+       43255,
+       955
+      ],
+      [
+       43361,
+       1031
+      ],
+      [
+       43469,
+       1052
+      ]
+     ],
+     "text": "<<<<\n  let c = with_term(n, role, n.term + 1, ballot, n.id, [n.id]);\n====\n  let c = with_term(n, role, n.term + 1, n.id, ballot, [n.id]);\n>>>>\n\n<<<<\nraft_vote_reply(r.from, g, true)\n====\nraft_vote_reply(g, r.from, true)\n>>>>\n\n<<<<\n  match list.get(entries, j) {\n    None => Ok(log)\n  }\n====\n  match list.get(entries, j) {\n    None => Ok(log),\n    Some(e) => if at + j > list.len(log) {\n      raft_merge(n, list.push(log, e), at, entries, j + 1)\n    } else if term_at(log, at + j) == e.term {\n      raft_merge(n, log, at, entries, j + 1)\n    } else {\n      EntryState.conflict(entry_state(n, at + j))?;\n      raft_merge(n, take(log, at + j - 1, 0, []), at, entries, j)\n    }\n  }\n>>>>\n\n<<<<\nraft_follow(a.term, n)?\n====\nraft_follow(n, a.term)?\n>>>>\n\n<<<<\nraft_replicas(last, before, 1)\n====\nraft_replicas(before, last, 1)\n>>>>\n\n<<<<\nset_int(n.next, mi + 1, p, 0, [])\n====\nset_int(n.next, p, mi + 1, 0, [])\n>>>>\n\n<<<<\nAppendAck(r) => raft_on_append_ack(n, r)\n====\nAppendEntries(a) => raft_on_append(n, a),\n    AppendAck(r) => raft_on_append_ack(n, r)\n>>>>",
+     "verdict": [
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204"
+     ]
+    },
+    {
+     "ms": 27310,
+     "out_tokens": 6489,
+     "arrivals": [
+      [
+       26622,
+       43
+      ],
+      [
+       26726,
+       121
+      ],
+      [
+       26833,
+       138
+      ]
+     ],
+     "text": "<<<<\n  } else if p == n.id {\n    raft_vote_requests(n, p - 1, acc)\n====\n  } else if p == n.id {\n    raft_vote_requests(n, p + 1, acc)\n>>>>",
+     "verdict": [
+      "E0403",
+      "E0403"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "run 4",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 39609,
+     "out_tokens": 9687,
+     "arrivals": [
+      [
+       37502,
+       56
+      ],
+      [
+       37604,
+       130
+      ],
+      [
+       37711,
+       193
+      ],
+      [
+       37824,
+       260
+      ],
+      [
+       37927,
+       333
+      ],
+      [
+       38033,
+       428
+      ],
+      [
+       38141,
+       514
+      ],
+      [
+       38250,
+       610
+      ],
+      [
+       38356,
+       701
+      ],
+      [
+       38464,
+       768
+      ],
+      [
+       38572,
+       844
+      ],
+      [
+       38678,
+       901
+      ],
+      [
+       38785,
+       959
+      ],
+      [
+       38891,
+       1020
+      ],
+      [
+       38998,
+       1094
+      ],
+      [
+       39106,
+       1161
+      ]
+     ],
+     "text": "<<<<\nlet c = with_term(n, role, n.term + 1, ballot, n.id, [n.id]);\n====\nlet c = with_term(n, role, n.term + 1, n.id, ballot, [n.id]);\n>>>>\n\n<<<<\nOk(Step { node: g, out: [raft_vote_reply(r.from, g, true)]\n====\nOk(Step { node: g, out: [raft_vote_reply(g, r.from, true)]\n>>>>\n\n<<<<\n  match list.get(entries, j) {\n    None => Ok(log)\n  }\n====\n  match list.get(entries, j) {\n    None => Ok(log),\n    Some(e) => match list.get(log, at + j - 1) {\n      None => raft_merge(n, list.push(log, e), at, entries, j + 1),\n      Some(old) => if old.term == e.term {\n        raft_merge(n, log, at, entries, j + 1)\n      } else {\n        EntryState.conflict(entry_state(n, at + j))?;\n        raft_merge(n, take(log, at + j - 1, 0, []), at, entries, j)\n      }\n    }\n  }\n>>>>\n\n<<<<\n    let m = raft_follow(a.term, n)?;\n====\n    let m = raft_follow(n, a.term)?;\n>>>>\n\n<<<<\nraft_replicas(last, before, 1)\n====\nraft_replicas(before, last, 1)\n>>>>\n\n<<<<\nset_int(n.next, mi + 1, p, 0, [])\n====\nset_int(n.next, p, mi + 1, 0, [])\n>>>>\n\n<<<<\n    AppendAck(r) => raft_on_append_ack(n, r)\n====\n    AppendEntries(a) => raft_on_append(n, a),\n    AppendAck(r) => raft_on_append_ack(n, r)\n>>>>",
+     "verdict": [
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204"
+     ]
+    },
+    {
+     "ms": 4734,
+     "out_tokens": 754,
+     "arrivals": [
+      [
+       3933,
+       64
+      ],
+      [
+       4042,
+       82
+      ]
+     ],
+     "text": "<<<<\nraft_vote_requests(n, p - 1, acc)\n====\nraft_vote_requests(n, p + 1, acc)\n>>>>",
+     "verdict": [
+      "E0403",
+      "E0403"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "run 5",
+   "model": "haiku",
+   "effort": "medium",
+   "answered_by": "claude-haiku-5-5",
+   "replies": [
+    {
+     "ms": 69894,
+     "out_tokens": 17155,
+     "arrivals": [
+      [
+       68096,
+       164
+      ],
+      [
+       68211,
+       234
+      ],
+      [
+       68317,
+       318
+      ],
+      [
+       68425,
+       407
+      ],
+      [
+       68531,
+       495
+      ],
+      [
+       68639,
+       581
+      ],
+      [
+       68746,
+       663
+      ],
+      [
+       68853,
+       720
+      ],
+      [
+       68961,
+       781
+      ],
+      [
+       69068,
+       851
+      ],
+      [
+       69175,
+       910
+      ],
+      [
+       69284,
+       967
+      ],
+      [
+       69390,
+       1038
+      ]
+     ],
+     "text": "<<<<\nwith_term(n, role, n.term + 1, ballot, n.id, [n.id])\n====\nwith_term(n, role, n.term + 1, n.id, ballot, [n.id])\n>>>>\n\n<<<<\nraft_vote_reply(r.from, g, true)\n====\nraft_vote_reply(g, r.from, true)\n>>>>\n\n<<<<\n  match list.get(entries, j) {\n    None => Ok(log)\n  }\n====\n  match list.get(entries, j) {\n    None => Ok(log),\n    Some(e) => if at + j > last_index(log) {\n      raft_merge(n, list.push(log, e), at, entries, j + 1)\n    } else if term_at(log, at + j) == e.term {\n      raft_merge(n, log, at, entries, j + 1)\n    } else {\n      EntryState.conflict(entry_state(n, at + j))?;\n      raft_merge(n, list.push(take(log, at + j - 1, 0, []), e), at, entries, j + 1)\n    }\n  }\n>>>>\n\n<<<<\nraft_follow(a.term, n)?\n====\nraft_follow(n, a.term)?\n>>>>\n\n<<<<\nraft_replicas(last, before, 1)\n====\nraft_replicas(before, last, 1)\n>>>>\n\n<<<<\nset_int(n.next, mi + 1, p, 0, [])\n====\nset_int(n.next, p, mi + 1, 0, [])\n>>>>\n\n<<<<\n    Vote(v) => raft_on_vote(n, v),\n====\n    Vote(v) => raft_on_vote(n, v),\n    AppendEntries(a) => raft_on_append(n, a),\n>>>>",
+     "verdict": [
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0201",
+      "E0204"
+     ]
+    },
+    {
+     "ms": 5286,
+     "out_tokens": 784,
+     "arrivals": [
+      [
+       4440,
+       54
+      ],
+      [
+       4545,
+       90
+      ]
+     ],
+     "text": "<<<<\n    raft_vote_requests(n, p - 1, acc)\n====\n    raft_vote_requests(n, p + 1, acc)\n>>>>",
+     "verdict": [
+      "E0403",
+      "E0403"
+     ]
+    }
+   ]
+  }
+ ]
+}
