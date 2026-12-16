@@ -5,7 +5,7 @@
 use crate::diag::{Diag, Edit, Fix, Span};
 use crate::lexer::{Tok, Token, FOREIGN, KEYWORDS};
 
-pub const ITEMS: &[&str] = &["type", "fn", "tool", "machine", "rule", "test"];
+pub const ITEMS: &[&str] = &["type", "fn", "tool", "extern", "effect", "machine", "rule", "test"];
 
 /// What the parser needed at the token it stopped on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -213,6 +213,9 @@ fn to_doc(src: &str, span: Span, before: &[Token]) -> Fix {
         match t.tok {
             Tok::Punct("(" | "[" | "{") => depth += 1,
             Tok::Punct(")" | "]" | "}") => depth = depth.saturating_sub(1),
+            // `effect` also stands inside a rule, and the `fn` of an `extern fn` is not where the item begins.
+            Tok::Kw("fn") if item.is_some_and(|i: &Token| i.tok == Tok::Kw("extern")) => {}
+            Tok::Kw("effect") if item.is_some_and(|i: &Token| i.tok == Tok::Kw("rule")) => {}
             Tok::Kw(k) if ITEMS.contains(&k) => item = Some(t),
             _ => {}
         }

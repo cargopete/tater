@@ -99,6 +99,8 @@ impl Parser<'_> {
             let item = match self.peek() {
                 Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
                 Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
+                Tok::Kw("extern") => Item::Extern(self.extern_decl(doc)?),
+                Tok::Kw("effect") => Item::Effect(self.effect_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
@@ -177,9 +179,22 @@ impl Parser<'_> {
         Ok(Variant { name, fields, span: s.to(end) })
     }
 
-    fn fn_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
-        let tool = self.is_kw("tool");
-        self.bump();
+    fn effect_decl(&mut self, doc: Vec<String>) -> PResult<EffectDecl> {
+        let s = self.expect_kw("effect")?;
+        let (name, name_span) = self.ident()?;
+        Ok(EffectDecl { name, name_span, span: s.to(name_span), doc })
+    }
+
+    fn extern_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
+        self.expect_kw("extern")?;
+        self.expect_kw("fn")?;
+        let (name, name_span, params, ret, uses) = self.signature()?;
+        let body = Expr { kind: ExprKind::Unit, span: Span::at(self.prev_span().end) };
+        Ok(FnDecl { tool: false, name, name_span, params, ret, uses, requires: vec![], ensures: vec![], body, doc })
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn signature(&mut self) -> PResult<(String, Span, Vec<Param>, TypeExpr, Option<Uses>)> {
         let (name, name_span) = self.ident()?;
         self.expect_p("(")?;
         let mut params = vec![];
@@ -208,6 +223,13 @@ impl Parser<'_> {
             let e = self.expect_p("}")?;
             uses = Some(Uses { effects, span: s.to(e) });
         }
+        Ok((name, name_span, params, ret, uses))
+    }
+
+    fn fn_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
+        let tool = self.is_kw("tool");
+        self.bump();
+        let (name, name_span, params, ret, uses) = self.signature()?;
         let mut requires = vec![];
         let mut ensures = vec![];
         loop {
@@ -292,12 +314,30 @@ impl Parser<'_> {
     fn test(&mut self) -> PResult<Test> {
         let s = self.expect_kw("test")?;
         let name = self.string()?;
+        let mut using = None;
+        if self.is_kw("using") {
+            let start = self.bump().span;
+            self.expect_p("{")?;
+            let mut swaps = vec![self.swap()?];
+            while self.is_p(",") {
+                self.bump();
+                swaps.push(self.swap()?);
+            }
+            let end = self.expect_p("}")?;
+            using = Some(Using { swaps, span: start.to(end) });
+        }
         if !self.is_p("{") {
             return self.err(Want::Body("to start the test body"));
         }
         let body = self.block()?;
         let span = s.to(body.span);
-        Ok(Test { name, body, span })
+        Ok(Test { name, using, body, span })
+    }
+
+    fn swap(&mut self) -> PResult<Swap> {
+        let target = self.ident()?;
+        self.expect_p("=")?;
+        Ok(Swap { target, with: self.ident()? })
     }
 
     fn block(&mut self) -> PResult<Expr> {

@@ -113,8 +113,31 @@ pub struct Rule {
 }
 
 #[derive(Clone, Debug)]
+pub struct EffectDecl {
+    pub name: String,
+    pub name_span: Span,
+    pub span: Span,
+    pub doc: Vec<String>,
+}
+
+/// One `extern_fn = replacement` of a test's `using` clause.
+#[derive(Clone, Debug)]
+pub struct Swap {
+    pub target: (String, Span),
+    pub with: (String, Span),
+}
+
+#[derive(Clone, Debug)]
+pub struct Using {
+    pub swaps: Vec<Swap>,
+    /// span of `using {...}`
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
 pub struct Test {
     pub name: String,
+    pub using: Option<Using>,
     pub body: Expr,
     pub span: Span,
 }
@@ -123,6 +146,9 @@ pub struct Test {
 pub enum Item {
     Type(TypeDecl),
     Fn(FnDecl),
+    /// An `extern fn`. Its `body` is an empty placeholder where the declaration ends.
+    Extern(FnDecl),
+    Effect(EffectDecl),
     Machine(Machine),
     Rule(Rule),
     Test(Test),

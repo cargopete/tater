@@ -2,6 +2,8 @@
 
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
+use crate::host::Host;
+use crate::schema;
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +80,12 @@ pub struct Interp<'a> {
     src: &'a str,
     fns: HashMap<String, &'a FnDecl>,
     machines: HashMap<String, &'a Machine>,
+    items: &'a [Item],
+    externs: HashMap<String, &'a FnDecl>,
+    /// Externs the running test has replaced, and with what.
+    using: HashMap<String, String>,
+    /// Answers `extern fn` calls.
+    pub host: Option<&'a Host>,
     pub output: Vec<String>,
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
@@ -102,10 +110,14 @@ impl<'a> Interp<'a> {
     pub fn new(src: &'a str, items: &'a [Item]) -> Interp<'a> {
         let mut fns = HashMap::new();
         let mut machines = HashMap::new();
+        let mut externs = HashMap::new();
         for it in items {
             match it {
                 Item::Fn(f) => {
                     fns.insert(f.name.clone(), f);
+                }
+                Item::Extern(f) => {
+                    externs.insert(f.name.clone(), f);
                 }
                 Item::Machine(m) => {
                     machines.insert(m.name.clone(), m);
@@ -113,7 +125,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, items, externs, using: HashMap::new(), host: None, output: vec![], echo: false, native: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -167,6 +179,8 @@ impl<'a> Interp<'a> {
     }
 
     fn run_test_inner(&mut self, t: &Test) -> Result<(), Diag> {
+        let swaps = t.using.iter().flat_map(|u| &u.swaps);
+        self.using = swaps.map(|s| (s.target.0.clone(), s.with.0.clone())).collect();
         let mut env = vec![];
         match self.eval(&t.body, &mut env) {
             Ok(_) => Ok(()),
@@ -214,6 +228,29 @@ impl<'a> Interp<'a> {
             }
         }
         Ok(res)
+    }
+
+    fn call_extern(&mut self, f: &'a FnDecl, args: Vec<Value>, call_span: Span) -> R {
+        if let Some(with) = self.using.get(&f.name) {
+            let g = self.fns[with];
+            return self.call_fn(g, args, call_span);
+        }
+        let Some(host) = self.host else {
+            let msg = format!(
+                "`{0}` is an `extern fn` and there is no host to answer it; pass `--host <command>`, or in a test replace it with `using {{ {0} = <fn> }}`",
+                f.name
+            );
+            return Err(Ctrl::Fail(Diag::new("E0705", call_span, msg).note(format!("`{}` is declared here", f.name), f.name_span)));
+        };
+        let args = f.params.iter().zip(&args).map(|(p, v)| (p.name.clone(), schema::encode(v))).collect();
+        let reply = match host.call(&f.name, &serde_json::Value::Object(args)) {
+            Ok(j) => j,
+            Err(why) => return Err(Ctrl::Fail(Diag::new("E0707", call_span, format!("extern fn `{}` failed: {}", f.name, why)))),
+        };
+        schema::Types::new(self.items).decode(&f.ret, &reply, "$.ok").map_err(|why| {
+            let msg = format!("the host's reply to `{}` is not a `{}`: {}", f.name, f.ret, why);
+            Ctrl::Fail(Diag::new("E0706", call_span, msg).note(format!("`{}` is declared to return `{}` here", f.name, f.ret), f.ret.span))
+        })
     }
 
     fn eval(&mut self, e: &Expr, env: &mut Vec<(String, Value)>) -> R {
@@ -358,6 +395,9 @@ impl<'a> Interp<'a> {
                 "is_ok" => Ok(Value::Bool(matches!(&vals[0], Value::Variant(n, _) if n == "Ok"))),
                 "todo" => Err(fail("E0406", e.span, "reached `todo()`")),
                 _ => {
+                    if let Some(f) = self.externs.get(n).copied() {
+                        return self.call_extern(f, vals, e.span);
+                    }
                     let f = *self.fns.get(n).ok_or_else(|| fail("E0406", e.span, "unknown function"))?;
                     self.call_fn(f, vals, e.span)
                 }
