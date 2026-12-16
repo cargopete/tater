@@ -159,6 +159,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
+| `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 
@@ -277,6 +278,28 @@ JSON form (`Option<Option<T>>`, `Option<Unit>`) are rejected in tool signatures 
 returning `Result`, `tato call` prints the `Ok` value and exits 0, or prints the `Err` value and exits 1.
 Pure tools are annotated `readOnlyHint`. See `examples/tools/orders.tato`.
 
+### Use the tools from an agent (MCP)
+
+`tato mcp serve <file>` is an MCP server on stdin and stdout, with one tool per `tool` in the file.
+Add it to your client's `mcpServers` config (use absolute paths, and the full path to `tato` if the
+client does not share your `PATH`):
+
+```json
+{
+  "mcpServers": {
+    "orders": {
+      "command": "tato",
+      "args": ["mcp", "serve", "/path/to/tato/examples/tools/orders.tato"]
+    }
+  }
+}
+```
+
+Bad arguments, a failed contract and a returned `Err` come back as a result with `isError: true`, so
+the model can read the message and try again. What a tool prints goes to stderr. The file is checked
+once, at start, and is not served if it has errors. The server speaks MCP 2025-11-25 and the earlier
+revisions that open with `initialize`.
+
 **Rules** `rule "name": forbid effect E in "glob"` fail the build (E0601) when any function
 whose name matches the glob (`*`, `?`) has effect E directly or transitively; the
 message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.post\``.
@@ -370,11 +393,12 @@ src/grammar.rs grammar exports         docs/grammar/   the grammar and its expor
 src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
+src/mcp.rs     `tato mcp serve`: the tools over MCP stdio
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
 benches/       jit.rs, tots.rs: plain programs that print what they measured and on what machine
-tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, jit.rs, tots.rs,
+tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```

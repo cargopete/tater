@@ -10,6 +10,7 @@ pub mod interp;
 #[cfg(feature = "jit")]
 pub mod jit;
 pub mod lexer;
+pub mod mcp;
 pub mod parser;
 mod recover;
 mod repair;
