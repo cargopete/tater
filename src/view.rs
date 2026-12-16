@@ -1,6 +1,7 @@
 //! `tato view`: the human view. Signatures, effects, contracts, rules and machines; no bodies.
 
 use crate::ast::*;
+use crate::diag::visible;
 
 fn src_of<'a>(src: &'a str, e: &Expr) -> &'a str {
     &src[e.span.start..e.span.end]
@@ -106,11 +107,12 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
             Item::Test(t) => tests.push(t.name.clone()),
         }
     }
+    let mut out = visible(&out);
     if !tests.is_empty() {
         out.push_str("tests\n");
         for t in tests {
             out.push_str(&format!("  test \"{}\"\n", t));
         }
     }
-    out
+    visible(&out)
 }

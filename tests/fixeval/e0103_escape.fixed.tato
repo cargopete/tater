@@ -1,1 +1,1 @@
-fn pattern() -> Text { "\\d and $ and é" }
+fn pattern() -> Text { "\\d and $ and \u{e9}" }

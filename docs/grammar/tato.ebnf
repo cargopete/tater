@@ -56,5 +56,5 @@ binding      ::= "_" | IDENT
 IDENT        ::= [a-z_] [a-z0-9_]*
 UIDENT       ::= [A-Z] [A-Za-z0-9]*
 INT          ::= [0-9]+
-STRING       ::= "\"" ( [^"\\\n] | "\\" [nt"\\] )* "\""
+STRING       ::= "\"" ( [^"\\\n] | "\\" ( [nt"\\] | "u{" ( [0-9a-cA-C] [0-9a-fA-F]? [0-9a-fA-F]? [0-9a-fA-F]? | [dD] ( [0-7] [0-9a-fA-F] [0-9a-fA-F]? | [0-9a-fA-F]? ) | [eEfF] [0-9a-fA-F] [0-9a-fA-F]? [0-9a-fA-F]? | [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] | "1" "0" [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] ) "}" ) )* "\""
 DOC          ::= "///" [^\n]* "\n"

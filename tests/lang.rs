@@ -261,6 +261,38 @@ fn bad_escape_before_a_wide_character() {
     assert_eq!(d.iter().map(|d| (d.code, &src[d.span.start..d.span.end])).collect::<Vec<_>>(), vec![("E0103", "\\é")]);
 }
 
+#[test]
+fn hidden_characters_are_errors_named_by_code_point() {
+    // In code, in text and in a doc line alike; the message names the code point, never the character.
+    for (src, code) in [
+        ("fn f() -> Int { 1 \u{200b}+ 2 }", "U+200B"),
+        ("fn f() -> Text { \"admin\u{202e}\" }", "U+202E"),
+        ("/// Totals an order.\u{e0049}\nfn f() -> Int { 1 }", "U+E0049"),
+    ] {
+        let d = check_source(src).1;
+        assert_eq!(d.len(), 1, "{}", src.escape_debug());
+        assert_eq!(d[0].code, "E0103");
+        assert!(d[0].message.contains(code), "{}", d[0].message);
+        assert!(!tato::diag::render_human(&d[0], "x.tato", src).chars().any(tato::diag::is_hidden));
+        assert!(!check_json("x.tato", src).chars().any(tato::diag::is_hidden));
+    }
+    // The suggested fix in text writes the escape, and the result checks clean.
+    let src = "fn f() -> Text { \"a\u{200b}b\" }";
+    let d = check_source(src).1;
+    assert_eq!(d[0].fixes[0].applicability, Applicability::Suggested);
+    let fixed = apply(src, &[&d[0].fixes[0]]).0;
+    assert_eq!(fixed, r#"fn f() -> Text { "a\u{200B}b" }"#);
+    assert!(codes(&fixed).is_empty());
+    // \u{...} works in text, joiners stay legal, other scripts still work.
+    assert!(codes(r#"fn f() -> Text { "\u{41}\u{1F600}" }"#).is_empty());
+    assert!(codes("fn f() -> Text { \"a\u{200c}b\u{200d}c\" }").is_empty());
+    assert!(codes("fn f() -> Text { \"\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}\" }").is_empty());
+    // A malformed escape is still E0103.
+    assert_eq!(codes(r#"fn f() -> Text { "\u{}" }"#), vec!["E0103"]);
+    assert_eq!(codes(r#"fn f() -> Text { "\u{D800}" }"#), vec!["E0103"]);
+    assert_eq!(codes(r#"fn f() -> Text { "\u{110000}" }"#), vec!["E0103"]);
+}
+
 /// The only compile error that `tato check` does not give, as a program without a `main` is a fine library.
 #[test]
 fn run_without_a_main_to_run() {
