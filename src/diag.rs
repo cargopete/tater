@@ -131,6 +131,21 @@ impl Diag {
     }
 }
 
+/// Characters a reader cannot see (or that reorder what they see): tag characters, the zero-width
+/// space, direction controls, the word joiner and a byte-order mark. U+200C/U+200D stay legal:
+/// Persian text and emoji sequences need them.
+pub fn is_hidden(c: char) -> bool {
+    matches!(c, '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+}
+
+/// `s` with every hidden character written as `\u{...}`, so output never carries one raw.
+pub fn visible(s: &str) -> String {
+    if !s.chars().any(is_hidden) {
+        return s.to_string();
+    }
+    s.chars().flat_map(|c| if is_hidden(c) { format!("\\u{{{:X}}}", c as u32).chars().collect::<Vec<_>>() } else { vec![c] }).collect()
+}
+
 /// Deterministic order: by start byte, then end byte, then code, then message.
 pub fn sort_diags(diags: &mut Vec<Diag>) {
     diags.sort_by(|a, b| (a.span.start, a.span.end, a.code, &a.message).cmp(&(b.span.start, b.span.end, b.code, &b.message)));
@@ -224,7 +239,7 @@ impl LineMap {
         JSpan { start: JPos { line: l1, col: c1, byte: s.start }, end: JPos { line: l2, col: c2, byte: s.end } }
     }
     pub fn jedit(&self, e: &Edit) -> JEdit {
-        JEdit { span: self.jspan(e.span), delete: self.src[e.span.start..e.span.end].to_string(), insert: e.insert.clone() }
+        JEdit { span: self.jspan(e.span), delete: visible(&self.src[e.span.start..e.span.end]), insert: e.insert.clone() }
     }
 }
 
@@ -233,7 +248,7 @@ pub fn to_json(d: &Diag, file: &str, lm: &LineMap) -> JDiag {
         code: d.code,
         severity: "error",
         slug: d.slug(),
-        message: d.message.clone(),
+        message: visible(&d.message),
         file: file.to_string(),
         span: lm.jspan(d.span),
         notes: d.notes.iter().map(|(m, s)| JNote { message: m.clone(), span: lm.jspan(*s) }).collect(),
@@ -262,12 +277,20 @@ pub fn render_human(d: &Diag, file: &str, src: &str) -> String {
     let lm = LineMap::new(src);
     let (line, col) = lm.line_col(d.span.start);
     let (eline, ecol) = lm.line_col(d.span.end);
-    let mut out = format!("error[{}] {}: {}\n  --> {}:{}:{}\n", d.code, d.slug(), d.message, file, line, col);
-    let text = lm.line_text(line);
+    let mut out = format!("error[{}] {}: {}\n  --> {}:{}:{}\n", d.code, d.slug(), visible(&d.message), file, line, col);
+    let text = visible(lm.line_text(line));
     let gutter = format!("{}", line);
     let pad = " ".repeat(gutter.len());
     let width = if eline == line { ecol.saturating_sub(col).max(1) } else { text.chars().count().saturating_sub(col - 1).max(1) };
-    out.push_str(&format!("{} |\n{} | {}\n{} | {}{}\n", pad, gutter, text, pad, " ".repeat(col - 1), "^".repeat(width)));
+    out.push_str(&format!(
+        "{} |\n{} | {}\n{} | {}{}\n",
+        pad,
+        gutter,
+        text,
+        pad,
+        " ".repeat(visible(&lm.line_text(line).chars().take(col - 1).collect::<String>()).chars().count()),
+        "^".repeat(width)
+    ));
     for (m, s) in &d.notes {
         let (l, c) = lm.line_col(s.start);
         out.push_str(&format!("{} = note: {} ({}:{}:{})\n", pad, m, file, l, c));

@@ -2,7 +2,7 @@
 //! first. `recover` tries each one before anyone sees it, so a rule here may be wrong about a program, as long as a
 //! later one is right: `last_resort` always is.
 
-use crate::diag::{Diag, Edit, Fix, Span};
+use crate::diag::{is_hidden, Diag, Edit, Fix, Span};
 use crate::lexer::{Tok, Token, FOREIGN, KEYWORDS};
 
 pub const ITEMS: &[&str] = &["type", "fn", "tool", "machine", "rule", "test"];
@@ -266,6 +266,25 @@ pub fn open_string(src: &str, span: Span) -> Diag {
     Diag::error("E0102", span, "unterminated string literal; add a closing `\"`", fixes)
 }
 
+/// E0103: a hidden character anywhere in the file — code, text or a `///` line. In text the
+/// suggested fix writes the `\u{...}` escape, so a program that really needs one can say so.
+pub fn hidden(src: &str) -> Option<Diag> {
+    let (at, c) = src.char_indices().find(|(_, c)| is_hidden(*c))?;
+    let span = Span::new(at, at + c.len_utf8());
+    let line_start = src[..at].rfind('\n').map_or(0, |i| i + 1);
+    let line = &src[line_start..at];
+    let in_doc = line.trim_start().starts_with("///");
+    let in_text = !in_doc && line.matches('"').count() % 2 == 1;
+    let fix = if in_text {
+        Fix::suggested(format!("write it as `\\u{{{:X}}}`", c as u32), vec![Edit::replace(span, format!("\\u{{{:X}}}", c as u32))])
+    } else if in_doc {
+        Fix::suggested("remove the hidden character", vec![Edit::delete(span)])
+    } else {
+        Fix::suggested("remove the hidden character", vec![Edit::replace(span, " ")])
+    };
+    Some(Diag::error("E0103", span, format!("hidden character U+{:04X} is not allowed in tato source", c as u32), vec![fix]))
+}
+
 /// E0103, for the backslash at `at`.
 pub fn escape(src: &str, at: usize) -> Diag {
     let c = src[at + 1..].chars().next().unwrap();
@@ -281,7 +300,7 @@ pub fn escape(src: &str, at: usize) -> Diag {
         None if c.is_ascii_alphanumeric() => Fix::suggested("escape the backslash", vec![Edit::insert(at, "\\")]),
         None => Fix::safe("remove the backslash", vec![Edit::delete(Span::new(at, at + 1))]),
     };
-    Diag::error("E0103", span, "unknown escape sequence; use \\n \\t \\\" or \\\\", vec![fix])
+    Diag::error("E0103", span, "unknown escape sequence; use \\n \\t \\\" \\\\ or \\u{...}", vec![fix])
 }
 
 /// E0106: renames every use at once, so one misspelt name is one diagnostic.
@@ -358,7 +377,8 @@ pub fn stray(src: &str, at: usize, before: &[Token]) -> Diag {
             (span, fix)
         }
     };
-    Diag::error("E0103", span, format!("unexpected character `{}`", c), vec![fix])
+    let msg = if c.is_whitespace() || is_hidden(c) { format!("unexpected character U+{:04X}", c as u32) } else { format!("unexpected character `{}`", c) };
+    Diag::error("E0103", span, msg, vec![fix])
 }
 
 // ---- syntax errors ----

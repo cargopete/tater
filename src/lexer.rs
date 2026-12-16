@@ -51,6 +51,9 @@ pub const FOREIGN: &[&str] = &["%", "^", "&", "@"];
 
 /// The tokens, or the first lexical error.
 pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
+    if let Some(d) = repair::hidden(src) {
+        return Err(d);
+    }
     let bytes = src.as_bytes();
     let mut i = 0;
     let mut out = Vec::new();
@@ -96,6 +99,22 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
                 }
                 if ch == '\\' && i + 1 < bytes.len() {
                     let e = bytes[i + 1];
+                    if e == b'u' {
+                        // \u{...}: 1-6 hex digits naming a character, hidden ones included.
+                        let rest = &src[i + 2..];
+                        let hex = rest
+                            .strip_prefix('{')
+                            .and_then(|r| r.split_once('}'))
+                            .filter(|(h, _)| !h.is_empty() && h.len() <= 6 && h.chars().all(|c| c.is_ascii_hexdigit()));
+                        match hex.and_then(|(h, _)| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32) {
+                            Some(c) => {
+                                s.push(c);
+                                i += 2 + 1 + hex.unwrap().0.len() + 1;
+                                continue;
+                            }
+                            None => return Err(repair::escape(src, i)),
+                        }
+                    }
                     s.push(match e {
                         b'n' => '\n',
                         b't' => '\t',
