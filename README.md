@@ -2,6 +2,8 @@
 
 **The language agents write and read.**
 
+[Official website](https://tatolang.dev)
+
 tato is a typed language for agents, and its agents are **tots**. The compiler is the reviewer: before
 anything runs it works out which effects a function can reach and which states a tot can end up in, and
 holds the code to what its signatures and machines say. Every mistake gets a stable code, and `tato fix`
