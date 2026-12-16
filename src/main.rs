@@ -21,6 +21,7 @@ usage:
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
+  tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -84,6 +85,15 @@ fn main() -> ExitCode {
             }
         };
     }
+    let mcp = *cmd == "mcp";
+    let arg = match (mcp, pos.as_slice()) {
+        (false, _) => arg,
+        (true, [_, "serve", file]) => file,
+        (true, _) => {
+            eprintln!("usage: tato mcp serve <file>\n\n{}", USAGE);
+            return ExitCode::from(2);
+        }
+    };
     let path = std::path::Path::new(arg);
     let src = match std::fs::read_to_string(path) {
         Ok(s) => s,
@@ -162,10 +172,24 @@ fn main() -> ExitCode {
             }
             exit
         }
-        "view" | "run" | "test" | "jit" | "schema" | "call" if !diags.is_empty() => {
-            report(&diags);
+        "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
+            // An MCP client reads stdout as protocol, `--json` or not.
+            if mcp {
+                for d in &diags {
+                    eprintln!("{}", render_human(d, &file, &src));
+                }
+            } else {
+                report(&diags);
+            }
             ExitCode::from(1)
         }
+        "mcp" => match tato::mcp::serve(&file, &src, &items.unwrap(), std::io::stdin().lock(), std::io::stdout().lock(), std::io::stderr()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("mcp: {}", e);
+                ExitCode::from(1)
+            }
+        },
         "view" => {
             print!("{}", tato::view::render(&src, items.as_ref().unwrap(), has("--mermaid")));
             ExitCode::SUCCESS
