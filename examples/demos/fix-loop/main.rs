@@ -85,7 +85,7 @@ fn locked(src: &str, whole_fns: bool) -> Option<BTreeSet<String>> {
             Item::Test(t) => {
                 pins.insert(text(t.span));
             }
-            Item::Type(_) => {}
+            Item::Type(_) | Item::Eval(_) => {}
         }
     }
     Some(pins)

@@ -51,7 +51,7 @@ fn lark_says_what_the_gbnf_says() {
 /// A keyword or operator added to the lexer has to reach the grammar too.
 #[test]
 fn grammar_and_lexer_know_the_same_words() {
-    let lexer: BTreeSet<String> = KEYWORDS.iter().chain(PUNCT).map(|s| s.to_string()).collect();
+    let lexer: BTreeSet<String> = KEYWORDS.iter().chain(PUNCT).chain(["cases", "run", "score", "pass"].iter()).map(|s| s.to_string()).collect();
     assert_eq!(grammar::literals(), lexer);
 }
 
@@ -120,7 +120,7 @@ fn both_reject_syntax_errors() {
 }
 
 fn vocabulary() -> Vec<String> {
-    let words = KEYWORDS.iter().chain(PUNCT).copied();
+    let words = KEYWORDS.iter().chain(PUNCT).chain(["cases", "run", "score", "pass"].iter()).copied();
     words.chain(["x", "Foo", "7", "\"s\"", "/// doc"]).map(String::from).collect()
 }
 

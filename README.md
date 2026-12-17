@@ -402,3 +402,26 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+### Evaluations
+
+`tato eval examples/eval.tato --json --replay` runs every `eval` block and
+reports each case's score and each block's mean. It exits 1 if any mean is
+below that block's `pass` threshold or a case fails at runtime.
+
+```tato
+fn classify(input: Int) -> Int { input }
+fn exact_label(input: Int, output: Int) -> Int {
+    if input == output { 100 } else { 0 }
+}
+eval "triage accuracy" {
+    cases: [1, 2, 3], run: classify, score: exact_label, pass: 90
+}
+```
+
+Cases must be nonempty, pure expressions matching the run function's single
+input parameter. The scorer takes the input and run output and returns an
+integer from 0 to 100. Scorers must be pure, including every function they call.
+Thresholds are integers from 0 to 100. Fields appear in the order shown above.
+`--replay` fixes `time.now` at zero; `net.post` remains the runtime's offline
+stub. It does not load recorded network responses.

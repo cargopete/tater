@@ -81,6 +81,8 @@ pub struct Interp<'a> {
     pub output: Vec<String>,
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
+    /// Freeze the clock at the Unix epoch for deterministic evaluations.
+    pub replay: bool,
     pub native: Option<&'a dyn Native>,
     depth: usize,
 }
@@ -113,7 +115,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, replay: false, native: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -159,6 +161,24 @@ impl<'a> Interp<'a> {
             Ok(v) => Ok(v),
             Err(Ctrl::Fail(d)) => Err(d),
             Err(Ctrl::Propagate(v)) => Ok(Value::Variant("Err".into(), vec![v])),
+        })
+    }
+
+    pub fn run_eval_case(&mut self, evaluation: &Eval, case: &Expr) -> Result<i64, Diag> {
+        big_stack(|| {
+            let result = (|| {
+                let input = self.eval(case, &mut vec![])?;
+                let output = self.call_fn(self.fns[&evaluation.run], vec![input.clone()], case.span)?;
+                let score = self.call_fn(self.fns[&evaluation.score], vec![input, output], case.span)?;
+                match score {
+                    Value::Int(n) if (0..=100).contains(&n) => Ok(n),
+                    _ => Err(fail("E0406", case.span, "eval score must be an Int between 0 and 100")),
+                }
+            })();
+            result.map_err(|e| match e {
+                Ctrl::Fail(d) => d,
+                Ctrl::Propagate(v) => Diag::new("E0406", case.span, format!("eval case returned Err({})", v.debug())),
+            })
         })
     }
 
@@ -393,6 +413,7 @@ impl<'a> Interp<'a> {
                 self.emit(format!("[net.post stub] would POST {} to {}", vals[1].debug(), vals[0]));
                 Value::Variant("Ok".into(), vec![Value::Unit])
             }
+            ("time", "now") if self.replay => Value::Int(0),
             ("time", "now") => {
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
                 Value::Int(secs as i64)

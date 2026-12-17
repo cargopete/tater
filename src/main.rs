@@ -12,7 +12,7 @@ usage:
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
-  tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
+  tato eval <file> [--json] [--replay]\n                                 score eval cases; --replay freezes the clock at epoch zero\n  tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file>                apply every `safe` fix in place, until none is left
@@ -172,7 +172,7 @@ fn main() -> ExitCode {
             }
             exit
         }
-        "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
+        "eval" | "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
             // An MCP client reads stdout as protocol, `--json` or not.
             if mcp {
                 for d in &diags {
@@ -247,6 +247,68 @@ fn main() -> ExitCode {
                     eprintln!("{}", render_human(&d, &file, &src));
                     ExitCode::from(1)
                 }
+            }
+        }
+        "eval" => {
+            let items = items.unwrap();
+            let mut failed = 0;
+            let mut count = 0;
+            let lm = LineMap::new(&src);
+            for evaluation in items.iter().filter_map(|item| match item {
+                tato::ast::Item::Eval(e) => Some(e),
+                _ => None,
+            }) {
+                count += 1;
+                let mut total = 0i64;
+                let mut errors = 0;
+                for (index, case) in evaluation.cases.iter().enumerate() {
+                    let mut it = tato::interp::Interp::new(&src, &items);
+                    it.replay = has("--replay");
+                    let result = it.run_eval_case(evaluation, case);
+                    for line in &it.output {
+                        eprintln!("{}", line);
+                    }
+                    match result {
+                        Ok(score) => {
+                            total += score;
+                            if json {
+                                println!("{}", serde_json::json!({"eval": evaluation.name, "case": index + 1, "score": score}));
+                            } else {
+                                println!("eval {:?} case {}: {}", evaluation.name, index + 1, score);
+                            }
+                        }
+                        Err(d) => {
+                            errors += 1;
+                            if json {
+                                println!(
+                                    "{}",
+                                    serde_json::json!({"eval": evaluation.name, "case": index + 1, "score": null, "diagnostic": to_json(&d, &file, &lm)})
+                                );
+                            } else {
+                                eprintln!("{}", render_human(&d, &file, &src));
+                            }
+                        }
+                    }
+                }
+                let aggregate = total as f64 / evaluation.cases.len().max(1) as f64;
+                let ok = errors == 0 && !evaluation.cases.is_empty() && aggregate >= evaluation.pass as f64;
+                failed += usize::from(!ok);
+                if json {
+                    println!("{}", serde_json::json!({"eval": evaluation.name, "aggregate": aggregate, "pass": evaluation.pass, "ok": ok}));
+                } else {
+                    println!("eval {:?}: {:.2}/100 (pass: {}) {}", evaluation.name, aggregate, evaluation.pass, if ok { "ok" } else { "FAILED" });
+                }
+            }
+            let ok = count > 0 && failed == 0;
+            if json {
+                println!("{}", serde_json::json!({"summary": {"evaluations": count, "failed": failed, "ok": ok}}));
+            } else if count == 0 {
+                eprintln!("no eval blocks in {}", file);
+            }
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
             }
         }
         "test" => {
