@@ -13,6 +13,8 @@ usage:
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
+  tato doc <file or directory> [--html | --json | --md]
+                                 generate documentation from /// comments
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file>                apply every `safe` fix in place, until none is left
@@ -84,6 +86,9 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         };
+    }
+    if *cmd == "doc" {
+        return document(arg, &flags);
     }
     let mcp = *cmd == "mcp";
     let arg = match (mcp, pos.as_slice()) {
@@ -340,4 +345,64 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+fn document(arg: &str, flags: &[&str]) -> ExitCode {
+    if flags.iter().any(|f| !["--json", "--md", "--html"].contains(f)) || flags.len() > 1 {
+        eprintln!("doc accepts one of --json, --md, --html");
+        return ExitCode::from(2);
+    }
+    fn files(path: &std::path::Path, out: &mut Vec<std::path::PathBuf>) -> std::io::Result<()> {
+        if path.is_dir() {
+            for entry in std::fs::read_dir(path)? {
+                let entry = entry?;
+                if entry.file_type()?.is_symlink() {
+                    continue;
+                }
+                let p = entry.path();
+                if p.is_dir() || p.extension().is_some_and(|e| e == "tato") {
+                    files(&p, out)?;
+                }
+            }
+        } else {
+            out.push(path.to_owned());
+        }
+        Ok(())
+    }
+    let mut paths = vec![];
+    if let Err(e) = files(std::path::Path::new(arg), &mut paths) {
+        eprintln!("{e}");
+        return ExitCode::from(2);
+    }
+    paths.sort();
+    if paths.is_empty() {
+        eprintln!("no tato sources in {arg}");
+        return ExitCode::from(2);
+    }
+    let mut entries = vec![];
+    for path in paths {
+        let src = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::from(2);
+            }
+        };
+        let (items, diags) = tato::check_source(&src);
+        if !diags.is_empty() {
+            for d in diags {
+                eprintln!("{}", render_human(&d, &path.display().to_string(), &src));
+            }
+            return ExitCode::from(1);
+        }
+        entries.extend(tato::doc::entries(&src, &items.unwrap()));
+    }
+    if flags.contains(&"--json") {
+        println!("{}", serde_json::to_string_pretty(&entries).unwrap());
+    } else if flags.contains(&"--html") {
+        print!("{}", tato::doc::html(&entries));
+    } else {
+        print!("{}", tato::doc::markdown(&entries));
+    }
+    ExitCode::SUCCESS
 }

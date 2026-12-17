@@ -402,3 +402,21 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+`tato doc <file or directory> [--md | --json | --html]` generates documentation
+(default: Markdown). Directory inputs collect `.tato` files recursively in path
+order, checking each file independently. All declarations are public in the current
+language; test blocks are omitted. JSON follows `docs/doc.schema.json`. HTML is
+self-contained and escapes source text. The same generator accepts library sources.
+
+Fenced `tato` blocks in `///` comments are executable examples. Each block contains
+test-body statements, runs independently with the enclosing file's declarations,
+and is checked and executed by `tato test`, including contracts:
+
+````tato
+/// Increment a number.
+/// ```tato
+/// assert(increment(2) == 3)
+/// ```
+fn increment(n: Int) -> Int { n + 1 }
+````
