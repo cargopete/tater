@@ -418,6 +418,7 @@ impl<'a> Interp<'a> {
                     _ => return Err(fail("E0406", e.span, "bad list.push")),
                 }
             }
+            ("encoding", member) => crate::encoding::call(member, &vals[0]),
             ("text", "from_int") => Value::Text(vals[0].to_string()),
             ("text", "len") => match &vals[0] {
                 Value::Text(s) => Value::Int(s.chars().count() as i64),

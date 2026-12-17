@@ -157,3 +157,5 @@ fn run_tool(it: &mut interp::Interp, items: &[ast::Item], tool: &ast::FnDecl, in
         _ => ToolResult::Ok(schema::encode(&v)),
     })
 }
+
+mod encoding;

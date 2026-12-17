@@ -11,8 +11,25 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text", "encoding"];
+const HOST: &[&str] = &[
+    "io.print",
+    "net.post",
+    "time.now",
+    "list.len",
+    "list.get",
+    "list.push",
+    "text.from_int",
+    "text.len",
+    "encoding.base64_encode",
+    "encoding.base64_decode",
+    "encoding.hex_encode",
+    "encoding.hex_decode",
+    "encoding.url_encode",
+    "encoding.url_decode",
+    "encoding.utf8_encode",
+    "encoding.utf8_decode",
+];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -1063,6 +1080,12 @@ impl<'a> Checker<'a> {
                 }
                 return Ty::List(Box::new(el));
             }
+            "encoding.base64_encode" | "encoding.hex_encode" | "encoding.url_encode" => (vec![Ty::Text], Ty::Text, None),
+            "encoding.base64_decode" | "encoding.hex_decode" | "encoding.url_decode" => {
+                (vec![Ty::Text], Ty::Result(Box::new(Ty::Text), Box::new(Ty::Text)), None)
+            }
+            "encoding.utf8_encode" => (vec![Ty::Text], Ty::List(Box::new(Ty::Int)), None),
+            "encoding.utf8_decode" => (vec![Ty::List(Box::new(Ty::Int))], Ty::Result(Box::new(Ty::Text), Box::new(Ty::Text)), None),
             "text.from_int" => (vec![Ty::Int], Ty::Text, None),
             "text.len" => (vec![Ty::Text], Ty::Int, None),
             _ => {
