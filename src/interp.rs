@@ -4,7 +4,7 @@ use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
 use std::collections::HashMap;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Value {
     Int(i64),
     Bool(bool),
@@ -81,6 +81,7 @@ pub struct Interp<'a> {
     pub output: Vec<String>,
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
+    pub journal: Option<crate::journal::Journal>,
     pub native: Option<&'a dyn Native>,
     depth: usize,
 }
@@ -113,7 +114,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, journal: None, native: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -383,7 +384,39 @@ impl<'a> Interp<'a> {
         }
     }
 
-    fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
+    fn host(&mut self, e: &Expr, ns: &str, member: &str, vals: Vec<Value>) -> R {
+        if !matches!(ns, "io" | "net" | "time") || self.journal.is_none() {
+            return self.host_live(e, ns, member, vals);
+        }
+        let call = format!("{}.{}", ns, member);
+        let saved = self.journal.as_mut().unwrap().next(&call, &vals).map_err(|msg| fail("E0406", e.span, msg))?;
+        if let Some(entry) = saved {
+            for line in entry.output {
+                self.emit(line);
+            }
+            return Ok(entry.result);
+        }
+        let start = self.output.len();
+        let echo = self.echo;
+        self.echo = false;
+        let result = self.host_live(e, ns, member, vals.clone());
+        self.echo = echo;
+        let result = result?;
+        let output = self.output[start..].to_vec();
+        self.journal
+            .as_mut()
+            .unwrap()
+            .record(crate::journal::Entry { call, args: vals, result: result.clone(), output: output.clone() })
+            .map_err(|msg| fail("E0406", e.span, msg))?;
+        if echo {
+            for line in output {
+                println!("{}", line);
+            }
+        }
+        Ok(result)
+    }
+
+    fn host_live(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
         Ok(match (ns, member) {
             ("io", "print") => {
                 self.emit(vals[0].to_string());
