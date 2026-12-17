@@ -9,10 +9,53 @@ use fixits::{hole, tail, Call, Place};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+type Signature = (&'static str, Vec<Ty>, Ty);
+
+static TEXT: LazyLock<Vec<Signature>> = LazyLock::new(|| {
+    use Ty::{Bool, Int, List, Option, Text};
+    let texts = || List(Box::new(Text));
+    vec![
+        ("text.from_int", vec![Int], Text),
+        ("text.len", vec![Text], Int),
+        ("text.slice", vec![Text, Int, Int], Text),
+        ("text.find", vec![Text, Text], Option(Box::new(Int))),
+        ("text.split", vec![Text, Text], texts()),
+        ("text.to_int", vec![Text], Option(Box::new(Int))),
+        ("text.contains", vec![Text, Text], Bool),
+        ("text.starts_with", vec![Text, Text], Bool),
+        ("text.ends_with", vec![Text, Text], Bool),
+        ("text.trim", vec![Text], Text),
+        ("text.trim_start", vec![Text], Text),
+        ("text.trim_end", vec![Text], Text),
+        ("text.replace", vec![Text, Text, Text], Text),
+        ("text.join", vec![texts(), Text], Text),
+        ("text.upper", vec![Text], Text),
+        ("text.lower", vec![Text], Text),
+        ("text.repeat", vec![Text, Int], Text),
+        ("text.pad_start", vec![Text, Int, Text], Text),
+        ("text.pad_end", vec![Text, Int, Text], Text),
+        ("text.chars", vec![Text], texts()),
+        ("text.bytes", vec![Text], List(Box::new(Int))),
+        ("text.from_chars", vec![texts()], Text),
+    ]
+});
+
+static HOST: LazyLock<Vec<&str>> = LazyLock::new(|| {
+    let mut names = vec!["io.print", "net.post", "time.now", "list.len", "list.get", "list.push"];
+    names.extend(TEXT.iter().map(|s| s.0));
+    names
+});
+
+pub fn text_signatures() -> impl Iterator<Item = String> {
+    TEXT.iter().map(|(name, args, ret)| {
+        let params = args.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+        format!("{name}({params}) -> {ret}")
+    })
+}
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -1063,9 +1106,11 @@ impl<'a> Checker<'a> {
                 }
                 return Ty::List(Box::new(el));
             }
-            "text.from_int" => (vec![Ty::Int], Ty::Text, None),
-            "text.len" => (vec![Ty::Text], Ty::Int, None),
             _ => {
+                if let Some((_, params, ret)) = TEXT.iter().find(|sig| sig.0 == full) {
+                    self.args(e, callee, &full, args, params, &[], env, cx);
+                    return ret.clone();
+                }
                 let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();
                 let msg = format!("unknown host binding `{}`; available: {}", full, HOST.join(", "));
                 self.err("E0202", callee.span, msg, self.unknown_host(ns, member, Call { e, callee: callee.span, args, ts: &ts }));
