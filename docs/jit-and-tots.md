@@ -98,6 +98,14 @@ A call from native code to native code takes 1.45 ns, and from Rust to native co
 
 A program that fits on a screen compiles in 0.09 to 0.24 ms.
 
+## `list.par_map` and vector code
+
+`list.par_map(f, xs)` applies the named fn `f` to every element of `xs`, split over all cores (or `TATO_THREADS` of them), and returns the results in the order of the elements. The checker refuses an `f` that has an effect, directly or through a callee (E0303), so the order of the calls cannot be seen. A failure is the first one in list order.
+
+With `--jit`, an `f` of one `Int` whose body is `+`, `-`, `*` and negation of the parameter and integer literals is a *kernel* (`src/jit/simd.rs`). It compiles to a loop of two 128-bit `i64x2` vectors a round, plus a scalar tail: SSE on x86-64, NEON on aarch64. Cranelift has no vector wider than 128 bits, so there is no AVX-512 code. The interpreter stops on overflow and vector adds wrap, so a chunk runs as vector code only if interval arithmetic over its smallest and largest element shows that no step can overflow; any other chunk goes to the scalar path, which reports the overflow as before.
+
+`tests/par.rs` compiles a kernel for `x86_64` and `aarch64` whatever the host is, and checks the listing for `paddq`/`psubq` and for `add v.2d`/`sub v.2d`. `cargo bench --features jit --bench par` times 10M `Int`s by core count, for a kernel, for scalar native code and for the interpreter.
+
 ## Tots
 
 **The model.** A tot is a state machine. It is handed a message, runs until it has none left to read,

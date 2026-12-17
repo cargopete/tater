@@ -17,7 +17,7 @@ tots = ["dep:bumpalo", "dep:crossbeam-deque"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 bumpalo = { version = "3", optional = true }
-cranelift-codegen = { version = "0.138", optional = true }
+cranelift-codegen = { version = "0.138", optional = true, features = ["all-native-arch"] }
 cranelift-frontend = { version = "0.138", optional = true }
 cranelift-jit = { version = "0.138", optional = true }
 cranelift-module = { version = "0.138", optional = true }
@@ -67,3 +67,8 @@ required-features = ["jit"]
 name = "tots"
 harness = false
 required-features = ["jit", "tots"]
+
+[[bench]]
+name = "par"
+harness = false
+required-features = ["jit"]

@@ -72,6 +72,12 @@ pub trait Native: Sync {
     /// Runs `name` with contracts on, or returns `None` if it is not compiled. `depth` is the number of calls already
     /// active, and `call_span` is where diagnostics about the call itself point.
     fn call(&self, name: &str, args: &[Value], depth: usize, call_span: Span) -> Option<Result<Value, Diag>>;
+
+    /// Fills `dst` with `name` of each of `src` as vector code, and says `true`, or leaves `dst` alone and says `false`:
+    /// `name` is not a vector kernel, or some element would overflow it. The values are exactly those of `call`.
+    fn map_ints(&self, _name: &str, _src: &[i64], _dst: &mut [i64]) -> bool {
+        false
+    }
 }
 
 pub struct Interp<'a> {
@@ -86,7 +92,16 @@ pub struct Interp<'a> {
 }
 
 /// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
+/// Fewest elements worth a thread of their own in `list.par_map`.
+pub const PAR_CHUNK: usize = 64;
+
 pub(crate) const STACK: usize = 1 << 30;
+
+/// The cores `list.par_map` may use: all of them, or `TATO_THREADS` if that is set.
+pub fn par_cores() -> usize {
+    let all = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::env::var("TATO_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0).unwrap_or(all)
+}
 
 fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|s| {
@@ -342,6 +357,19 @@ impl<'a> Interp<'a> {
     }
 
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Expr], env: &mut Vec<(String, Value)>) -> R {
+        // The first argument of `list.par_map` is a function's name, not a value.
+        if let (ExprKind::Field(base, member), [f, xs]) = (&callee.kind, args) {
+            if matches!(&base.kind, ExprKind::Var(ns) if ns == "list") && member == "par_map" {
+                let decl = match &f.kind {
+                    ExprKind::Var(n) => self.fns.get(n.as_str()).copied(),
+                    _ => None,
+                };
+                if let Some(decl) = decl {
+                    let Value::List(items) = self.eval(xs, env)? else { return Err(fail("E0406", e.span, "bad list.par_map")) };
+                    return self.par_map(decl, items, e.span).map(Value::List);
+                }
+            }
+        }
         let mut vals = vec![];
         for a in args {
             vals.push(self.eval(a, env)?);
@@ -381,6 +409,52 @@ impl<'a> Interp<'a> {
             },
             _ => Err(fail("E0406", e.span, "not callable")),
         }
+    }
+
+    /// `f` on every element, on every core. `f` is pure (the checker sees to that), so the order of the calls cannot
+    /// show; the results are in the order of the elements, and a failure is the first one in that order.
+    fn par_map(&mut self, f: &'a FnDecl, items: Vec<Value>, span: Span) -> Result<Vec<Value>, Ctrl> {
+        let cores = par_cores();
+        let threads = cores.min(items.len() / PAR_CHUNK).max(1);
+        if threads == 1 {
+            return self.map_chunk(f, &items, span);
+        }
+        let per = items.len().div_ceil(threads);
+        let (src, fns, machines, native, depth) = (self.src, &self.fns, &self.machines, self.native, self.depth);
+        let parts: Vec<Result<Vec<Value>, Ctrl>> = std::thread::scope(|s| {
+            let handles: Vec<_> = items
+                .chunks(per)
+                .map(|chunk| {
+                    std::thread::Builder::new()
+                        .stack_size(STACK)
+                        .spawn_scoped(s, move || {
+                            let mut w = Interp { src, fns: fns.clone(), machines: machines.clone(), output: vec![], echo: false, native, depth };
+                            w.map_chunk(f, chunk, span)
+                        })
+                        .expect("spawn par thread")
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().expect("par thread panicked")).collect()
+        });
+        let mut out = Vec::with_capacity(items.len());
+        for p in parts {
+            out.extend(p?);
+        }
+        Ok(out)
+    }
+
+    /// `f` on each of `chunk` in turn. A list of `Int`s through a vector kernel goes through it, four at a time.
+    fn map_chunk(&mut self, f: &'a FnDecl, chunk: &[Value], span: Span) -> Result<Vec<Value>, Ctrl> {
+        if let Some(n) = self.native {
+            let ints: Option<Vec<i64>> = chunk.iter().map(|v| if let Value::Int(i) = v { Some(*i) } else { None }).collect();
+            if let Some(src) = ints {
+                let mut dst = vec![0; src.len()];
+                if n.map_ints(&f.name, &src, &mut dst) {
+                    return Ok(dst.into_iter().map(Value::Int).collect());
+                }
+            }
+        }
+        chunk.iter().map(|x| self.call_fn(f, vec![x.clone()], span)).collect()
     }
 
     fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {

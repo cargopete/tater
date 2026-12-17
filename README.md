@@ -246,6 +246,7 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `list.len(l)` | `List<T> -> Int` | |
 | `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
+| `list.par_map(f, l)` | `(fn(A) -> B, List<A>) -> List<B>`; `f` is a function's name | `f` runs on every core, so it must be pure (E0303); with `--jit`, `Int -> Int` arithmetic runs as vector code |
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
 
 Lists are processed by recursion over an index with `list.get`; see

@@ -8,6 +8,7 @@
 mod codegen;
 mod ir;
 mod lower;
+pub mod simd;
 
 use crate::ast::Item;
 use crate::diag::{Diag, Span};
@@ -20,6 +21,7 @@ use cranelift_module::{FuncId, Module};
 use ir::{TrapKind, Ty};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 type Entry = unsafe extern "C" fn(ctx: *mut i64, depth: i64, code: *const u8) -> i64;
@@ -81,7 +83,43 @@ pub struct Jit {
     /// Owns the executable memory. `Some` until drop.
     module: Option<JITModule>,
     calls: AtomicU64,
+    /// Fns that `list.par_map` can run as vector code, each compiled the first time it is needed.
+    kernels: HashMap<String, (simd::Kernel, OnceLock<Option<Vector>>)>,
     pub stats: Stats,
+}
+
+/// A kernel in executable memory.
+struct Vector {
+    run: simd::KernelFn,
+    module: Option<JITModule>,
+}
+
+// SAFETY: as for `Jit`: the code is never written again and the module is only touched on drop.
+unsafe impl Send for Vector {}
+unsafe impl Sync for Vector {}
+
+impl Drop for Vector {
+    fn drop(&mut self) {
+        if let Some(m) = self.module.take() {
+            // SAFETY: `run` is only reachable through a borrow of `self`.
+            unsafe { m.free_memory() }
+        }
+    }
+}
+
+impl Vector {
+    fn new(k: &simd::Kernel) -> Result<Vector, String> {
+        let isa = host_isa()?;
+        let (ctx, _) = simd::compile(&*isa, k)?;
+        let code = ctx.compiled_code().expect("just compiled");
+        let mut module = JITModule::new(JITBuilder::with_isa(isa, cranelift_module::default_libcall_names()));
+        let id = module.declare_anonymous_function(&ctx.func.signature).map_err(|e| e.to_string())?;
+        module.define_function_bytes(id, code.buffer.min_alignment as u64, code.code_buffer(), &[]).map_err(|e| e.to_string())?;
+        module.finalize_definitions().map_err(|e| e.to_string())?;
+        // SAFETY: the function was compiled with `simd::signature`, which is `KernelFn` in the host's C ABI.
+        let run = unsafe { std::mem::transmute::<*const u8, simd::KernelFn>(module.get_finalized_function(id)) };
+        Ok(Vector { run, module: Some(module) })
+    }
 }
 
 // SAFETY: `module` is not `Sync`, but nothing touches it between `compile` and drop. Native code writes only to its own
@@ -162,7 +200,14 @@ impl Jit {
 
         let stats = Stats { lower: lowered - t0, codegen: generated - lowered, link: generated.elapsed(), code_bytes: sizes.values().sum(), threads };
         let index = program.funcs.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
-        Ok(Jit { program, index, compiled, module: Some(module), calls: AtomicU64::new(0), stats })
+        let kernels = items
+            .iter()
+            .filter_map(|it| match it {
+                Item::Fn(f) => simd::kernel_of(f).map(|k| (f.name.clone(), (k, OnceLock::new()))),
+                _ => None,
+            })
+            .collect();
+        Ok(Jit { program, index, compiled, module: Some(module), calls: AtomicU64::new(0), kernels, stats })
     }
 
     /// Every function in the file, in source order.
@@ -256,6 +301,25 @@ impl Native for Jit {
         let words: Vec<i64> = f.params.iter().zip(args).map(|((_, t), v)| self.to_word(*t, v)).collect();
         Some(self.enter(func, c, &words, depth).map(|w| self.to_value(f.ret, w)).map_err(|t| self.diagnose(&t, call_span)))
     }
+
+    fn map_ints(&self, name: &str, src: &[i64], dst: &mut [i64]) -> bool {
+        let Some((k, vector)) = self.kernels.get(name) else { return false };
+        let (Some(lo), Some(hi)) = (src.iter().min(), src.iter().max()) else { return true };
+        if dst.len() != src.len() || !k.fits(*lo, *hi) {
+            return false;
+        }
+        let Some(v) = vector.get_or_init(|| Vector::new(k).ok()) else { return false };
+        // SAFETY: both slices have `src.len()` elements, and the kernel reads and writes no more than that.
+        unsafe { (v.run)(src.as_ptr(), dst.as_mut_ptr(), src.len()) };
+        true
+    }
+}
+
+impl Jit {
+    /// Whether `name` is a vector kernel: a fn of one `Int` that is `+`, `-`, `*` and negation of its parameter.
+    pub fn is_kernel(&self, name: &str) -> bool {
+        self.kernels.contains_key(name)
+    }
 }
 
 /// Functions a thread needs to be worth starting. Measured: from eight functions on, two threads beat one.
@@ -279,6 +343,16 @@ fn split<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&[T]) -> R + 
 }
 
 fn host_isa() -> Result<OwnedTargetIsa, String> {
+    let builder = cranelift_native::builder().map_err(|e| format!("no native backend for this machine: {}", e))?;
+    finish(builder)
+}
+
+/// The ISA for another machine, by the name Cranelift knows it by.
+fn isa_for(triple: &str) -> Result<OwnedTargetIsa, String> {
+    finish(cranelift_codegen::isa::lookup_by_name(triple).map_err(|e| format!("no backend for `{}`: {}", triple, e))?)
+}
+
+fn finish(builder: cranelift_codegen::isa::Builder) -> Result<OwnedTargetIsa, String> {
     let mut flags = settings::builder();
     for (k, v) in [
         // "speed" takes half as long again and makes none of `benches/programs` faster.
@@ -293,6 +367,5 @@ fn host_isa() -> Result<OwnedTargetIsa, String> {
     ] {
         flags.set(k, v).map_err(|e| format!("cranelift flag `{}`: {}", k, e))?;
     }
-    let builder = cranelift_native::builder().map_err(|e| format!("no native backend for this machine: {}", e))?;
     builder.finish(settings::Flags::new(flags)).map_err(|e| e.to_string())
 }
