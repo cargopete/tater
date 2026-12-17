@@ -42,6 +42,7 @@ pub enum TypeBody {
 
 #[derive(Clone, Debug)]
 pub struct TypeDecl {
+    pub generics: Vec<(String, Span)>,
     pub name: String,
     pub name_span: Span,
     pub body: TypeBody,
@@ -57,6 +58,7 @@ pub struct Uses {
 
 #[derive(Clone, Debug)]
 pub struct FnDecl {
+    pub generics: Vec<(String, Span)>,
     /// Declared with `tool`: an `fn` that is also exported across the JSON boundary.
     pub tool: bool,
     pub name: String,
@@ -210,9 +212,9 @@ pub enum ExprKind {
     Unit,
     Var(String),
     Upper(String),
-    Record(String, Vec<(String, Expr)>),
+    Record(String, Vec<TypeExpr>, Vec<(String, Expr)>),
     Field(Box<Expr>, String),
-    Call(Box<Expr>, Vec<Expr>),
+    Call(Box<Expr>, Vec<TypeExpr>, Vec<Expr>),
     Try(Box<Expr>),
     Unary(UnOp, Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),

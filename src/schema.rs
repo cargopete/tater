@@ -18,6 +18,36 @@ pub struct Types<'a> {
 
 type Defs = BTreeMap<String, Json>;
 
+// Resolve a declaration's fields with this use site's concrete arguments.
+// Stop at named references, so recursive types stay finite.
+fn instantiate(d: &TypeDecl, t: &TypeExpr) -> TypeBody {
+    fn replace(field: &mut TypeExpr, d: &TypeDecl, t: &TypeExpr) {
+        if let Some(i) = d.generics.iter().position(|p| p.0 == field.name) {
+            *field = t.args[i].clone();
+        } else {
+            for arg in &mut field.args {
+                replace(arg, d, t);
+            }
+        }
+    }
+    let mut body = d.body.clone();
+    match &mut body {
+        TypeBody::Record(fs) => {
+            for f in fs {
+                replace(&mut f.ty, d, t);
+            }
+        }
+        TypeBody::Sum(vs) => {
+            for v in vs {
+                for f in &mut v.fields {
+                    replace(f, d, t);
+                }
+            }
+        }
+    }
+    body
+}
+
 impl<'a> Types<'a> {
     pub fn new(items: &'a [Item]) -> Types<'a> {
         let mut decls = HashMap::new();
@@ -45,11 +75,12 @@ impl<'a> Types<'a> {
             "List" => json!({"type": "array", "items": self.schema(&t.args[0], defs)}),
             "Option" => json!({"anyOf": [self.schema(&t.args[0], defs), {"type": "null"}]}),
             "Result" => json!({"oneOf": [tagged("Ok", self.schema(&t.args[0], defs)), tagged("Err", self.schema(&t.args[1], defs))]}),
-            name => {
-                if !defs.contains_key(name) {
+            _ => {
+                let name = t.to_string();
+                if !defs.contains_key(&name) {
                     // Placeholder first, so a recursive type refers to itself instead of looping.
                     defs.insert(name.to_string(), Json::Null);
-                    let body = self.def_body(name, defs);
+                    let body = self.def_body(t, defs);
                     defs.insert(name.to_string(), body);
                 }
                 json!({"$ref": format!("#/$defs/{}", name)})
@@ -57,12 +88,13 @@ impl<'a> Types<'a> {
         }
     }
 
-    fn def_body(&self, name: &str, defs: &mut Defs) -> Json {
+    fn def_body(&self, t: &TypeExpr, defs: &mut Defs) -> Json {
+        let name = t.name.as_str();
         let (mut body, doc) = if let Some(m) = self.machines.get(name) {
             (json!({"type": "string", "enum": m.states.iter().map(|s| s.0.clone()).collect::<Vec<_>>()}), &m.doc)
         } else {
             let d = self.decls[name];
-            let body = match &d.body {
+            let body = match &instantiate(d, t) {
                 TypeBody::Record(fields) => {
                     let mut props = Map::new();
                     let mut required = vec![];
@@ -120,10 +152,11 @@ impl<'a> Types<'a> {
         if self.decls.get(ok.name.as_str()).is_some_and(|t| matches!(t.body, TypeBody::Record(_))) {
             let mut defs = Defs::new();
             self.schema(ok, &mut defs);
-            let mut out = defs[&ok.name].clone();
-            let self_ref = format!("\"#/$defs/{}\"", ok.name);
+            let key = ok.to_string();
+            let mut out = defs[&key].clone();
+            let self_ref = format!("\"#/$defs/{}\"", key);
             if !serde_json::to_string(&defs).unwrap().contains(&self_ref) {
-                defs.remove(&ok.name);
+                defs.remove(&key);
             }
             with_defs(&mut out, defs);
             d["outputSchema"] = out;
@@ -163,7 +196,7 @@ impl<'a> Types<'a> {
                     _ => bad(&format!("a `{}` state ({})", name, names(m.states.iter().map(|s| &s.0)))),
                 }
             }
-            name => match &self.decls[name].body {
+            name => match &instantiate(self.decls[name], t) {
                 TypeBody::Record(fields) => {
                     let Some(obj) = j.as_object() else { return bad(&format!("a `{}` object", name)) };
                     if let Some(k) = obj.keys().find(|k| !fields.iter().any(|f| f.name == **k)) {

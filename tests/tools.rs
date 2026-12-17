@@ -258,3 +258,21 @@ fn tools_are_ordinary_functions_inside_tato() {
     assert!(tato::run_tests(src, &items)[0].result.is_ok());
     assert!(tato::view::render(src, &items, false).contains("tool double(x: Int) -> Int  [pure]"));
 }
+
+#[test]
+fn concrete_generic_tool_schema_and_decode() {
+    let src = r#"type Box<T> = { value: T }
+/// Return the text.
+tool echo(x: Box<Int>, y: Box<Text>) -> Box<Text> { y }"#;
+    let (items, ds) = check_source(src);
+    assert!(ds.is_empty(), "{ds:?}");
+    let items = items.unwrap();
+    let schema = &tool_schemas(&items)["tools"][0];
+    assert_eq!(schema["inputSchema"]["$defs"]["Box<Int>"]["properties"]["value"]["type"], "integer");
+    assert_eq!(schema["outputSchema"]["properties"]["value"]["type"], "string");
+    let echo = tools(&items).next().unwrap();
+    let input = r#"{"x":{"value":1},"y":{"value":"hi"}}"#;
+    assert!(matches!(call_tool(src,&items,echo,input).result,Ok(ToolResult::Ok(v)) if v==json!({"value":"hi"})));
+    assert_eq!(codes("type Wrap<T> = { x: Option<T> }\n/// Check\ntool f(x: Wrap<Unit>) -> Unit { () }"), ["E0702"]);
+    assert_eq!(codes("type More<T> = End | Next(More<List<T>>)\n/// Check\ntool f(x: More<Int>) -> Unit { () }"), ["E0702"]);
+}

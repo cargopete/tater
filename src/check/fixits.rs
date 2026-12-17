@@ -685,11 +685,12 @@ impl Checker<'_> {
         if t.args.is_empty() {
             let mut inner = vec!["Int", "Text", "Bool"];
             inner.extend(names.keys().map(String::as_str).filter(|n| self.records.contains_key(*n) || self.sums.contains_key(*n)).take(4));
-            let second = if want == 2 { ", Text" } else { "" };
+            let second = ", Text".repeat(want - 1);
             let fix = |n: &str| Fix::suggested(format!("write `{}<{}{}>`", t.name, n, second), vec![Edit::insert(t.span.end, format!("<{}{}>", n, second))]);
             return inner.into_iter().map(fix).collect();
         }
-        vec![Fix::suggested("add `Text` as the error type", vec![Edit::insert(t.span.end - 1, ", Text")])]
+        let title = if t.name == "Result" { "add `Text` as the error type" } else { "supply the missing type arguments" };
+        vec![Fix::suggested(title, vec![Edit::insert(t.span.end - 1, ", Text".repeat(want - t.args.len()))])]
     }
     /// `Name { .. }`, where `Name` is not a record.
     pub(super) fn not_a_record(&self, e: &Expr, n: &str, fields: &[(String, Expr)], ts: &[Ty]) -> Vec<Fix> {

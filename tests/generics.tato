@@ -1,0 +1,36 @@
+type Pair<A, B> = { first: A, second: B }
+type Maybe<T> = Present(T) | Absent
+
+fn first<T>(xs: List<T>) -> Option<T> { list.get(xs, 0) }
+fn swap<A, B>(p: Pair<A, B>) -> Pair<B, A> {
+    Pair { first: p.second, second: p.first }
+}
+fn fallback<T>(m: Maybe<T>, other: T) -> T {
+    match m { Present(x) => x, Absent => other }
+}
+fn empty<T>() -> List<T> { [] }
+fn twice<T>(xs: List<T>) -> List<T> {
+    let ys: List<T> = list.reverse(xs);
+    list.reverse(ys)
+}
+
+test "generic records, sums and nested calls" {
+    let p = swap(Pair::<Text, Int> { first: "a", second: 2 });
+    assert(p.first == 2);
+    assert(p.second == "a");
+    assert(first([p]) == Some(p));
+    assert(first::<Text>(empty::<Text>()) == None);
+    assert(fallback(Present(3), 0) == 3);
+    assert(fallback(Absent, "none") == "none");
+    assert(fallback(Present::<Text>("ok"), "none") == "ok")
+}
+
+test "list operations use the same signature at both element types" {
+    assert(list.contains([1, 2], 2));
+    assert(list.reverse::<Int>([]) == []);
+    assert(!list.contains(["a", "b"], "c"));
+    assert(list.reverse([1, 2]) == [2, 1]);
+    assert(list.reverse(["a", "b"]) == ["b", "a"]);
+    assert(twice([1]) == [1]);
+    assert(twice(["a"]) == ["a"])
+}

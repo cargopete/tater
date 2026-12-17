@@ -177,7 +177,7 @@ impl Walk<'_> {
                     self.expr(&a.body);
                 }
             }
-            ExprKind::Call(callee, args) => {
+            ExprKind::Call(callee, _, args) => {
                 for p in args.windows(2) {
                     let (a, b) = (self.text(p[0].span), self.text(p[1].span));
                     if a != b {
@@ -204,7 +204,7 @@ impl Walk<'_> {
                 }
                 self.expr(tail);
             }
-            ExprKind::Record(_, fs) => fs.iter().for_each(|(_, v)| self.expr(v)),
+            ExprKind::Record(_, _, fs) => fs.iter().for_each(|(_, v)| self.expr(v)),
             ExprKind::List(v) => v.iter().for_each(|x| self.expr(x)),
             ExprKind::Field(b, _) | ExprKind::Try(b) => self.expr(b),
             ExprKind::Str(_) | ExprKind::Unit | ExprKind::Var(_) | ExprKind::Upper(_) => {}
