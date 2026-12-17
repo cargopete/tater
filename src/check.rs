@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+const HOST: &[&str] = &["io.print", "net.post", "time.now", "time.advance", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -274,6 +274,7 @@ impl<'a> Checker<'a> {
         let mut graph: Graph = BTreeMap::new();
         let mut sites: BTreeMap<&str, Vec<CallSite>> = BTreeMap::new();
         let mut test_names: BTreeSet<String> = BTreeSet::new();
+        let mut test_sites: Vec<(&Test, BTreeSet<String>, Vec<CallSite>)> = vec![];
         for it in items {
             match it {
                 Item::Fn(f) => {
@@ -298,9 +299,11 @@ impl<'a> Checker<'a> {
                     if !test_names.insert(t.name.clone()) {
                         self.err("E0207", t.span, format!("test \"{}\" is defined more than once", t.name), self.duplicate_test(t));
                     }
+                    let handled = self.test_handlers(t);
                     let mut cx = FnCx { decl: None, item: t.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
                     let mut env = vec![];
                     self.expr(&t.body, &mut env, &mut cx);
+                    test_sites.push((t, handled, cx.calls));
                 }
                 _ => {}
             }
@@ -308,8 +311,11 @@ impl<'a> Checker<'a> {
         for f in self.fn_order.clone() {
             self.check_effects(f, &sites[f.name.as_str()], &graph);
         }
-        // 6. rules
         let eff = transitive_effects(&graph);
+        for (t, handled, calls) in &test_sites {
+            self.check_test_effects(t, handled, calls, &graph, &eff);
+        }
+        // 6. rules
         for it in items {
             if let Item::Rule(r) = it {
                 let e = &r.effect.0;
@@ -433,6 +439,95 @@ impl<'a> Checker<'a> {
     /// The rule that forbids effect `e` in a fn called `name`.
     fn blocking(&self, name: &str, e: &str) -> Option<&'a Rule> {
         self.rules.iter().find(|r| r.effect.0 == e && glob_match(&r.glob, name)).copied()
+    }
+
+    /// Checks the `with { ... }` of a test, and returns the effects it handles.
+    fn test_handlers(&mut self, t: &Test) -> BTreeSet<String> {
+        let mut handled = BTreeSet::new();
+        for h in &t.with {
+            let (shape, arg_ty, example) = match h.effect.as_str() {
+                "time" => ("`at(<seconds>)`, a fixed clock", Ty::Int, "at(0)"),
+                "net" => (
+                    "`replies([...])`, a list of `Result<Unit, Text>` in the order of the calls",
+                    Ty::List(Box::new(Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)))),
+                    "replies([])",
+                ),
+                other => {
+                    let guess = match &h.value.kind {
+                        ExprKind::Call(c, _) if matches!(&c.kind, ExprKind::Var(n) if n == "at") => "time",
+                        ExprKind::Call(c, _) if matches!(&c.kind, ExprKind::Var(n) if n == "replies") => "net",
+                        _ => "",
+                    };
+                    let mut names = ["time", "net"];
+                    names.sort_by_key(|n| *n != guess);
+                    let fixes = names.iter().map(|n| Fix::suggested(format!("handle `{}` instead", n), vec![Edit::replace(h.effect_span, *n)])).collect();
+                    let msg = if EFFECTS.contains(&other) {
+                        format!("a test cannot replace `{}` yet; the effects it can handle are `time` and `net`", other)
+                    } else {
+                        format!("unknown effect `{}` in `with`; the effects a test can handle are `time` and `net`", other)
+                    };
+                    self.err("E0304", h.effect_span, msg, fixes);
+                    continue;
+                }
+            };
+            if !handled.insert(h.effect.clone()) {
+                let msg = format!("`{}` is handled twice in this test", h.effect);
+                self.err("E0304", h.span, msg, vec![Fix::suggested("remove the second handler", vec![Edit::delete(h.span)])]);
+                continue;
+            }
+            let call = match &h.value.kind {
+                ExprKind::Call(c, args) if args.len() == 1 && matches!(&c.kind, ExprKind::Var(n) if n == if h.effect == "time" { "at" } else { "replies" }) => {
+                    Some(&args[0])
+                }
+                _ => None,
+            };
+            let Some(arg) = call else {
+                let msg = format!("the handler for `{}` is {}", h.effect, shape);
+                self.err("E0304", h.value.span, msg, vec![Fix::suggested(format!("write `{}`", example), vec![Edit::replace(h.value.span, example)])]);
+                continue;
+            };
+            let mut cx = FnCx { decl: None, item: t.span, ret: None, in_test: false, in_contract: true, calls: vec![] };
+            let ty = self.expr(arg, &mut vec![], &mut cx);
+            if !compat(&ty, &arg_ty) || !cx.calls.is_empty() {
+                let msg = if cx.calls.is_empty() {
+                    format!("the handler for `{}` takes `{}`, found `{}`", h.effect, arg_ty, ty)
+                } else {
+                    format!("the handler for `{}` must be plain values, but it makes calls", h.effect)
+                };
+                self.err("E0304", arg.span, msg, vec![hole(arg.span)]);
+            }
+        }
+        handled
+    }
+
+    /// A test that reaches `net` or `time` needs a handler for it, so that it never touches the real thing.
+    fn check_test_effects(&mut self, t: &Test, handled: &BTreeSet<String>, calls: &[CallSite], graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>) {
+        for e in ["net", "time"] {
+            if handled.contains(e) || t.with.iter().any(|h| h.effect == e) {
+                continue;
+            }
+            let Some(c) = calls.iter().find(|c| c.effects.iter().any(|x| x == e) || c.user && eff.get(&c.callee).is_some_and(|s| s.contains(e))) else {
+                continue;
+            };
+            let how = if c.user {
+                let inner = effect_chain(graph, eff, &c.callee, e);
+                match inner.split_once("via ") {
+                    Some((_, rest)) => format!("transitively, via `{}` -> {}", c.callee, rest),
+                    None => format!("transitively, via `{}` ({})", c.callee, inner),
+                }
+            } else {
+                format!("directly, via `{}`", c.callee)
+            };
+            let example = if e == "net" { "net: replies([])" } else { "time: at(0)" };
+            let edit = match t.with.last() {
+                Some(h) => Edit::insert(h.span.end, format!(", {}", example)),
+                None => Edit::insert(t.name_span.end, format!(" with {{ {} }}", example)),
+            };
+            let msg = format!("test \"{}\" reaches `{}` ({}), but has no `{}` handler; a test must say what the effect does", t.name, e, how, e);
+            let d = Diag::error("E0303", c.span, msg, vec![Fix::suggested(format!("handle `{}` in the test", e), vec![edit])])
+                .note("the test starts here", t.name_span);
+            self.diags.push(d);
+        }
     }
 
     fn check_effects(&mut self, f: &FnDecl, calls: &[CallSite], graph: &Graph) {
@@ -1043,6 +1138,13 @@ impl<'a> Checker<'a> {
             "io.print" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
             "net.post" => (vec![Ty::Text, Ty::Unknown], Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)), Some("net")),
             "time.now" => (vec![], Ty::Int, Some("time")),
+            "time.advance" => {
+                if !cx.in_test {
+                    let msg = "`time.advance` moves the test clock, so it can only be called in a `test` body";
+                    self.err("E0304", e.span, msg, vec![hole(e.span)]);
+                }
+                (vec![Ty::Int], Ty::Unit, Some("time"))
+            }
             "list.len" => (vec![Ty::List(u())], Ty::Int, None),
             "list.get" | "list.push" => {
                 let want = [Ty::List(u()), if member == "get" { Ty::Int } else { Ty::Unknown }];

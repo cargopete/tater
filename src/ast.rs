@@ -115,7 +115,20 @@ pub struct Rule {
 #[derive(Clone, Debug)]
 pub struct Test {
     pub name: String,
+    /// Where the name's closing quote ends, for edits that follow the name.
+    pub name_span: Span,
+    /// `with { time: at(0), net: replies([...]) }`: what an effect does in this test.
+    pub with: Vec<Handler>,
     pub body: Expr,
+    pub span: Span,
+}
+
+/// One entry of a test's `with { ... }`.
+#[derive(Clone, Debug)]
+pub struct Handler {
+    pub effect: String,
+    pub effect_span: Span,
+    pub value: Expr,
     pub span: Span,
 }
 

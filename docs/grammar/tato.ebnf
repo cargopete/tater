@@ -23,7 +23,7 @@ transition   ::= "on" IDENT ":" UIDENT "->" UIDENT
 never        ::= "never" UIDENT "~>" UIDENT
 
 rule_decl    ::= "rule" STRING ":" "forbid" "effect" IDENT "in" STRING
-test_decl    ::= "test" STRING block
+test_decl    ::= "test" STRING ( "with" "{" field_init ( "," field_init )* ","? "}" )? block
 
 /* A block is statements and an expression: `{ f(); }` is not a block, `{ f(); () }` is. An expression is read once
    here and what follows tells which it was. With `statement* expr` it is read as both, and an engine that keeps every

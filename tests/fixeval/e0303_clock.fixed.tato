@@ -1,0 +1,5 @@
+fn expired(deadline: Int) -> Bool uses {time} { time.now() > deadline }
+
+test "a fresh token is accepted" with { time: at(0) } {
+  assert(!expired(1700000100))
+}
