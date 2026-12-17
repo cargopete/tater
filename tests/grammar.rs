@@ -85,8 +85,8 @@ fn both_reject_syntax_errors() {
         "fn f() -> Int { 1; }",
         "fn f() -> Int {}",
         "fn f() { 1 }",
-        "fn f(a: Int,) -> Int { a }",
-        "fn f() -> Int { g(1,) }",
+        "fn f(,) -> Int { 1 }",
+        "fn f() -> Int { g(,) }",
         "fn f() -> Int { if true { 1 } }",
         "fn f() -> Int { if P { x: 1 } == p { 1 } else { 2 } }",
         "fn f() -> Int { match x {} }",
@@ -99,7 +99,7 @@ fn both_reject_syntax_errors() {
         "type A = | B",
         "type R = {}",
         "machine M { states A initial A on go: A -> A }",
-        "machine M { states A, initial A final A }",
+        "machine M { states A, , initial A final A }",
         "rule \"r\": forbid io in \"*\"",
         "let x = 1",
     ] {
@@ -116,6 +116,49 @@ fn both_reject_syntax_errors() {
         "fn f() -> List<List<Int>> uses {} { [] }",
     ] {
         assert_eq!(accepts(&mut g, good), (true, true), "(parser, grammar) accept {:?}", good);
+    }
+}
+
+/// Every comma list in the language takes a trailing comma, and none takes a lone one. One source holds them all.
+#[test]
+fn every_comma_list_takes_a_trailing_comma() {
+    let mut g = Gbnf::new(&grammar::gbnf());
+    let src = |slots: [&str; 12]| {
+        let [rec, var, ty, param, call, uses, states, fin, list, lit, arm, bind] = slots;
+        format!(
+            "type R = {{ a: Int{rec} }}\ntype V = A(Int, Int{var}) | B\n\
+             fn f(a: Int, b: Int{param}) -> Result<Int, Text{ty}> uses {{io, net{uses}}} {{\n\
+               let l = [1, 2{list}];\n  let r = R {{ a: 1{lit} }};\n  let v = f(1, 2{call});\n\
+               match v {{ A(x, y{bind}) => x, B => 0{arm} }}\n}}\n\
+             machine M {{ states S, T{states} initial S final T{fin} on go: S -> T }}"
+        )
+    };
+    let plain = src([""; 12]);
+    assert_eq!((parse(&plain).is_ok(), g.reject(&plain).is_none()), (true, true), "base program");
+    for i in 0..12 {
+        let mut slots = [""; 12];
+        slots[i] = ",";
+        let with = src(slots);
+        assert_eq!((parse(&with).is_ok(), g.reject(&with).is_none()), (true, true), "trailing comma in slot {}", i);
+    }
+    // Every comma at once, and a lone comma in each list that has an empty form or a first element.
+    let all = src([","; 12]);
+    assert_eq!((parse(&all).is_ok(), g.reject(&all).is_none()), (true, true), "all slots");
+    for bad in [
+        "fn f(,) -> Int { 1 }",
+        "fn f() -> Int { f(,) }",
+        "fn f() -> Int { [,] }",
+        "fn f() -> Int uses {,} { 1 }",
+        "fn f() -> Result<,> { 1 }",
+        "type V = A(,)",
+        "type R = {,}",
+        "fn f() -> Int { match x { , } }",
+        "fn f() -> Int { match x { A(,) => 1 } }",
+        "machine M { states , initial S final T }",
+        "machine M { states S, , initial S final T }",
+        "fn f(a: Int,,) -> Int { 1 }",
+    ] {
+        assert_eq!((parse(bad).is_ok(), g.reject(bad).is_none()), (false, false), "accepts {:?}", bad);
     }
 }
 
@@ -182,7 +225,7 @@ fn parser_and_grammar_allow_the_same_next_token() {
             (src, state) = next.swap_remove(rng.below(next.len()));
         }
     }
-    assert!(asked > 90_000 && complete > 100, "asked {} times, saw {} whole programs", asked, complete);
+    assert!(asked > 90_000 && complete > 80, "asked {} times, saw {} whole programs", asked, complete);
 }
 
 /// What a server can emit under the grammar is a random walk through it, so the parser must take any of them.

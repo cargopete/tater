@@ -10,15 +10,15 @@ item         ::= DOC item | type_decl | fn_decl | machine_decl | rule_decl | tes
 
 type_decl    ::= "type" UIDENT "=" ( "{" field ( "," field )* ","? "}" | variant ( "|" variant )* )
 field        ::= IDENT ":" type
-variant      ::= UIDENT ( "(" type ( "," type )* ")" )?
-type         ::= UIDENT ( "<" type ( "," type )* ">" )?
+variant      ::= UIDENT ( "(" type ( "," type )* ","? ")" )?
+type         ::= UIDENT ( "<" type ( "," type )* ","? ">" )?
 
-fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* )? ")" "->" type uses? contract* block
-uses         ::= "uses" "{" ( IDENT ( "," IDENT )* )? "}"
+fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* ","? )? ")" "->" type uses? contract* block
+uses         ::= "uses" "{" ( IDENT ( "," IDENT )* ","? )? "}"
 contract     ::= ( "requires" | "ensures" ) head
 
 machine_decl ::= "machine" UIDENT "{" "states" states "initial" UIDENT "final" states ( transition | never )* "}"
-states       ::= UIDENT ( "," UIDENT )*
+states       ::= UIDENT ( "," UIDENT )* ","?
 transition   ::= "on" IDENT ":" UIDENT "->" UIDENT
 never        ::= "never" UIDENT "~>" UIDENT
 
@@ -36,7 +36,7 @@ rest         ::= "let" IDENT ( ":" type )? "=" expr ";" rest | expr ( ";" rest |
 expr         ::= if_expr | match_expr | unary ( binop unary )*
 binop        ::= "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/"
 unary        ::= ( "!" | "-" ) unary | ( record | atom ) suffix*
-suffix       ::= "(" ( expr ( "," expr )* )? ")" | "." ( IDENT | UIDENT ) | "?"
+suffix       ::= "(" ( expr ( "," expr )* ","? )? ")" | "." ( IDENT | UIDENT ) | "?"
 atom         ::= INT | STRING | "true" | "false" | IDENT | UIDENT | "(" expr? ")" | "[" ( expr ( "," expr )* ","? )? "]" | block
 record       ::= UIDENT "{" field_init ( "," field_init )* ","? "}"
 field_init   ::= IDENT ":" expr
@@ -48,7 +48,7 @@ head_unary   ::= ( "!" | "-" ) head_unary | atom suffix*
 if_expr      ::= "if" head block "else" ( if_expr | block )
 match_expr   ::= "match" head "{" arm ( "," arm )* ","? "}"
 arm          ::= pattern "=>" expr
-pattern      ::= "_" | UIDENT ( "(" binding ( "," binding )* ")" )?
+pattern      ::= "_" | UIDENT ( "(" binding ( "," binding )* ","? ")" )?
 binding      ::= "_" | IDENT
 
 /* Tokens. Two rules EBNF cannot say: an IDENT is never a keyword or a lone `_`, and an INT is at most

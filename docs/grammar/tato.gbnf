@@ -3,13 +3,13 @@ root ::= ws item ( nl item )* ws
 item ::= doc ws item | type-decl | fn-decl | machine-decl | rule-decl | test-decl
 type-decl ::= "type" ws1 uident ws "=" ( ws "{" ws field ( ws "," ws field )* ( ws "," )? ws "}" | ws variant ( ws "|" ws variant )* )
 field ::= ident ws ":" ws type
-variant ::= uident ( ws "(" ws type ( ws "," ws type )* ws ")" )?
-type ::= uident ( ws "<" ws type ( ws "," ws type )* ws ">" )?
-fn-decl ::= ( "fn" | "tool" ) ws1 ident ws "(" ( ws field ( ws "," ws field )* )? ws ")" ws "->" ws type ( ws1 uses )? ( ws1 contract )* ws block
-uses ::= "uses" ws "{" ( ws ident ( ws "," ws ident )* )? ws "}"
+variant ::= uident ( ws "(" ws type ( ws "," ws type )* ( ws "," )? ws ")" )?
+type ::= uident ( ws "<" ws type ( ws "," ws type )* ( ws "," )? ws ">" )?
+fn-decl ::= ( "fn" | "tool" ) ws1 ident ws "(" ( ws field ( ws "," ws field )* ( ws "," )? )? ws ")" ws "->" ws type ( ws1 uses )? ( ws1 contract )* ws block
+uses ::= "uses" ws "{" ( ws ident ( ws "," ws ident )* ( ws "," )? )? ws "}"
 contract ::= ( "requires" | "ensures" ) ws1 head
 machine-decl ::= "machine" ws1 uident ws "{" ws "states" ws1 states ws1 "initial" ws1 uident ws1 "final" ws1 states ( ws1 transition | ws1 never )* ws "}"
-states ::= uident ( ws "," ws uident )*
+states ::= uident ( ws "," ws uident )* ( ws "," )?
 transition ::= "on" ws1 ident ws ":" ws uident ws "->" ws uident
 never ::= "never" ws1 uident ws "~>" ws uident
 rule-decl ::= "rule" ws string ws ":" ws "forbid" ws1 "effect" ws1 ident ws1 "in" ws string
@@ -19,7 +19,7 @@ rest ::= "let" ws1 ident ( ws ":" ws type )? ws1 "=" ws expr ws ";" ws rest | ex
 expr ::= if-expr | match-expr | unary ( ws binop ws unary )*
 binop ::= "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/"
 unary ::= ( "!" | "-" ) ws unary | ( record | atom ) ( ws suffix )*
-suffix ::= "(" ( ws expr ( ws "," ws expr )* )? ws ")" | "." ( ws ident | ws uident ) | "?"
+suffix ::= "(" ( ws expr ( ws "," ws expr )* ( ws "," )? )? ws ")" | "." ( ws ident | ws uident ) | "?"
 atom ::= int | string | "true" | "false" | ident | uident | "(" ( ws expr )? ws ")" | "[" ( ws expr ( ws "," ws expr )* ( ws "," )? )? ws "]" | block
 record ::= uident ws "{" ws field-init ( ws "," ws field-init )* ( ws "," )? ws "}"
 field-init ::= ident ws ":" ws expr
@@ -28,7 +28,7 @@ head-unary ::= ( "!" | "-" ) ws head-unary | atom ( ws suffix )*
 if-expr ::= "if" ws1 head ws block ws "else" ( ws1 if-expr | ws block )
 match-expr ::= "match" ws1 head ws "{" ws arm ( ws "," ws arm )* ( ws "," )? ws "}"
 arm ::= pattern ws "=>" ws expr
-pattern ::= "_" | uident ( ws "(" ws binding ( ws "," ws binding )* ws ")" )?
+pattern ::= "_" | uident ( ws "(" ws binding ( ws "," ws binding )* ( ws "," )? ws ")" )?
 binding ::= "_" | ident
 ident ::= [a-dg-hj-kp-qv-z] ident-rest | "_" ( [0-9_a-z] ident-rest ) | "e" ( [0-9_a-eg-kmo-z] ident-rest | "f" ( [0-9_a-eg-z] ident-rest | "f" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-bd-z] ident-rest | "c" ( [0-9_a-su-z] ident-rest | "t" ( [0-9_a-z] ident-rest ) )? )? )? )? | "l" ( [0-9_a-rt-z] ident-rest | "s" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-z] ident-rest ) )? )? | "n" ( [0-9_a-rt-z] ident-rest | "s" ( [0-9_a-tv-z] ident-rest | "u" ( [0-9_a-qs-z] ident-rest | "r" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-rt-z] ident-rest | "s" ( [0-9_a-z] ident-rest ) )? )? )? )? )? )? | "f" ( [0-9_b-hj-mp-z] ident-rest | "a" ( [0-9_a-km-z] ident-rest | "l" ( [0-9_a-rt-z] ident-rest | "s" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-z] ident-rest ) )? )? )? | "i" ( [0-9_a-mo-z] ident-rest | "n" ( [0-9_b-z] ident-rest | "a" ( [0-9_a-km-z] ident-rest | "l" ( [0-9_a-z] ident-rest ) )? )? )? | "n" ( [0-9_a-z] ident-rest ) | "o" ( [0-9_a-qs-z] ident-rest | "r" ( [0-9_ac-z] ident-rest | "b" ( [0-9_a-hj-z] ident-rest | "i" ( [0-9_a-ce-z] ident-rest | "d" ( [0-9_a-z] ident-rest ) )? )? )? )? )? | "i" ( [0-9_a-eg-mo-z] ident-rest | "f" ( [0-9_a-z] ident-rest ) | "n" ( [0-9_a-hj-z] ident-rest | "i" ( [0-9_a-su-z] ident-rest | "t" ( [0-9_a-hj-z] ident-rest | "i" ( [0-9_b-z] ident-rest | "a" ( [0-9_a-km-z] ident-rest | "l" ( [0-9_a-z] ident-rest ) )? )? )? )? ) )? | "l" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-su-z] ident-rest | "t" ( [0-9_a-z] ident-rest ) )? )? | "m" ( [0-9_b-z] ident-rest | "a" ( [0-9_a-bd-su-z] ident-rest | "c" ( [0-9_a-gi-z] ident-rest | "h" ( [0-9_a-hj-z] ident-rest | "i" ( [0-9_a-mo-z] ident-rest | "n" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-z] ident-rest ) )? )? )? )? | "t" ( [0-9_a-bd-z] ident-rest | "c" ( [0-9_a-gi-z] ident-rest | "h" ( [0-9_a-z] ident-rest ) )? )? )? )? | "n" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-uw-z] ident-rest | "v" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-qs-z] ident-rest | "r" ( [0-9_a-z] ident-rest ) )? )? )? )? | "o" ( [0-9_a-mo-z] ident-rest | "n" ( [0-9_a-z] ident-rest ) )? | "r" ( [0-9_a-df-tv-z] ident-rest | "e" ( [0-9_a-pr-z] ident-rest | "q" ( [0-9_a-tv-z] ident-rest | "u" ( [0-9_a-hj-z] ident-rest | "i" ( [0-9_a-qs-z] ident-rest | "r" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-rt-z] ident-rest | "s" ( [0-9_a-z] ident-rest ) )? )? )? )? )? )? | "u" ( [0-9_a-km-z] ident-rest | "l" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-z] ident-rest ) )? )? )? | "s" ( [0-9_a-su-z] ident-rest | "t" ( [0-9_b-z] ident-rest | "a" ( [0-9_a-su-z] ident-rest | "t" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-rt-z] ident-rest | "s" ( [0-9_a-z] ident-rest ) )? )? )? )? )? | "t" ( [0-9_a-df-np-qs-xz] ident-rest | "e" ( [0-9_a-rt-z] ident-rest | "s" ( [0-9_a-su-z] ident-rest | "t" ( [0-9_a-z] ident-rest ) )? )? | "o" ( [0-9_a-np-z] ident-rest | "o" ( [0-9_a-km-z] ident-rest | "l" ( [0-9_a-z] ident-rest ) )? )? | "r" ( [0-9_a-tv-z] ident-rest | "u" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-z] ident-rest ) )? )? | "y" ( [0-9_a-oq-z] ident-rest | "p" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-z] ident-rest ) )? )? )? | "u" ( [0-9_a-rt-z] ident-rest | "s" ( [0-9_a-df-z] ident-rest | "e" ( [0-9_a-rt-z] ident-rest | "s" ( [0-9_a-z] ident-rest ) )? )? )?
 uident ::= [A-Z] [A-Za-z0-9]*

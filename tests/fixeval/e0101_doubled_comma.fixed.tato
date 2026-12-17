@@ -1,3 +1,5 @@
 type P = { x: Int, y: Int, }
 
+fn id(a: Int,) -> Int { a }
+
 fn sum(xs: List<Int>,) -> Int { list.len([1, 2, 3,]) }
