@@ -144,6 +144,36 @@ fn forbidden_effect_rule_is_transitive() {
     assert!(c.contains(&"E0601"), "{:?}", c);
 }
 
+/// Lessons as rules: each new form has a code, names the path that breaks it, and carries a fix.
+#[test]
+fn lesson_rules_report_their_paths() {
+    let src = golden("lesson_rules.tato");
+    let d = check_source(&src).1;
+    let got: Vec<(&str, usize)> = d.iter().map(|d| (d.code, src[..d.span.start].matches('\n').count() + 1)).collect();
+    assert_eq!(got, vec![("E0606", 7), ("E0603", 17), ("E0603", 19), ("E0604", 21), ("E0605", 24)], "{:?}", d);
+    assert!(d[1].message.contains("transitively, via `send` -> `net.post`"), "{}", d[1].message);
+    assert!(d[2].message.contains("directly, via `io.print`"), "{}", d[2].message);
+    assert!(d[3].message.contains("parameter `cents`") && d[3].message.contains("use `Money`"), "{}", d[3].message);
+    assert!(d[4].message.contains("`charge`") && d[4].message.contains("leads to `validate_cart`"), "{}", d[4].message);
+    // every violation points back at its rule
+    assert!(d[1..].iter().all(|d| d.notes.iter().any(|n| n.0.contains("is declared here"))));
+    // `instead` makes the first fix a swap; `checkout_ok` and `audit` (the way out) are clean
+    assert!(d[2].fixes[0].title.contains("call `audit` instead"));
+    assert!(!d.iter().any(|d| d.message.contains("checkout_ok") || d.message.contains("`audit`` ")));
+    // the fixes end the errors they are for
+    let (fixed, n) = tato::fix::once(&src, &d, Applicability::Suggested);
+    assert!(n.len() >= 4);
+    assert!(!codes(&fixed).iter().any(|c| ["E0603", "E0604", "E0605", "E0606"].contains(c)), "{}", fixed);
+}
+
+#[test]
+fn call_rule_lets_the_way_out_through() {
+    let ok = "fn audit(s: Text) -> Unit uses {io} { io.print(s) }\nrule \"r\": forbid call io.print instead audit in \"ship_*\"\nfn ship() -> Unit uses {io} { audit(\"x\") }\nfn other() -> Unit uses {io} { io.print(\"x\") }";
+    assert!(codes(ok).is_empty());
+    let later = "rule \"r\": requires call a precedes b in \"go_*\"\nfn a() -> Unit { () }\nfn b() -> Unit { () }\nfn go_x() -> Unit { a(); b() }\nfn go_y() -> Unit { b(); a() }";
+    assert_eq!(codes(later), vec!["E0605"]);
+}
+
 #[test]
 fn machine_never_violated() {
     let d = check_source(&golden("never_violated.tato")).1;

@@ -1,0 +1,32 @@
+type Money = { cents: Int }
+
+rule "views never post": forbid call net.post in "view_*"
+rule "log through audit": forbid call io.print instead audit in "ship_*"
+rule "prices are money": forbid type Int instead Money in "price_*"
+rule "validate before charging": requires call validate_cart precedes charge in "checkout_*"
+rule "stale": forbid call vanished in "*"
+
+fn audit(s: Text) -> Unit uses {io} { io.print(s) }
+
+fn validate_cart(n: Int) -> Unit { () }
+
+fn charge(n: Int) -> Result<Unit, Text> uses {net} { net.post("https://pay.example", n) }
+
+fn send() -> Result<Unit, Text> uses {net} { net.post("https://hooks.example", 1) }
+
+fn view_cart() -> Result<Unit, Text> uses {net} { send() }
+
+fn ship_order() -> Unit uses {io} { io.print("shipped") }
+
+fn price_total(cents: Int) -> Money { Money { cents: cents } }
+
+fn checkout_cart(n: Int) -> Result<Unit, Text> uses {net} {
+  let r = charge(n);
+  validate_cart(n);
+  r
+}
+
+fn checkout_ok(n: Int) -> Result<Unit, Text> uses {net} {
+  validate_cart(n);
+  charge(n)
+}

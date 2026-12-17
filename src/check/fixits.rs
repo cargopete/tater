@@ -136,7 +136,7 @@ impl Checker<'_> {
         &self.src[s.start..s.end]
     }
     /// The candidates that `name` could be a slip for, closest first.
-    fn near<'n>(&self, name: &str, candidates: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
+    pub(super) fn near<'n>(&self, name: &str, candidates: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
         let mut v: Vec<(usize, &str)> = vec![];
         let (most, mut work) = (((name.len() + 1) / 3).max(1), self.work.get());
         // With thousands of wrong names in a file of thousands of names, the first ones will have to do.
@@ -1009,14 +1009,27 @@ impl Checker<'_> {
         v
     }
     pub(super) fn rule_effect(&self, r: &Rule) -> Vec<Fix> {
-        let guess = effect_alias(&r.effect.0).into_iter().chain(self.near(&r.effect.0, EFFECTS.iter().copied()));
+        let RuleKind::Effect(effect) = &r.kind else { return vec![] };
+        let guess = effect_alias(&effect.0).into_iter().chain(self.near(&effect.0, EFFECTS.iter().copied()));
         let mut names: Vec<&str> = guess.chain(EFFECTS.iter().copied()).collect();
         let mut seen = BTreeSet::new();
         names.retain(|n| seen.insert(*n));
-        renames(r.effect.1, names)
+        renames(effect.1, names)
     }
     /// `f` may not have effect `e`: take out the calls that bring it in. The rule is the spec, so it stays.
     pub(super) fn forbidden(&self, f: &FnDecl, e: &str, calls: &[Span]) -> Vec<Fix> {
+        let (mut edits, holes) = self.drop_calls(calls);
+        if let Some((u, i)) = f.uses.as_ref().and_then(|u| Some((u, u.effects.iter().position(|(n, _)| n == e)?))) {
+            edits.push(self.undeclare(u, i));
+        }
+        match calls {
+            [] => vec![Fix::safe(format!("stop declaring `{}`: nothing here uses it", e), edits)],
+            _ if holes => vec![Fix::suggested("leave a hole for each call that brings it in, and pass what they gave as a parameter", edits)],
+            _ => vec![Fix::suggested("remove each call that brings it in", edits)],
+        }
+    }
+    /// Takes out calls: a statement goes, any other call leaves a hole, which is the `bool`.
+    pub(super) fn drop_calls(&self, calls: &[Span]) -> (Vec<Edit>, bool) {
         let (mut edits, mut holes): (Vec<Edit>, bool) = (vec![], false);
         for c in calls {
             // A call in the arguments of another goes with it.
@@ -1027,14 +1040,7 @@ impl Checker<'_> {
             holes |= !statement;
             edits.push(if statement { self.cut(Span::new(c.start, c.end + 1)) } else { Edit::replace(*c, "todo()") });
         }
-        if let Some((u, i)) = f.uses.as_ref().and_then(|u| Some((u, u.effects.iter().position(|(n, _)| n == e)?))) {
-            edits.push(self.undeclare(u, i));
-        }
-        match calls {
-            [] => vec![Fix::safe(format!("stop declaring `{}`: nothing here uses it", e), edits)],
-            _ if holes => vec![Fix::suggested("leave a hole for each call that brings it in, and pass what they gave as a parameter", edits)],
-            _ => vec![Fix::suggested("remove each call that brings it in", edits)],
-        }
+        (edits, holes)
     }
 
     // ---- E04xx: contracts ----

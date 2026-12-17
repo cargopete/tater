@@ -77,6 +77,10 @@ fn view_shows_shape_not_bodies() {
     assert!(out.contains("  ensures result.cents >= unit.cents"));
     assert!(out.contains("rule \"pricing stays pure\": forbid effect net in \"price_*\""));
     assert!(out.contains("/// Total price for a line item."));
+    let (_, lessons, _) = tato(&["view", "tests/fixeval/e0605_charge.fixed.tato"]);
+    assert!(lessons.contains("rule \"validate before charging\": requires call validate_cart precedes charge in \"checkout_*\""));
+    let (_, swaps, _) = tato(&["view", "tests/fixeval/e0603_call_instead.fixed.tato"]);
+    assert!(swaps.contains("rule \"log through audit\": forbid call io.print instead audit in \"ship_*\""));
     assert!(out.contains("never Cancelled ~> Shipped"));
     assert!(!out.contains("net.post("), "bodies must not appear");
     assert!(!out.contains("stateDiagram"));

@@ -1,0 +1,9 @@
+fn fetch_rate() -> Result<Unit, Text> uses {net} {
+  net.post("https://rates.example", 1)
+}
+
+rule "views never touch the network": forbid call fetch_rate in "view_*"
+
+fn view_cart(n: Int) -> Int uses {net} {
+  n
+}

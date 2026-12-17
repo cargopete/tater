@@ -1,0 +1,11 @@
+rule "validate before charging": requires call validate_cart precedes charge in "checkout_*"
+
+fn validate_cart(n: Int) -> Unit { () }
+
+fn charge(n: Int) -> Int { n }
+
+fn checkout_cart(n: Int) -> Int {
+  validate_cart(todo());
+  let paid = charge(n);
+  paid
+}

@@ -49,7 +49,7 @@ fn promote(track: Track, title: Text) -> Result<Track, Text> {
   used only once in a file.
 - **Names.** Functions, parameters, fields and `let` names are snake_case; types and variants are
   UpperCamelCase. Reserved words: `type fn uses requires ensures machine states initial final on never
-  rule forbid effect in test let if else match true false`. Do not name anything `list`, `text`, `io`,
+  rule forbid effect call instead precedes in test let if else match true false`. The rule forms: `rule "n": forbid effect E in "glob"`, `forbid call F [instead G]`, `forbid type T instead U`, `requires call A precedes B`. Do not name anything `list`, `text`, `io`,
   `net` or `time`: that hides the built-ins.
 - **Functions.** Every parameter and return type is written out. Items can be in any order. Functions are
   not values: no closures, no passing functions, no functions inside functions. No trailing comma in

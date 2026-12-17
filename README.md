@@ -304,6 +304,21 @@ revisions that open with `initialize`.
 whose name matches the glob (`*`, `?`) has effect E directly or transitively; the
 message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.post\``.
 
+**Lessons as rules.** A mistake an agent makes twice becomes a line in `rules.tato`, not a sentence in a
+prompt. Three more forms, each with its own code, the path that breaks it, and a fix:
+
+```
+rule "views never post":        forbid call net.post in "view_*"                          // E0603
+rule "prices are money":        forbid type Int instead Money in "price_*"                // E0604
+rule "validate before charging": requires call validate_cart precedes charge in "checkout_*"  // E0605
+```
+
+Say the agent charged a card before validating the cart. The lesson is the third rule. From then on
+`checkout_cart` fails `tato check` with `calls \`charge\` (directly, via \`charge\`) with no call that leads
+to \`validate_cart\` before it`, and the fix, `validate_cart(todo());` in front of the call, is in the
+diagnostic. `forbid call F instead G` makes the fix a swap. A rule that names a function or type
+the file no longer has is E0606, so a rename cannot silence it. See `tato explain E0603` to `E0606`.
+
 ## Diagnostics
 
 `--json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,

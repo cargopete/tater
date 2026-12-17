@@ -1,0 +1,3 @@
+rule "views never post": forbid call fetch_rate in "view_*"
+
+fn view_cart(n: Int) -> Int { n }

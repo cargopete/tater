@@ -277,16 +277,54 @@ impl Parser<'_> {
         Ok(Machine { name, name_span, states, initial, finals, trans, nevers, doc })
     }
 
+    /// `ident` or `ident.ident`: a fn or a host binding.
+    fn callee(&mut self) -> PResult<(String, Span)> {
+        let (mut name, span) = self.ident()?;
+        let mut end = span;
+        if self.is_p(".") {
+            self.bump();
+            let (m, s) = self.ident()?;
+            name = format!("{}.{}", name, m);
+            end = s;
+        }
+        Ok((name, span.to(end)))
+    }
+
     fn rule(&mut self, doc: Vec<String>) -> PResult<Rule> {
         let s = self.expect_kw("rule")?;
         let name = self.string()?;
         self.expect_p(":")?;
-        self.expect_kw("forbid")?;
-        self.expect_kw("effect")?;
-        let effect = self.ident()?;
+        let kind = if self.is_kw("requires") {
+            self.bump();
+            self.expect_kw("call")?;
+            let first = self.callee()?;
+            self.expect_kw("precedes")?;
+            RuleKind::Order { first, then: self.callee()? }
+        } else {
+            self.expect_kw("forbid")?;
+            if self.is_kw("call") {
+                self.bump();
+                let callee = self.callee()?;
+                let instead = if self.is_kw("instead") {
+                    self.bump();
+                    Some(self.callee()?)
+                } else {
+                    None
+                };
+                RuleKind::Call { callee, instead }
+            } else if self.is_kw("type") {
+                self.bump();
+                let ty = self.uident()?;
+                self.expect_kw("instead")?;
+                RuleKind::Type { ty, instead: self.uident()? }
+            } else {
+                self.expect_kw("effect")?;
+                RuleKind::Effect(self.ident()?)
+            }
+        };
         self.expect_kw("in")?;
         let glob = self.string()?;
-        Ok(Rule { name, effect, glob, span: s.to(self.prev_span()), doc })
+        Ok(Rule { name, kind, glob, span: s.to(self.prev_span()), doc })
     }
 
     fn test(&mut self) -> PResult<Test> {

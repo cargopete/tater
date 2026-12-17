@@ -1,0 +1,2 @@
+
+fn view_cart(n: Int) -> Int { n }
