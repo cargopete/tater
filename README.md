@@ -152,6 +152,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
+| `tato verify <file> [--json] [--cases=N] [--seed=N]` | Check, then run every `verify` block on inputs generated from its parameter types; a failure prints the smallest counterexample it found |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
@@ -393,6 +394,7 @@ src/grammar.rs grammar exports         docs/grammar/   the grammar and its expor
 src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
+src/verify.rs  `verify` blocks: input generation, shrinking, the retry gate and the ranking
 src/mcp.rs     `tato mcp serve`: the tools over MCP stdio
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)

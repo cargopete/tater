@@ -17,6 +17,7 @@ mod repair;
 pub mod schema;
 #[cfg(feature = "tots")]
 pub mod tots;
+pub mod verify;
 pub mod view;
 
 use diag::{Applicability, Diag};

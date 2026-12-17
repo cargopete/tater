@@ -27,6 +27,7 @@ pub fn mermaid(m: &Machine) -> String {
 pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
     let mut out = String::new();
     let mut tests = vec![];
+    let mut verifies = vec![];
     for it in items {
         match it {
             Item::Type(t) => {
@@ -104,12 +105,19 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 out.push('\n');
             }
             Item::Test(t) => tests.push(t.name.clone()),
+            Item::Verify(v) => verifies.push((v.name.clone(), v.params.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect::<Vec<_>>().join(", "))),
         }
     }
     if !tests.is_empty() {
         out.push_str("tests\n");
         for t in tests {
             out.push_str(&format!("  test \"{}\"\n", t));
+        }
+    }
+    if !verifies.is_empty() {
+        out.push_str("verify\n");
+        for (n, ps) in verifies {
+            out.push_str(&format!("  verify \"{}\" for {}\n", n, ps));
         }
     }
     out

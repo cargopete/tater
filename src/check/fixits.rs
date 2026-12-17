@@ -883,10 +883,10 @@ impl Checker<'_> {
         let all = m.states.iter().chain([&m.initial]).chain(&m.finals).chain(ends).filter(|x| x.0 == s);
         vec![Fix::suggested(format!("rename it to `{}`", name), all.map(|x| Edit::replace(x.1, name.clone())).collect())]
     }
-    pub(super) fn duplicate_test(&self, t: &Test) -> Vec<Fix> {
-        let quote = self.src[t.span.start..].find('"').map_or(t.span.start, |i| t.span.start + i + 1 + self.escaped(&t.name));
-        let name = self.numbered(&t.name, " ", |n| self.src.contains(&format!("\"{}\"", n)));
-        vec![Fix::safe("number this one", vec![Edit::insert(quote, name[t.name.len()..].to_string())])]
+    pub(super) fn duplicate_test(&self, span: Span, test: &str) -> Vec<Fix> {
+        let quote = self.src[span.start..].find('"').map_or(span.start, |i| span.start + i + 1 + self.escaped(test));
+        let name = self.numbered(test, " ", |n| self.src.contains(&format!("\"{}\"", n)));
+        vec![Fix::safe("number this one", vec![Edit::insert(quote, name[test.len()..].to_string())])]
     }
     /// How long a string is in the source, where some characters are escaped.
     fn escaped(&self, s: &str) -> usize {

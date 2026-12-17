@@ -472,9 +472,9 @@ No number is claimed until it is measured in the repo.
 
 **Acceptance.**
 
-- [ ] Property tests generate inputs from types
-- [ ] A failing verify is fed back with the counterexample and retried within a bound
-- [ ] `arena` can use verify as its ranking
+- [x] Property tests generate inputs from types (`verify "name" (x: T) requires c { property }`, `tato verify`)
+- [x] A failing verify is fed back with the counterexample and retried within a bound (`tato::verify::gate`)
+- [ ] `arena` can use verify as its ranking: `tato::verify::rank` orders candidate programs, but `arena` (#30) does not exist yet to call it
 
 **Measurement.**
 

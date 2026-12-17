@@ -119,6 +119,16 @@ pub struct Test {
     pub span: Span,
 }
 
+/// `verify "name" (x: T, ...) requires c { property }`: a property that must hold for every input of those types.
+#[derive(Clone, Debug)]
+pub struct Verify {
+    pub name: String,
+    pub params: Vec<Param>,
+    pub requires: Vec<Expr>,
+    pub body: Expr,
+    pub span: Span,
+}
+
 #[derive(Clone, Debug)]
 pub enum Item {
     Type(TypeDecl),
@@ -126,6 +136,7 @@ pub enum Item {
     Machine(Machine),
     Rule(Rule),
     Test(Test),
+    Verify(Verify),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

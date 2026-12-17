@@ -52,6 +52,15 @@ impl Value {
     }
 }
 
+/// What one generated input did to a `verify` block.
+pub enum Case {
+    Pass,
+    /// A `requires` clause rejected the input.
+    Discard,
+    /// The property was false, or evaluating it failed (a contract, overflow, ...) and `Some` says how.
+    Fail(Option<Diag>),
+}
+
 pub enum Ctrl {
     /// `?` hit an `Err`: unwind to the enclosing function or test.
     Propagate(Value),
@@ -88,7 +97,7 @@ pub struct Interp<'a> {
 /// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
 pub(crate) const STACK: usize = 1 << 30;
 
-fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+pub(crate) fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|s| {
         std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, f).expect("spawn interpreter thread").join().expect("interpreter thread panicked")
     })
@@ -172,6 +181,26 @@ impl<'a> Interp<'a> {
             Ok(_) => Ok(()),
             Err(Ctrl::Fail(d)) => Err(d),
             Err(Ctrl::Propagate(v)) => Err(Diag::new("E0407", t.span, format!("test \"{}\" hit `?` on Err({})", t.name, v.debug()))),
+        }
+    }
+
+    /// Runs one input through a `verify` block. Does not switch stacks: the caller runs many cases inside one `big_stack`.
+    pub(crate) fn verify_case(&mut self, v: &Verify, args: &[Value]) -> Case {
+        let mut env: Vec<(String, Value)> = v.params.iter().map(|p| p.name.clone()).zip(args.iter().cloned()).collect();
+        self.depth = 0;
+        for r in &v.requires {
+            match self.eval(r, &mut env) {
+                Ok(Value::Bool(true)) => {}
+                Ok(_) => return Case::Discard,
+                Err(Ctrl::Fail(d)) => return Case::Fail(Some(d)),
+                Err(Ctrl::Propagate(_)) => return Case::Discard,
+            }
+        }
+        match self.eval(&v.body, &mut env) {
+            Ok(Value::Bool(true)) => Case::Pass,
+            Ok(_) => Case::Fail(None),
+            Err(Ctrl::Fail(d)) => Case::Fail(Some(d)),
+            Err(Ctrl::Propagate(e)) => Case::Fail(Some(Diag::new("E0407", v.span, format!("verify \"{}\" hit `?` on Err({})", v.name, e.debug())))),
         }
     }
 

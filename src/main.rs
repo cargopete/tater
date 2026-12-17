@@ -12,6 +12,8 @@ usage:
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
+  tato verify <file> [--json] [--cases=N] [--seed=N]
+                                 check, then run every `verify` block on generated inputs; a failure prints its counterexample
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
@@ -172,7 +174,7 @@ fn main() -> ExitCode {
             }
             exit
         }
-        "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
+        "view" | "run" | "test" | "verify" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
             // An MCP client reads stdout as protocol, `--json` or not.
             if mcp {
                 for d in &diags {
@@ -277,6 +279,74 @@ fn main() -> ExitCode {
                 println!("{{\"summary\":{{\"passed\":{},\"failed\":{},\"ok\":{}}}}}", passed, failed, failed == 0);
             } else {
                 println!("test result: {}. {} passed; {} failed", if failed == 0 { "ok" } else { "FAILED" }, passed, failed);
+            }
+            if failed == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
+        "verify" => {
+            let mut opts = tato::verify::Options::default();
+            for (flag, slot) in [("--cases=", 0), ("--seed=", 1)] {
+                if let Some(v) = flags.iter().find_map(|f| f.strip_prefix(flag)) {
+                    match v.parse::<u64>() {
+                        Ok(n) if slot == 0 && n > 0 => opts.cases = n as usize,
+                        Ok(n) if slot == 1 => opts.seed = n,
+                        _ => {
+                            eprintln!("`{}` takes a whole number{}", flag, if slot == 0 { " above 0" } else { "" });
+                            return ExitCode::from(2);
+                        }
+                    }
+                }
+            }
+            let items = items.unwrap();
+            let native = if has("--jit") { compile(&src, &items) } else { None };
+            let results = tato::verify::run(&src, &items, &opts, native.as_deref());
+            let lm = LineMap::new(&src);
+            let failed = results.iter().filter(|r| !r.passed()).count();
+            for r in &results {
+                let diag = r.diag();
+                if json {
+                    let status = match &r.status {
+                        tato::verify::Status::Passed { .. } => "pass",
+                        tato::verify::Status::Failed { .. } => "fail",
+                        tato::verify::Status::GaveUp { .. } => "gave_up",
+                    };
+                    let mut o = serde_json::json!({"verify": r.name, "status": status});
+                    match &r.status {
+                        tato::verify::Status::Passed { cases, discarded } => {
+                            o["cases"] = (*cases).into();
+                            o["discarded"] = (*discarded).into();
+                        }
+                        tato::verify::Status::Failed { args, .. } => {
+                            let ce: serde_json::Map<String, serde_json::Value> = args.iter().map(|(k, v)| (k.clone(), tato::schema::encode(v))).collect();
+                            o["counterexample"] = ce.into();
+                        }
+                        tato::verify::Status::GaveUp { passed, discarded } => {
+                            o["cases"] = (*passed).into();
+                            o["discarded"] = (*discarded).into();
+                        }
+                    }
+                    if let Some(d) = &diag {
+                        o["diagnostic"] = serde_json::to_value(to_json(d, &file, &lm)).unwrap();
+                    }
+                    println!("{}", o);
+                } else {
+                    match (&r.status, &diag) {
+                        (tato::verify::Status::Passed { cases, .. }, _) => println!("verify \"{}\" ... ok ({} inputs)", r.name, cases),
+                        (_, Some(d)) => {
+                            println!("verify \"{}\" ... FAILED", r.name);
+                            println!("{}", render_human(d, &file, &src));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if json {
+                println!("{{\"summary\":{{\"passed\":{},\"failed\":{},\"ok\":{}}}}}", results.len() - failed, failed, failed == 0);
+            } else {
+                println!("verify result: {}. {} passed; {} failed", if failed == 0 { "ok" } else { "FAILED" }, results.len() - failed, failed);
             }
             if failed == 0 {
                 ExitCode::SUCCESS
