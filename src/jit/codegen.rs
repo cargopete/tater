@@ -35,6 +35,7 @@ const NO_SITE: i64 = -2;
 const INTERNAL: CallConv = CallConv::Fast;
 
 /// Machine code for one function, ready to be placed.
+#[derive(Clone)]
 pub struct Code {
     pub bytes: Vec<u8>,
     pub align: u64,

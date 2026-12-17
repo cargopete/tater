@@ -8,6 +8,7 @@ use crate::diag::{Diag, Edit, Fix, Span};
 use fixits::{hole, tail, Call, Place};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
@@ -91,6 +92,7 @@ struct Sig {
     ret: Ty,
 }
 
+#[derive(Clone)]
 struct CallSite {
     callee: String,
     user: bool,
@@ -137,8 +139,46 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
     check_counted(src, items).0
 }
 
+/// Retains successful body checks; declarations and transitive effects are always checked.
+#[derive(Default)]
+pub struct CheckCache {
+    environment: String,
+    bodies: HashMap<String, (u64, String, Vec<CallSite>)>,
+    pub checked_bodies: usize,
+}
+
+impl CheckCache {
+    pub fn check(&mut self, src: &str) -> (Option<Vec<Item>>, Vec<Diag>) {
+        let items = match crate::parser::parse(src) {
+            Ok(items) => items,
+            Err(_) => return (None, crate::recover::diagnose(src, None)),
+        };
+        let mut environment = String::new();
+        for item in &items {
+            match item {
+                Item::Fn(f) => {
+                    environment.push_str(&format!("{:?}", (&f.name, f.tool, &f.params, &f.ret, &f.uses)));
+                }
+                _ => environment.push_str(&format!("{:?}", item)),
+            }
+        }
+        if self.environment != environment {
+            self.bodies.clear();
+            self.environment = environment;
+        }
+        self.checked_bodies = 0;
+        let found = check_with_cache(src, &items, Some(self)).0;
+        let diags = if found.is_empty() { found } else { crate::recover::diagnose(src, Some(found)) };
+        (Some(items), diags)
+    }
+}
+
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    check_with_cache(src, items, None)
+}
+
+fn check_with_cache(src: &str, items: &[Item], cache: Option<&mut CheckCache>) -> (Vec<Diag>, usize) {
     let mut c = Checker {
         src,
         diags: vec![],
@@ -157,7 +197,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         free: RefCell::default(),
         work: Cell::new(0),
     };
-    c.run(items);
+    c.run(items, cache);
     let mut d = c.diags;
     crate::diag::sort_diags(&mut d);
     (d, c.work.get())
@@ -169,7 +209,7 @@ impl<'a> Checker<'a> {
         self.diags.push(Diag::error(code, span, msg, fixes));
     }
 
-    fn run(&mut self, items: &'a [Item]) {
+    fn run(&mut self, items: &'a [Item], mut cache: Option<&mut CheckCache>) {
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
         for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
@@ -280,7 +320,25 @@ impl<'a> Checker<'a> {
                     if !self.fns.get(&f.name).is_some_and(|g| std::ptr::eq(*g, f)) {
                         continue;
                     }
-                    let calls = self.check_fn(f);
+                    let key = if cache.is_some() { format!("{:?}", f) } else { String::new() };
+                    let mut hash = std::collections::hash_map::DefaultHasher::new();
+                    key.hash(&mut hash);
+                    let hash = hash.finish();
+                    let cached = cache.as_ref().and_then(|c| c.bodies.get(&f.name)).filter(|(h, k, _)| *h == hash && k == &key);
+                    let calls = if let Some((_, _, calls)) = cached {
+                        calls.clone()
+                    } else {
+                        let before = self.diags.len();
+                        let calls = self.check_fn(f);
+                        if let Some(c) = cache.as_mut() {
+                            c.checked_bodies += 1;
+                            c.bodies.remove(&f.name);
+                            if self.diags.len() == before {
+                                c.bodies.insert(f.name.clone(), (hash, key, calls.clone()));
+                            }
+                        }
+                        calls
+                    };
                     let mut callees = vec![];
                     let mut host = BTreeSet::new();
                     for c in &calls {

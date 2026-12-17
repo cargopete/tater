@@ -79,3 +79,23 @@ solutions contain functions only; the harness puts the generated types in front.
 .venv/bin/ruff format --check . && .venv/bin/ruff check . && .venv/bin/mypy --strict tatobench
 .venv/bin/python -m unittest discover -t . -s tests
 ```
+
+### Edit-to-output latency
+
+Build with `cargo build --release --features jit`, then run
+`python3 bench/watch.py > /tmp/tato-watch.jsonl`. The script copies
+`examples/raft/raft.tato` into a temporary directory, starts one watch process,
+and performs 100 atomic saves changing only `main`. Each edit prints a unique
+marker after the Raft scenario, before its trace. Timing starts before writing
+the replacement file and ends when the reader receives that first output.
+The script waits for each run to finish before the next edit, records monotonic
+write/output timestamps and latency for every edit, and reports nearest-rank
+p50 and p95. The initial cold run is excluded. It leaves the repository fixture
+untouched and terminates the child even on timeout or diagnostics.
+
+The recorded run in `watch-results.jsonl` measured p50 **154.405417 ms** and
+p95 **217.884375 ms** on macOS with the release JIT build (100 edits). This
+misses the 50 ms target. The measurement includes the Raft simulation before
+its first output; the current scalar JIT leaves the record/list-heavy simulation
+interpreted. Code generation is cached, but lowering and linking still run on
+each save. These numbers are an end-to-end result, not a compiler-only timing.
