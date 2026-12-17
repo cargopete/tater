@@ -10,7 +10,7 @@ fn bump(n: Int) -> Int {
 
 fn discount(cart: Cart, off: Int) -> Cart {
   if off > 0 {
-    let half = off / 2;
+    let _half = off / 2;
     todo()
   } else { () };
   cart

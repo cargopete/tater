@@ -1,2 +1,2 @@
-fn size(m: List<Entry>) -> Int { 0 }
+fn size(_m: List<Entry>) -> Int { 0 }
 type Entry = { key: Text, value: Int }

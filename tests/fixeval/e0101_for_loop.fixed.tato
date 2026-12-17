@@ -1,4 +1,4 @@
-fn total(xs: List<Int>) -> Int {
+fn total(_xs: List<Int>) -> Int {
   let sum = 0;
   todo();
   sum

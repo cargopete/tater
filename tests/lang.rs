@@ -76,7 +76,7 @@ fn type_mismatch() {
 
 #[test]
 fn no_null_no_any() {
-    assert_eq!(codes("fn f(x: Any) -> Unit { () }"), vec!["E0203"]);
+    assert_eq!(codes("fn f(_x: Any) -> Unit { () }"), vec!["E0203"]);
     assert_eq!(codes("fn f() -> Unit { null }"), vec!["E0202"]);
 }
 
@@ -211,7 +211,7 @@ fn runtime_errors_are_diagnostics() {
 
 #[test]
 fn syntax_errors() {
-    assert_eq!(codes(&golden("syntax_error.tato")), vec!["E0101"]);
+    assert_eq!(codes(&golden("syntax_error.tato")), vec!["E0212", "E0101"]);
     assert_eq!(codes(&golden("line_comment.tato")), vec!["E0104"]);
     assert_eq!(codes("fn f() -> Text { \"abc }"), vec!["E0102"]);
     assert_eq!(codes("fn f() -> Int { 1 @ 2 }"), vec!["E0103"]);
@@ -269,7 +269,7 @@ fn run_without_a_main_to_run() {
         assert!(diags.is_empty(), "{:?}", diags);
         Interp::new(src, &items.unwrap()).run_main()
     };
-    for (src, then) in [("", Ok(())), ("fn f() -> Int { 1 }", Ok(())), ("fn main(n: Int, t: Text) -> Unit { io.print(t) }", Err("E0406"))] {
+    for (src, then) in [("", Ok(())), ("fn f() -> Int { 1 }", Ok(())), ("fn main(_n: Int, t: Text) -> Unit { io.print(t) }", Err("E0406"))] {
         let src = src.replace("Unit {", "Unit uses {io} {");
         let d = main(&src).unwrap_err();
         assert_eq!((d.code, d.fixes.len()), ("E0210", 1));
@@ -389,4 +389,32 @@ fn glob_matching() {
     assert!(glob_match("a?c", "abc"));
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
+}
+
+#[test]
+fn dead_code_and_binding_scopes() {
+    assert_eq!(codes(&golden("dead_code.tato")), vec!["E0212", "E0212", "E0211", "E0212", "E0211"]);
+    assert!(codes("fn f(x: Int, _unused: Int) -> Int requires x > 0 ensures result > x { 10 }").is_empty());
+    assert_eq!(codes("fn f(x: Int) -> Int { let x = 1; x }"), vec!["E0212"]);
+    assert!(codes("fn f(x: Int) -> Int { let x = x + 1; x }").is_empty());
+    assert_eq!(codes("fn f(x: Int) -> Int { match x { _ => 1, _ => 2 } }"), vec!["E0211"]);
+}
+
+#[test]
+fn unused_names_have_suggested_fixes_and_respect_nested_scopes() {
+    use tato::diag::Applicability;
+    for src in [
+        "fn f(x: Int) -> Int { let _x = 2; _x }",
+        "fn f(x: Option<Int>) -> Int { match x { Some(n) => 1, None => 0 } }",
+        "fn f(x: Int) -> Int { { let x = 1; x }; 0 }",
+        "fn f(result: Int) -> Int ensures result > 0 { 1 }",
+    ] {
+        let d = check_source(src).1;
+        assert_eq!(d.len(), 1, "{:?}", d);
+        assert_eq!(d[0].code, "E0212");
+        assert!(d[0].fixes.iter().all(|f| f.applicability == Applicability::Suggested));
+        let fixed = tato::fix::once(src, &d, Applicability::Suggested).0;
+        assert!(check_source(&fixed).1.is_empty(), "{}", fixed);
+    }
+    assert!(codes("fn f(x: Option<Int>) -> Int { match x { Some(_n) => 1, None => 0 } }").is_empty());
 }

@@ -319,7 +319,9 @@ fn main() {
             tot.ask(&ask, &mut on_text).unwrap_or_else(|e| die(&e))
         } else {
             let Some(r) = recorded.get(round - 1) else { break };
-            stale |= r.verdict != g.codes;
+            // These recordings predate the dead-code diagnostics.
+            let comparable: Vec<_> = g.codes.iter().filter(|c| !["E0211", "E0212"].contains(&c.as_str()) || r.verdict.contains(c)).cloned().collect();
+            stale |= r.verdict != comparable;
             r.play(if args.fast { 0 } else { speed }, &mut on_text);
             r.clone()
         };

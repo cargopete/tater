@@ -1,4 +1,4 @@
 /// Describe what `lookup` does and when to call it.
-tool lookup(id: Int) -> Text { "order" }
+tool lookup(_id: Int) -> Text { "order" }
 
 fn main() -> Int { 0 }

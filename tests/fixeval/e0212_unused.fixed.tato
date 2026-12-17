@@ -1,0 +1,1 @@
+fn f(_unused: Int) -> Int { 1 }

@@ -1,2 +1,2 @@
 fn price(n: Int) -> Int { n - discount(n) }
-fn discount(n: Int) -> Int { todo() }
+fn discount(_n: Int) -> Int { todo() }
