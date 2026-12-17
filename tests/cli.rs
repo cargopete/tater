@@ -184,3 +184,23 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn fmt_rewrites_checks_and_preserves_invalid_input() {
+    let p = tmp_copy("examples/shop.tato", "fmt");
+    let path = p.to_str().unwrap();
+    let source = "/// documentation\ntest \"sample\"{assert(true);()}";
+    std::fs::write(&p, source).unwrap();
+    assert_eq!(tato(&["fmt", path, "--check"]).0, 1);
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), source);
+    assert_eq!(tato(&["fmt", path]).0, 0);
+    let formatted = std::fs::read_to_string(&p).unwrap();
+    assert!(formatted.contains("/// documentation"));
+    assert_eq!(tato(&["fmt", path, "--check"]).0, 0);
+    assert_eq!(tato(&["fmt", path, "--width=20"]).0, 2);
+    assert_eq!(tato(&["fmt", path, path]).0, 2);
+    std::fs::write(&p, "fn broken(").unwrap();
+    assert_eq!(tato(&["fmt", path]).0, 1);
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "fn broken(");
+    std::fs::remove_dir_all(p.parent().unwrap()).unwrap();
+}

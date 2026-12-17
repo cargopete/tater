@@ -15,6 +15,7 @@ usage:
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
+  tato fmt <file> [--check]      format in place, or check canonical formatting
   tato fix <file>                apply every `safe` fix in place, until none is left
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
       [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
@@ -103,6 +104,30 @@ fn main() -> ExitCode {
         }
     };
     let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
+    if *cmd == "fmt" {
+        if pos.len() != 2 || flags.iter().any(|f| *f != "--check") {
+            eprintln!("usage: tato fmt <file> [--check]");
+            return ExitCode::from(2);
+        }
+        let formatted = match tato::format::format(&src) {
+            Ok(s) => s,
+            Err(d) => {
+                eprintln!("{}", render_human(&d, &file, &src));
+                return ExitCode::from(1);
+            }
+        };
+        if formatted != src {
+            if has("--check") {
+                eprintln!("{} needs formatting", arg);
+                return ExitCode::from(1);
+            }
+            if let Err(e) = std::fs::write(path, formatted) {
+                eprintln!("cannot write {}: {}", arg, e);
+                return ExitCode::from(2);
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
     let json = has("--json");
     let (items, diags) = tato::check_source(&src);
 

@@ -114,6 +114,7 @@ pub struct Rule {
 
 #[derive(Clone, Debug)]
 pub struct Test {
+    pub doc: Vec<String>,
     pub name: String,
     pub body: Expr,
     pub span: Span,

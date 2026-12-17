@@ -85,8 +85,6 @@ fn both_reject_syntax_errors() {
         "fn f() -> Int { 1; }",
         "fn f() -> Int {}",
         "fn f() { 1 }",
-        "fn f(a: Int,) -> Int { a }",
-        "fn f() -> Int { g(1,) }",
         "fn f() -> Int { if true { 1 } }",
         "fn f() -> Int { if P { x: 1 } == p { 1 } else { 2 } }",
         "fn f() -> Int { match x {} }",
@@ -99,7 +97,6 @@ fn both_reject_syntax_errors() {
         "type A = | B",
         "type R = {}",
         "machine M { states A initial A on go: A -> A }",
-        "machine M { states A, initial A final A }",
         "rule \"r\": forbid io in \"*\"",
         "let x = 1",
     ] {
@@ -157,7 +154,7 @@ fn parser_and_grammar_allow_the_same_next_token() {
     let mut g = Gbnf::new(&grammar::gbnf());
     let (mut rng, pool) = (Rng(0x7a72), vocabulary());
     let (mut asked, mut complete) = (0, 0);
-    for _ in 0..48 {
+    for _ in 0..64 {
         let (mut src, mut state) = (String::new(), g.start());
         for _ in 0..40 {
             let mut next = vec![];
@@ -225,4 +222,18 @@ fn every_generated_program_parses() {
         bytes += src.len();
     }
     assert!(items > 5000 && bytes > 200_000, "generated only {} items, {} bytes", items, bytes);
+}
+
+#[test]
+fn trailing_commas_in_all_lists() {
+    let mut g = Gbnf::new(&grammar::gbnf());
+    for src in [
+        "fn f(a: Int,) -> Int { g(a,) }",
+        "type T = V(Int,)\nfn f(a: List<Int,>,) -> Unit uses {io,} { () }",
+        "fn f() -> Int { match x { V(a,) => a, } }",
+        "machine M { states A, B, initial A final B, on go: A -> B }",
+    ] {
+        assert!(parse(src).is_ok(), "parser rejected {src}");
+        assert!(g.reject(src).is_none(), "grammar rejected {src}");
+    }
 }

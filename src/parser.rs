@@ -101,7 +101,7 @@ impl Parser<'_> {
                 Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
-                Tok::Kw("test") => Item::Test(self.test()?),
+                Tok::Kw("test") => Item::Test(self.test(doc)?),
                 _ => return self.err(Want::Item),
             };
             items.push(item);
@@ -119,6 +119,9 @@ impl Parser<'_> {
             args.push(self.ty()?);
             while self.is_p(",") {
                 self.bump();
+                if self.is_p(">") {
+                    break;
+                }
                 args.push(self.ty()?);
             }
             end = self.expect_p(">")?;
@@ -170,6 +173,9 @@ impl Parser<'_> {
             fields.push(self.ty()?);
             while self.is_p(",") {
                 self.bump();
+                if self.is_p(")") {
+                    break;
+                }
                 fields.push(self.ty()?);
             }
             end = self.expect_p(")")?;
@@ -187,6 +193,9 @@ impl Parser<'_> {
             params.push(self.field()?);
             while self.is_p(",") {
                 self.bump();
+                if self.is_p(")") {
+                    break;
+                }
                 params.push(self.field()?);
             }
         }
@@ -202,6 +211,9 @@ impl Parser<'_> {
                 effects.push(self.ident()?);
                 while self.is_p(",") {
                     self.bump();
+                    if self.is_p("}") {
+                        break;
+                    }
                     effects.push(self.ident()?);
                 }
             }
@@ -232,6 +244,9 @@ impl Parser<'_> {
         let mut v = vec![self.uident()?];
         while self.is_p(",") {
             self.bump();
+            if self.is_kw("initial") || self.is_kw("on") || self.is_kw("never") || self.is_p("}") {
+                break;
+            }
             v.push(self.uident()?);
         }
         Ok(v)
@@ -289,7 +304,7 @@ impl Parser<'_> {
         Ok(Rule { name, effect, glob, span: s.to(self.prev_span()), doc })
     }
 
-    fn test(&mut self) -> PResult<Test> {
+    fn test(&mut self, doc: Vec<String>) -> PResult<Test> {
         let s = self.expect_kw("test")?;
         let name = self.string()?;
         if !self.is_p("{") {
@@ -297,7 +312,7 @@ impl Parser<'_> {
         }
         let body = self.block()?;
         let span = s.to(body.span);
-        Ok(Test { name, body, span })
+        Ok(Test { name, body, span, doc })
     }
 
     fn block(&mut self) -> PResult<Expr> {
@@ -397,6 +412,9 @@ impl Parser<'_> {
                 }
                 if self.is_p(",") {
                     self.bump();
+                    if self.is_p(")") {
+                        break;
+                    }
                 } else {
                     break;
                 }
@@ -460,6 +478,9 @@ impl Parser<'_> {
                     args.push(self.expr(false)?);
                     while self.is_p(",") {
                         self.bump();
+                        if self.is_p(")") {
+                            break;
+                        }
                         args.push(self.expr(false)?);
                     }
                 }
