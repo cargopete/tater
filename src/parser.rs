@@ -131,7 +131,7 @@ impl Parser<'_> {
         self.expect_p(":")?;
         let ty = self.ty()?;
         let span = s.to(ty.span);
-        Ok(Param { name, ty, span })
+        Ok(Param { literal: false, name, ty, span })
     }
 
     fn type_decl(&mut self, doc: Vec<String>) -> PResult<TypeDecl> {
@@ -177,6 +177,16 @@ impl Parser<'_> {
         Ok(Variant { name, fields, span: s.to(end) })
     }
 
+    fn parameter(&mut self) -> PResult<Param> {
+        let literal = self.is_kw("literal");
+        if literal {
+            self.bump();
+        }
+        let mut param = self.field()?;
+        param.literal = literal;
+        Ok(param)
+    }
+
     fn fn_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
         let tool = self.is_kw("tool");
         self.bump();
@@ -184,10 +194,10 @@ impl Parser<'_> {
         self.expect_p("(")?;
         let mut params = vec![];
         if !self.is_p(")") {
-            params.push(self.field()?);
+            params.push(self.parameter()?);
             while self.is_p(",") {
                 self.bump();
-                params.push(self.field()?);
+                params.push(self.parameter()?);
             }
         }
         self.expect_p(")")?;

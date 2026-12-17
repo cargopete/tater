@@ -22,6 +22,7 @@ impl std::fmt::Display for TypeExpr {
 
 #[derive(Clone, Debug)]
 pub struct Param {
+    pub literal: bool,
     pub name: String,
     pub ty: TypeExpr,
     pub span: Span,

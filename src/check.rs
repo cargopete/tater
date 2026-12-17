@@ -99,6 +99,7 @@ struct CallSite {
 }
 
 struct FnCx<'a> {
+    source_params: &'a [Param],
     /// The fn whose body this is.
     decl: Option<&'a FnDecl>,
     /// The whole fn or test.
@@ -247,6 +248,23 @@ impl<'a> Checker<'a> {
                     continue;
                 }
                 let params: Vec<Ty> = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
+                for (p, ty) in f.params.iter().zip(&params) {
+                    if p.literal && (*ty != Ty::Text || f.tool) {
+                        self.err(
+                            "E0211",
+                            p.span,
+                            format!("literal parameter `{}` must have type Text and belong to an fn; tool inputs come from external data", p.name),
+                            vec![Fix::suggested("use a Text parameter on a source function", {
+                                let mut edits = vec![Edit::replace(p.ty.span, "Text")];
+                                if f.tool {
+                                    let start = self.src[..f.name_span.start].rfind("tool").unwrap();
+                                    edits.push(Edit::replace(Span::new(start, start + 4), "fn"));
+                                }
+                                edits
+                            })],
+                        );
+                    }
+                }
                 let ret = self.resolve(&f.ret, &type_names);
                 if f.tool {
                     self.check_tool(f, &params, &ret);
@@ -298,7 +316,7 @@ impl<'a> Checker<'a> {
                     if !test_names.insert(t.name.clone()) {
                         self.err("E0207", t.span, format!("test \"{}\" is defined more than once", t.name), self.duplicate_test(t));
                     }
-                    let mut cx = FnCx { decl: None, item: t.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
+                    let mut cx = FnCx { source_params: &[], decl: None, item: t.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
                     let mut env = vec![];
                     self.expr(&t.body, &mut env, &mut cx);
                 }
@@ -404,7 +422,7 @@ impl<'a> Checker<'a> {
             if is_ensures {
                 cenv.push(("result".into(), ret.clone()));
             }
-            let mut cx = FnCx { decl: None, item, ret: None, in_test: false, in_contract: true, calls: vec![] };
+            let mut cx = FnCx { source_params: &f.params, decl: None, item, ret: None, in_test: false, in_contract: true, calls: vec![] };
             let t = self.expr(c, &mut cenv, &mut cx);
             let kw = if is_ensures { "ensures" } else { "requires" };
             if !compat(&t, &Ty::Bool) {
@@ -421,7 +439,7 @@ impl<'a> Checker<'a> {
                 }
             }
         }
-        let mut cx = FnCx { decl: Some(f), item, ret: Some(ret.clone()), in_test: false, in_contract: false, calls: vec![] };
+        let mut cx = FnCx { source_params: &f.params, decl: Some(f), item, ret: Some(ret.clone()), in_test: false, in_contract: false, calls: vec![] };
         let t = self.expr(&f.body, &mut env, &mut cx);
         if !compat(&t, &ret) {
             let msg = format!("fn `{}` returns `{}`, but its body has type `{}`", f.name, ret, t);
@@ -955,6 +973,18 @@ impl<'a> Checker<'a> {
                     };
                     let (params, ret) = (sig.params.clone(), sig.ret.clone());
                     let names: Vec<String> = self.fns[n].params.iter().map(|p| p.name.clone()).collect();
+                    for (p, arg) in self.fns[n].params.iter().zip(args) {
+                        let literal = match &arg.kind {
+                            ExprKind::Str(_) => true,
+                            ExprKind::Var(name) => {
+                                env.iter().rposition(|(n, _)| n == name).and_then(|i| cx.source_params.get(i)).is_some_and(|p| p.literal && p.name == *name)
+                            }
+                            _ => false,
+                        };
+                        if p.literal && !literal {
+                            self.err("E0211", arg.span, format!("parameter `{}` requires a source text literal or a literal parameter; pass computed values through a separate data parameter instead", p.name), vec![Fix::suggested("write instructions in a source text literal", vec![Edit::replace(arg.span, "\"\"")])]);
+                        }
+                    }
                     self.args(e, callee, n, args, &params, &names, env, cx);
                     let effects = self.fns[n].declared_effects();
                     cx.calls.push(CallSite { callee: n.clone(), user: true, effects, span: e.span });

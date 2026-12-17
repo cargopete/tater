@@ -402,3 +402,21 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+A function can reserve an instruction argument with `literal`:
+
+```tato
+fn query(literal sql: Text, params: List<Text>) -> Text { sql }
+```
+
+That argument must be a text literal written in the source or another `literal`
+parameter passed directly along. Concatenation, local variables, function results
+and other computed expressions are rejected; pass values through separate data
+parameters instead. Shadowing a literal parameter does not preserve its privilege.
+Only `Text` parameters of `fn` can be literal: exported tools receive external
+data. `tato view` retains the modifier in signatures.
+
+String interpolation is not currently supported; interpolated strings must never
+qualify as source literals when it is introduced. This boundary keeps outside text
+out of instruction arguments. It cannot stop a model from obeying instructions it
+reads in the data.

@@ -1,0 +1,2 @@
+fn query(literal sql: Text) -> Text { sql }
+fn caller(data: Text) -> Text { query("") }

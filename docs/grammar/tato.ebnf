@@ -13,7 +13,8 @@ field        ::= IDENT ":" type
 variant      ::= UIDENT ( "(" type ( "," type )* ")" )?
 type         ::= UIDENT ( "<" type ( "," type )* ">" )?
 
-fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* )? ")" "->" type uses? contract* block
+fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( parameter ( "," parameter )* )? ")" "->" type uses? contract* block
+parameter    ::= "literal" field | field
 uses         ::= "uses" "{" ( IDENT ( "," IDENT )* )? "}"
 contract     ::= ( "requires" | "ensures" ) head
 

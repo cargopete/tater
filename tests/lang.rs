@@ -390,3 +390,41 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+#[test]
+fn literal_parameters_accept_source_and_forwarding() {
+    let src = r#"
+fn query(literal sql: Text, data: Text) -> Text { sql + data }
+fn forward(literal instruction: Text, value: Text) -> Text { query(instruction, value) }
+test "literal" { assert(forward("select ", "value") == "select value") }
+"#;
+    let (items, diags) = check_source(src);
+    assert!(diags.is_empty(), "{diags:?}");
+    let items = items.unwrap();
+    assert!(tato::view::render(src, &items, false).contains("query(literal sql: Text, data: Text)"));
+    assert!(run_tests(src, &items).iter().all(|r| r.result.is_ok()));
+}
+
+#[test]
+fn literal_parameters_reject_computed_values_and_shadowing() {
+    for body in [
+        r#"query("a" + "b", data)"#,
+        "query(data, data)",
+        r#"{ let x = "constant"; query(x, data) }"#,
+        "{ let sql = data; query(sql, data) }",
+        "{ let alias = sql; query(alias, data) }",
+        r#"query(if true { "a" } else { "b" }, data)"#,
+    ] {
+        let src = format!("fn query(literal sql: Text, data: Text) -> Text {{ sql }} fn caller(literal sql: Text, data: Text) -> Text {{ {body} }}");
+        let (_, diags) = check_source(&src);
+        let d = diags.iter().find(|d| d.code == "E0211").unwrap_or_else(|| panic!("{body}: {diags:?}"));
+        assert!(d.message.contains("sql"));
+        assert!(d.message.contains("data parameter"));
+    }
+}
+
+#[test]
+fn literal_parameters_require_text_and_source_callers() {
+    assert!(codes("fn bad(literal n: Int) -> Int { n }").contains(&"E0211"));
+    assert!(codes("tool bad(literal sql: Text) -> Text { sql }").contains(&"E0211"));
+}
