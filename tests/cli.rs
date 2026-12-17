@@ -184,3 +184,43 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn test_faults_finds_what_the_happy_path_misses() {
+    let (c, out, _) = tato(&["test", "examples/faults.tato"]);
+    assert_eq!(c, 0, "{}", out);
+    let (c, out, _) = tato(&["test", "examples/faults.tato", "--faults"]);
+    assert_eq!(c, 1, "{}", out);
+    assert!(out.contains("skipped: call 2 of 2, time.now at faults.tato:15:33"), "{}", out);
+    assert!(out.contains("fault FAILED: call 1 of 2, net.post at faults.tato:5:3"), "{}", out);
+    assert!(out.contains("reached `todo()`"));
+    let repeat = "tato test examples/faults.tato --fault=1 '--test=an announced order is counted'";
+    assert!(out.contains(&format!("repeat: {}", repeat)), "{}", out);
+    // The printed command repeats just that run.
+    let (c, out, _) = tato(&["test", "examples/faults.tato", "--fault=1", "--test=an announced order is counted"]);
+    assert_eq!(c, 1);
+    assert!(out.contains("1 fault run(s); 1 failed"), "{}", out);
+    assert!(!out.contains("... ok"));
+    let (c, out, _) = tato(&["test", "examples/faults.tato", "--fault=2"]);
+    assert_eq!(c, 0, "{}", out);
+    assert!(out.contains("0 fault run(s); 0 failed"));
+}
+
+#[test]
+fn test_faults_runs_once_per_failable_call_and_ignores_asserts() {
+    // shop.tato's test makes no effect calls, so there is nothing to fail.
+    let (c, out, _) = tato(&["test", "examples/shop.tato", "--faults"]);
+    assert_eq!(c, 0, "{}", out);
+    assert!(out.contains("0 of 0 effect call(s)"), "{}", out);
+    // Two failable calls, and an assert that only holds on the happy path: two runs, no failure.
+    let p = tmp_copy("examples/shop.tato", "faults");
+    let src = "fn ping() -> Result<Unit, Text> uses {net} { net.post(\"u\", 1) }\n\
+               test \"two calls\" {\n  ping()?;\n  assert(is_ok(ping()))\n}\n";
+    std::fs::write(&p, src).unwrap();
+    let (c, out, _) = tato(&["test", p.to_str().unwrap(), "--faults", "--json"]);
+    assert_eq!(c, 0, "{}", out);
+    assert!(out.contains("\"calls\":2"), "{}", out);
+    assert!(out.contains("\"ok\":true"));
+    let (c, _, err) = tato(&["test", p.to_str().unwrap(), "--fault=0"]);
+    assert_eq!(c, 2, "{}", err);
+}

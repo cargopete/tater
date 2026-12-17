@@ -1,0 +1,25 @@
+/// Run `tato test examples/faults.tato --faults`: the test passes on the happy path.
+/// Failing the one `net.post` the test makes finds the retry that was never written.
+
+fn notify(url: Text, body: Int) -> Result<Unit, Text> uses {net} {
+  net.post(url, body)
+}
+
+fn announce(count: Int) -> Int uses {net} {
+  match notify("https://hooks.example/orders", count) {
+    Ok(_) => count,
+    Err(_) => todo()
+  }
+}
+
+fn stamp() -> Int uses {time} { time.now() }
+
+test "an announced order is counted" {
+  assert(announce(3) == 3);
+  assert(stamp() > 0)
+}
+
+fn main() -> Result<Unit, Text> uses {io, net} {
+  io.print(announce(3));
+  Ok(())
+}
