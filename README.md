@@ -160,6 +160,8 @@ cargo test --all-features                             # the whole suite, with th
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
+| `tato bind rust <file or crate>` | Write tato type and `extern fn` declarations for `#[tato]` Rust items |
+| `tato bind --to rust <file.tato>` | Write Rust structs and enums with serde derives from tato types |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 

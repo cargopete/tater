@@ -22,6 +22,9 @@ usage:
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
+  tato bind rust <file or crate> write tato type and `extern fn` declarations for `#[tato]` Rust items
+  tato bind --to rust <file.tato> write Rust structs and enums with serde derives from tato types
+      [--out <file>]             write bind output to a file instead of stdout
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -30,6 +33,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("bind") {
+        return bind_cmd(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -287,6 +293,81 @@ fn main() -> ExitCode {
         _ => {
             eprintln!("unknown command `{}`\n\n{}", cmd, USAGE);
             ExitCode::from(2)
+        }
+    }
+}
+
+fn bind_cmd(args: &[String]) -> ExitCode {
+    let usage = "usage: tato bind rust <file or crate> [--out <file>]\n       tato bind --to rust <file.tato> [--out <file>]";
+    let mut out_path: Option<String> = None;
+    let mut pos: Vec<String> = vec![];
+    let mut to = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" | "-o" => {
+                let Some(p) = args.get(i + 1) else {
+                    eprintln!("`--out` needs a path\n\n{}", usage);
+                    return ExitCode::from(2);
+                };
+                out_path = Some(p.clone());
+                i += 2;
+            }
+            "--to" => {
+                to = true;
+                i += 1;
+            }
+            a if a.starts_with("--") => {
+                eprintln!("unknown flag `{}`\n\n{}", a, usage);
+                return ExitCode::from(2);
+            }
+            a => {
+                pos.push(a.to_string());
+                i += 1;
+            }
+        }
+    }
+    let result = if to {
+        if pos.first().map(String::as_str) != Some("rust") || pos.len() != 2 {
+            eprintln!("`tato bind --to` takes `rust <file.tato>`\n\n{}", usage);
+            return ExitCode::from(2);
+        }
+        let input = pos[1].clone();
+        let src = match std::fs::read_to_string(&input) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("cannot read {}: {}", input, e);
+                return ExitCode::from(2);
+            }
+        };
+        tato::bind::tato_to_rust(&src, &input)
+    } else {
+        if pos.first().map(String::as_str) != Some("rust") || pos.len() != 2 {
+            eprintln!("`tato bind rust` takes one file or crate directory\n\n{}", usage);
+            return ExitCode::from(2);
+        }
+        let input = pos[1].clone();
+        tato::bind::rust_to_tato(std::path::Path::new(&input))
+    };
+    match result {
+        Ok(text) => match out_path {
+            Some(p) => match std::fs::write(&p, text) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("cannot write {}: {}", p, e);
+                    ExitCode::from(2)
+                }
+            },
+            None => {
+                print!("{}", text);
+                ExitCode::SUCCESS
+            }
+        },
+        Err(errors) => {
+            for e in errors {
+                eprintln!("{}", e);
+            }
+            ExitCode::from(1)
         }
     }
 }

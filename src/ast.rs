@@ -123,6 +123,8 @@ pub struct Test {
 pub enum Item {
     Type(TypeDecl),
     Fn(FnDecl),
+    /// An `extern fn`. Its `body` is an empty placeholder where the declaration ends.
+    Extern(FnDecl),
     Machine(Machine),
     Rule(Rule),
     Test(Test),

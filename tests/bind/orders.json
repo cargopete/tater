@@ -1,0 +1,14 @@
+{
+  "order": {
+    "id": 7,
+    "items": [
+      {"sku": "tea", "qty": 2, "discount": 1},
+      {"sku": "cup", "qty": 1}
+    ],
+    "paid": true
+  },
+  "status": "Paid",
+  "event": {"Ship": [{"sku": "tea", "qty": 3, "discount": null}, "airmail"]},
+  "result": {"Ok": {"id": 8, "items": [], "note": "rush", "paid": false}},
+  "lookup": null
+}
