@@ -10,6 +10,8 @@ usage:
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
   tato run <file> [--jit]        check, then run `main` with contracts enabled
+      [--journal <path> | --replay <path> | --resume <path>]
+                                 durable effect log (see docs/durability.md)
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
@@ -30,6 +32,24 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    let mut args = args;
+    let mut durable = None;
+    for mode in ["journal", "replay", "resume"] {
+        let flag = format!("--{}", mode);
+        if let Some(i) = args.iter().position(|a| a == &flag) {
+            if durable.is_some() || i + 1 >= args.len() || args[i + 1].starts_with("--") {
+                eprintln!("use one of --journal, --replay or --resume followed by a path");
+                return ExitCode::from(2);
+            }
+            let path = args.remove(i + 1);
+            args.remove(i);
+            durable = Some((mode, path));
+        }
+    }
+    if durable.is_some() && args.first().map(String::as_str) != Some("run") {
+        eprintln!("journal options require tato run");
+        return ExitCode::from(2);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -234,10 +254,25 @@ fn main() -> ExitCode {
             let items = items.unwrap();
             let native = if has("--jit") { compile(&src, &items) } else { None };
             let mut it = tato::interp::Interp::new(&src, &items);
+            if let Some((mode, path)) = &durable {
+                match tato::journal::Journal::open(std::path::Path::new(path), &src, mode) {
+                    Ok(journal) => it.journal = Some(journal),
+                    Err(e) => {
+                        eprintln!("{}", e);
+                        return ExitCode::from(1);
+                    }
+                }
+            }
             it.echo = true;
             it.native = native.as_deref();
             match it.run_main() {
                 Ok(v) => {
+                    if let Some(j) = &it.journal {
+                        if let Err(e) = j.finish() {
+                            eprintln!("{}", e);
+                            return ExitCode::from(1);
+                        }
+                    }
                     if v != tato::interp::Value::Unit {
                         println!("=> {}", v.debug());
                     }
