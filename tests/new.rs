@@ -49,7 +49,8 @@ fn new_project_runs_and_passes_its_tests() {
     assert_eq!((c, err.as_str()), (0, ""));
     assert!(out.contains("cd hello-tot\n  tato run main.tato\n  tato test main.tato\n"), "{out}");
     let project = dir.join("hello-tot");
-    assert_eq!(files(&project), [".gitignore", "README.md", "main.tato"]);
+    assert_eq!(files(&project), [".gitignore", "README.md", "main.tato", "tato.toml"]);
+    assert_eq!(tato(&project, &["build"]).0, 0);
     assert_eq!(tato(&project, &["run", "main.tato"]), (0, "hello, world. I am a tot.\nDone\n".into(), "".into()));
     let (c, out, _) = tato(&project, &["test", "main.tato"]);
     assert_eq!(c, 0);
