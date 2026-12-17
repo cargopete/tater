@@ -1,0 +1,2 @@
+allow "pure" because "reason" until 2027-02-29
+fn value() -> Int { 1 }

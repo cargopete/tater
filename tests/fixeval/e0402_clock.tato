@@ -1,1 +1,1 @@
-fn until(t: Int) -> Int requires t > time.now() { t }
+fn deadline(t: Int) -> Int requires t > time.now() { t }

@@ -211,6 +211,7 @@ fn sample(token: &str) -> &'static str {
         "IDENT" => "x",
         "UIDENT" => "X",
         "INT" => "0",
+        "DATEPART" => "0",
         "STRING" => "\"\"",
         "DOC" => "///\n",
         t => panic!("no sample for token {}", t),
@@ -235,7 +236,7 @@ pub fn gbnf() -> String {
     for (name, n) in rules.iter().filter(|(name, _)| name != "program") {
         let body = match name.as_str() {
             "IDENT" => ident_after(""),
-            "INT" => format!("\"0\" | [1-9] [0-9]{{0,17}} | {}", at_most(&i64::MAX.to_string())),
+            "INT" => format!("\"0\"* ( \"0\" | [1-9] [0-9]{{0,17}} | {} )", at_most(&i64::MAX.to_string())),
             t if is_token(t) => chars(n),
             _ => syntax(&spaced(n, &edges, &mut Edge::new()), gbnf_name),
         };
@@ -370,7 +371,7 @@ pub fn lark() -> String {
     for (name, n) in rules.iter().filter(|(name, _)| name != "program") {
         let body = match name.as_str() {
             "IDENT" => format!("/{}/", regex(ident_after(""))),
-            "INT" => format!("/0|[1-9][0-9]{{0,17}}|{}/", regex(at_most(&i64::MAX.to_string()))),
+            "INT" => format!("/0*(0|[1-9][0-9]{{0,17}}|{})/", regex(at_most(&i64::MAX.to_string()))),
             "DOC" => "/\\/\\/\\/[^\\n]*\\n/".to_string(),
             t if is_token(t) => lark_token(n),
             _ => syntax(&spaced(n, &edges, &mut Edge::new()), str::to_string),

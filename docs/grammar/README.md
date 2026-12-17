@@ -21,7 +21,8 @@ jq -n --rawfile g docs/grammar/tato.gbnf --rawfile readme README.md '{
 ## What it promises
 
 Whatever the grammar allows, the parser accepts, so a reply that was held to it has no E01xx. That is all: names, types,
-effects, contracts and machines are still for the checker to judge. And it holds for whole replies. One that was cut off
+effects, contracts, machines and waiver validity are still for the checker to judge. A waiver prefixes its `fn` or
+`tool` with `allow "rule name" because "reason" until YYYY-MM-DD`; calendar validity and expiry are semantic checks. And it holds for whole replies. One that was cut off
 by a token limit is the beginning of a program, so check `finish_reason`. Do set a limit: a model held to a language it
 hardly knows may not find an end by itself.
 

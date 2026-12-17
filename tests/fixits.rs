@@ -23,7 +23,7 @@ fn broken_programs_come_out_as_expected() {
     assert!(cases.len() >= 50);
     let mut seen = BTreeSet::new();
     for (path, src) in &cases {
-        let diags = check_source(src).1;
+        let diags = tato::check_source_at(src, Some("2027-03-01")).1;
         let code = path.rsplit('/').next().unwrap()[..5].to_uppercase();
         assert!(diags.iter().any(|d| d.code == code), "{} is not about {}: {:?}", path, code, diags);
         let got = once(src, &diags, Applicability::Suggested).0;

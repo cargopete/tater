@@ -1,1 +1,1 @@
-fn until(t: Int) -> Int { t }
+fn deadline(t: Int) -> Int { t }

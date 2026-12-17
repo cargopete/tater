@@ -56,7 +56,16 @@ pub struct Uses {
 }
 
 #[derive(Clone, Debug)]
+pub struct Waiver {
+    pub rule: String,
+    pub reason: String,
+    pub until: String,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
 pub struct FnDecl {
+    pub waivers: Vec<Waiver>,
     /// Declared with `tool`: an `fn` that is also exported across the JSON boundary.
     pub tool: bool,
     pub name: String,

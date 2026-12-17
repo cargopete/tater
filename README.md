@@ -402,3 +402,19 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+A rule exception belongs directly above the function or tool it excuses:
+
+```tato
+rule "pricing stays pure": forbid effect net in "price_*"
+allow "pricing stays pure" because "https://example.com/issues/12" until 2027-03-01
+fn price_quote(sku: Text) -> Result<Int, Text> uses {net} { Ok(1) }
+```
+
+Each waiver covers one named rule on that item, requires a nonempty reason, and
+remains valid through its end date. Expired waivers restore the original rule
+error; unused or duplicate waivers are errors. Other rules and callers remain
+checked. `tato view` includes the waivers on checked functions.
+The CLI uses today's UTC date; `--today YYYY-MM-DD` overrides it for reproducible
+checks. Library callers use `check_source_at(source, Some("2027-03-01"))`;
+the date-free API rejects waivers rather than consulting the clock.
