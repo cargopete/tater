@@ -9,6 +9,7 @@ pub mod grammar;
 pub mod interp;
 #[cfg(feature = "jit")]
 pub mod jit;
+pub mod journal;
 pub mod lexer;
 pub mod mcp;
 pub mod parser;
@@ -85,11 +86,17 @@ pub fn run_tests(src: &str, items: &[ast::Item]) -> Vec<TestOutcome> {
 
 /// As `run_tests`, with compiled functions for the interpreter to use.
 pub fn run_tests_with(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>) -> Vec<TestOutcome> {
+    run_tests_journal(src, items, native, None)
+}
+
+/// As `run_tests_with`, recording or replaying effect calls in one journal across all the tests.
+pub fn run_tests_journal(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>, journal: Option<journal::Shared>) -> Vec<TestOutcome> {
     let mut out = vec![];
     for it in items {
         if let ast::Item::Test(t) = it {
             let mut i = interp::Interp::new(src, items);
             i.native = native;
+            i.journal = journal.clone();
             out.push(TestOutcome { name: t.name.clone(), result: i.run_test(t) });
         }
     }
@@ -125,7 +132,13 @@ pub struct ToolCall {
 /// Decode `input` (a JSON object of arguments), run the tool with contracts on, encode the result.
 /// Bad input is E0703; contract and runtime failures are the usual E04xx diagnostics.
 pub fn call_tool(src: &str, items: &[ast::Item], tool: &ast::FnDecl, input: &str) -> ToolCall {
+    call_tool_journal(src, items, tool, input, None)
+}
+
+/// As `call_tool`, recording or replaying effect calls.
+pub fn call_tool_journal(src: &str, items: &[ast::Item], tool: &ast::FnDecl, input: &str, journal: Option<journal::Shared>) -> ToolCall {
     let mut it = interp::Interp::new(src, items);
+    it.journal = journal;
     let result = run_tool(&mut it, items, tool, input);
     ToolCall { result, output: it.output }
 }

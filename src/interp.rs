@@ -82,6 +82,8 @@ pub struct Interp<'a> {
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
+    /// Record or replay of effect calls (`--record`, `--replay`).
+    pub journal: Option<crate::journal::Shared>,
     depth: usize,
 }
 
@@ -113,7 +115,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, journal: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -383,6 +385,16 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// An effect call: straight through, or via the journal.
+    fn effect(&mut self, e: &Expr, name: &str, vals: &[Value], live: impl FnOnce() -> Value) -> R {
+        let Some(j) = self.journal.clone() else { return Ok(live()) };
+        let r = j.lock().unwrap().effect(name, vals, live);
+        r.map_err(|f| match f {
+            crate::journal::Failure::Mismatch(m) => fail("E0408", e.span, m),
+            crate::journal::Failure::Io(m) => fail("E0406", e.span, m),
+        })
+    }
+
     fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
         Ok(match (ns, member) {
             ("io", "print") => {
@@ -390,13 +402,14 @@ impl<'a> Interp<'a> {
                 Value::Unit
             }
             ("net", "post") => {
+                let r = self.effect(e, "net.post", &vals, || Value::Variant("Ok".into(), vec![Value::Unit]))?;
                 self.emit(format!("[net.post stub] would POST {} to {}", vals[1].debug(), vals[0]));
-                Value::Variant("Ok".into(), vec![Value::Unit])
+                r
             }
-            ("time", "now") => {
+            ("time", "now") => self.effect(e, "time.now", &vals, || {
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
                 Value::Int(secs as i64)
-            }
+            })?,
             ("list", "len") => match &vals[0] {
                 Value::List(v) => Value::Int(v.len() as i64),
                 _ => return Err(fail("E0406", e.span, "list.len on a non-list")),

@@ -1,0 +1,10 @@
+fn main() -> Unit uses {io, time, net} {
+  let t = time.now();
+  io.print(text.from_int(t));
+  let r = net.post("https://hooks.example/a", "hello");
+  io.print("done")
+}
+
+test "reads the clock" {
+  assert(time.now() > 0)
+}
