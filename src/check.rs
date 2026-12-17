@@ -12,7 +12,25 @@ use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+const HOST: &[&str] = &[
+    "io.print",
+    "net.post",
+    "time.now",
+    "time.parse_rfc3339",
+    "time.parse_date",
+    "time.format_rfc3339",
+    "time.duration",
+    "time.from_unix",
+    "time.add",
+    "time.diff",
+    "time.seconds",
+    "time.weekday",
+    "list.len",
+    "list.get",
+    "list.push",
+    "text.from_int",
+    "text.len",
+];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -172,7 +190,7 @@ impl<'a> Checker<'a> {
     fn run(&mut self, items: &'a [Item]) {
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
-        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
+        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List", "Instant", "Duration"] {
             type_names.insert(b.to_string(), Span::default());
         }
         for it in items {
@@ -345,11 +363,12 @@ impl<'a> Checker<'a> {
             }
         };
         match t.name.as_str() {
-            "Int" | "Bool" | "Text" | "Unit" => {
+            "Instant" | "Duration" | "Int" | "Bool" | "Text" | "Unit" => {
                 if !arity(0, self) {
                     return Ty::Unknown;
                 }
                 match t.name.as_str() {
+                    "Instant" | "Duration" => Ty::Named(t.name.clone()),
                     "Int" => Ty::Int,
                     "Bool" => Ty::Bool,
                     "Text" => Ty::Text,
@@ -1043,6 +1062,16 @@ impl<'a> Checker<'a> {
             "io.print" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
             "net.post" => (vec![Ty::Text, Ty::Unknown], Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)), Some("net")),
             "time.now" => (vec![], Ty::Int, Some("time")),
+            "time.parse_rfc3339" | "time.parse_date" => (vec![Ty::Text], Ty::Result(Box::new(Ty::Named("Instant".into())), Box::new(Ty::Text)), None),
+            "time.format_rfc3339" => (vec![Ty::Named("Instant".into())], Ty::Text, None),
+            "time.duration" => (vec![Ty::Int], Ty::Named("Duration".into()), None),
+            "time.from_unix" => (vec![Ty::Int], Ty::Result(Box::new(Ty::Named("Instant".into())), Box::new(Ty::Text)), None),
+            "time.add" => {
+                (vec![Ty::Named("Instant".into()), Ty::Named("Duration".into())], Ty::Result(Box::new(Ty::Named("Instant".into())), Box::new(Ty::Text)), None)
+            }
+            "time.diff" => (vec![Ty::Named("Instant".into()), Ty::Named("Instant".into())], Ty::Named("Duration".into()), None),
+            "time.seconds" => (vec![Ty::Named("Duration".into())], Ty::Int, None),
+            "time.weekday" => (vec![Ty::Named("Instant".into())], Ty::Int, None),
             "list.len" => (vec![Ty::List(u())], Ty::Int, None),
             "list.get" | "list.push" => {
                 let want = [Ty::List(u()), if member == "get" { Ty::Int } else { Ty::Unknown }];
