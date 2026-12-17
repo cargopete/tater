@@ -402,3 +402,19 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+### Importing MCP tools
+
+`tato mcp import github 'npx @modelcontextprotocol/server-github' > github.tato`
+performs the stdio initialize handshake and discovers every page of `tools/list`.
+The generated source contains record types and `extern tool github_<name>` bindings
+with the `mcp_github` effect. Append application functions to this file and run it
+normally. Each binding takes one generated input record and returns
+`Result<Output, Text>`; transport, server and decoding failures return `Err`.
+Commands run through `sh -c`, with inherited environment and stderr. Importing or
+calling a binding executes its command. Each call opens and closes its own session. A server silent for 30 seconds returns an error.
+
+The initial importer supports closed records, lists, integers,
+booleans, text and null. Tools must advertise an output schema. Open objects,
+optional fields, references, unions and validation constraints are rejected with an error, rather
+than being converted into a less precise type. Unsupported names also fail import.

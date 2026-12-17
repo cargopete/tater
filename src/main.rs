@@ -21,6 +21,8 @@ usage:
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
+  tato mcp import <module> <command>
+                                 discover typed stdio MCP bindings and print source
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
@@ -30,6 +32,22 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("mcp") && args.get(1).map(String::as_str) == Some("import") {
+        if args.len() != 4 {
+            eprintln!("usage: tato mcp import <module> <command>");
+            return ExitCode::from(2);
+        }
+        return match tato::mcp_import::import(&args[2], &args[3]) {
+            Ok(source) => {
+                print!("{}", source);
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("mcp import: {}", e);
+                ExitCode::from(1)
+            }
+        };
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();

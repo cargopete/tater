@@ -122,6 +122,9 @@ impl<'a> Lower<'a> {
     }
 
     fn func(&self, me: usize, f: &FnDecl) -> L<Func> {
+        if f.external.is_some() {
+            return no(f.name_span, "external MCP tool");
+        }
         let sig = self.sigs[me].as_ref().map_err(|u| u.clone())?;
         let mut cx = Cx {
             lw: self,
