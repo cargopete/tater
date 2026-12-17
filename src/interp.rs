@@ -226,7 +226,7 @@ impl<'a> Interp<'a> {
                 env.iter().rev().find(|(k, _)| k == n).map(|(_, v)| v.clone()).ok_or_else(|| fail("E0406", e.span, format!("unbound name `{}`", n)))?
             }
             ExprKind::Upper(n) => Value::Variant(n.clone(), vec![]),
-            ExprKind::Record(n, fields) => {
+            ExprKind::Record(n, _, fields) => {
                 let mut vs = vec![];
                 for (k, fe) in fields {
                     vs.push((k.clone(), self.eval(fe, env)?));
@@ -316,7 +316,7 @@ impl<'a> Interp<'a> {
                 }
                 return Err(fail("E0406", e.span, format!("no match arm for {}", v)));
             }
-            ExprKind::Call(callee, args) => return self.call(e, callee, args, env),
+            ExprKind::Call(callee, _, args) => return self.call(e, callee, args, env),
         })
     }
 
@@ -407,6 +407,17 @@ impl<'a> Interp<'a> {
                     None => Value::Variant("None".into(), vec![]),
                 },
                 _ => return Err(fail("E0406", e.span, "bad list.get")),
+            },
+            ("list", "contains") => match &vals[0] {
+                Value::List(v) => Value::Bool(v.contains(&vals[1])),
+                _ => return Err(fail("E0406", e.span, "bad list.contains")),
+            },
+            ("list", "reverse") => match vals.pop() {
+                Some(Value::List(mut v)) => {
+                    v.reverse();
+                    Value::List(v)
+                }
+                _ => return Err(fail("E0406", e.span, "bad list.reverse")),
             },
             ("list", "push") => {
                 let x = vals.pop().unwrap();

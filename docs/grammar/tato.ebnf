@@ -8,12 +8,14 @@
 program      ::= item*
 item         ::= DOC item | type_decl | fn_decl | machine_decl | rule_decl | test_decl
 
-type_decl    ::= "type" UIDENT "=" ( "{" field ( "," field )* ","? "}" | variant ( "|" variant )* )
+type_decl    ::= "type" UIDENT generics? "=" ( "{" field ( "," field )* ","? "}" | variant ( "|" variant )* )
 field        ::= IDENT ":" type
 variant      ::= UIDENT ( "(" type ( "," type )* ")" )?
-type         ::= UIDENT ( "<" type ( "," type )* ">" )?
+generics     ::= "<" UIDENT ( "," UIDENT )* ">"
+type_args    ::= "<" type ( "," type )* ">"
+type         ::= UIDENT type_args?
 
-fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* )? ")" "->" type uses? contract* block
+fn_decl      ::= ( "fn" | "tool" ) IDENT generics? "(" ( field ( "," field )* )? ")" "->" type uses? contract* block
 uses         ::= "uses" "{" ( IDENT ( "," IDENT )* )? "}"
 contract     ::= ( "requires" | "ensures" ) head
 
@@ -36,9 +38,11 @@ rest         ::= "let" IDENT ( ":" type )? "=" expr ";" rest | expr ( ";" rest |
 expr         ::= if_expr | match_expr | unary ( binop unary )*
 binop        ::= "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/"
 unary        ::= ( "!" | "-" ) unary | ( record | atom ) suffix*
-suffix       ::= "(" ( expr ( "," expr )* )? ")" | "." ( IDENT | UIDENT ) | "?"
+call_args    ::= "(" ( expr ( "," expr )* )? ")"
+explicit     ::= ":" ":" type_args
+suffix       ::= call_args | explicit call_args | "." ( IDENT | UIDENT ) | "?"
 atom         ::= INT | STRING | "true" | "false" | IDENT | UIDENT | "(" expr? ")" | "[" ( expr ( "," expr )* ","? )? "]" | block
-record       ::= UIDENT "{" field_init ( "," field_init )* ","? "}"
+record       ::= UIDENT explicit? "{" field_init ( "," field_init )* ","? "}"
 field_init   ::= IDENT ":" expr
 
 /* A head is an expression that a `{` follows, so a record literal in it needs parentheses. */

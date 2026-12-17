@@ -1,1 +1,1 @@
-fn same(n: Int) -> Int { n }
+fn same<T>(n: T) -> T { n }

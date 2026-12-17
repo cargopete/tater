@@ -390,3 +390,47 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+#[test]
+fn generic_instances() {
+    let src = include_str!("generics.tato");
+    let (items, ds) = check_source(src);
+    assert!(ds.is_empty(), "{ds:?}");
+    let results = run_tests(src, &items.unwrap());
+    assert_eq!(results.len(), 2);
+    for r in results {
+        r.result.unwrap();
+    }
+}
+
+#[test]
+fn generic_errors() {
+    for src in [
+        "fn wrong<T>(x: T) -> Int { x }",
+        "fn wrong<T>(x: T) -> T { x + 1 }",
+        "fn f<T, T>(x: T) -> T { x }",
+        "fn f<T>(x: T) -> T { x } fn g() -> T { f(1) }",
+        "fn id<T>(x: T) -> T { x } fn g() -> Text { id::<Text>(1) }",
+        "fn f() -> Bool { list.contains([1], true) }",
+        "type Duo<T> = { a: T, b: T } fn g() -> Duo<Int> { Duo { a: 1, b: true } }",
+        "type Box<T> = Full(T) fn g() -> Box<Int> { Full(true) }",
+    ] {
+        assert!(!codes(src).is_empty(), "{src}");
+    }
+    assert_eq!(codes(&golden("generic_mismatch.tato")), ["E0201"]);
+}
+
+#[test]
+fn generic_fixes_check_again() {
+    for src in [
+        "fn empty<T>() -> List<T> { [] } fn g() -> List<Int> { empty() }",
+        "type Box<T> = { x: T } fn f(b: Box) -> Int { b.x }",
+        "tool echo<T>(x: T) -> T { x }",
+    ] {
+        let (_, ds) = check_source(src);
+        assert_eq!(ds.len(), 1, "{ds:?}");
+        assert_eq!(ds[0].code, "E0203");
+        let fixed = apply(src, &[&ds[0].fixes[0]]).0;
+        assert!(codes(&fixed).is_empty(), "{fixed}");
+    }
+}

@@ -43,7 +43,7 @@ test "paid orders ship, cancelled orders do not" {
 
 **Types.** `Int` (i64, overflow is a runtime error), `Bool`, `Text`, `Unit`, records,
 sum types, machines, and built-in `Option<T>`, `Result<T, E>`, `List<T>`. No `any`, no
-`null`, no user generics, no implicit conversions. Signatures are fully annotated;
+`null`, no implicit conversions. Signatures are fully annotated;
 `let` types are inferred (optionally annotated). `None`, `Ok(x)`, `Err(e)` and `[]`
 leave one side of their type open until it meets a known type (a deliberate v0.1
 simplification of full inference).

@@ -1,0 +1,2 @@
+{"code":"E0201","severity":"error","slug":"type-mismatch","message":"argument 2 of `get_or<Int>` expects `Int`, found `Text`","file":"generic_mismatch.tato","span":{"start":{"line":4,"col":35,"byte":138},"end":{"line":4,"col":41,"byte":144}},"notes":[],"fixes":[{"title":"leave a hole","applicability":"suggested","edits":[{"span":{"start":{"line":4,"col":35,"byte":138},"end":{"line":4,"col":41,"byte":144}},"delete":"\"zero\"","insert":"todo()"}]}],"explain":"tato explain E0201"}
+{"summary":{"errors":1,"warnings":0,"ok":false}}

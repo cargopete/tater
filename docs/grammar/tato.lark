@@ -1,11 +1,13 @@
 // Generated from docs/grammar/tato.ebnf by `tato grammar lark`. Do not edit.
 start: ws item ( NL item )* ws
 item: DOC ws item | type_decl | fn_decl | machine_decl | rule_decl | test_decl
-type_decl: "type" ws1 UIDENT ws "=" ( ws "{" ws field ( ws "," ws field )* ( ws "," )? ws "}" | ws variant ( ws "|" ws variant )* )
+type_decl: "type" ws1 UIDENT ( ws generics )? ws1 "=" ( ws "{" ws field ( ws "," ws field )* ( ws "," )? ws "}" | ws variant ( ws "|" ws variant )* )
 field: IDENT ws ":" ws type
 variant: UIDENT ( ws "(" ws type ( ws "," ws type )* ws ")" )?
-type: UIDENT ( ws "<" ws type ( ws "," ws type )* ws ">" )?
-fn_decl: ( "fn" | "tool" ) ws1 IDENT ws "(" ( ws field ( ws "," ws field )* )? ws ")" ws "->" ws type ( ws1 uses )? ( ws1 contract )* ws block
+generics: "<" ws UIDENT ( ws "," ws UIDENT )* ws ">"
+type_args: "<" ws type ( ws "," ws type )* ws ">"
+type: UIDENT ( ws type_args )?
+fn_decl: ( "fn" | "tool" ) ws1 IDENT ( ws generics )? ws "(" ( ws field ( ws "," ws field )* )? ws ")" ws "->" ws type ( ws1 uses )? ( ws1 contract )* ws block
 uses: "uses" ws "{" ( ws IDENT ( ws "," ws IDENT )* )? ws "}"
 contract: ( "requires" | "ensures" ) ws1 head
 machine_decl: "machine" ws1 UIDENT ws "{" ws "states" ws1 states ws1 "initial" ws1 UIDENT ws1 "final" ws1 states ( ws1 transition | ws1 never )* ws "}"
@@ -19,9 +21,11 @@ rest: "let" ws1 IDENT ( ws ":" ws type )? ws1 "=" ws expr ws ";" ws rest | expr 
 expr: if_expr | match_expr | unary ( ws binop ws unary )*
 binop: "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/"
 unary: ( "!" | "-" ) ws unary | ( record | atom ) ( ws suffix )*
-suffix: "(" ( ws expr ( ws "," ws expr )* )? ws ")" | "." ( ws IDENT | ws UIDENT ) | "?"
+call_args: "(" ( ws expr ( ws "," ws expr )* )? ws ")"
+explicit: ":" ws ":" ws type_args
+suffix: call_args | explicit ws call_args | "." ( ws IDENT | ws UIDENT ) | "?"
 atom: INT | STRING | "true" | "false" | IDENT | UIDENT | "(" ( ws expr )? ws ")" | "[" ( ws expr ( ws "," ws expr )* ( ws "," )? )? ws "]" | block
-record: UIDENT ws "{" ws field_init ( ws "," ws field_init )* ( ws "," )? ws "}"
+record: UIDENT ( ws explicit )? ws "{" ws field_init ( ws "," ws field_init )* ( ws "," )? ws "}"
 field_init: IDENT ws ":" ws expr
 head: if_expr | match_expr | head_unary ( ws binop ws head_unary )*
 head_unary: ( "!" | "-" ) ws head_unary | atom ( ws suffix )*

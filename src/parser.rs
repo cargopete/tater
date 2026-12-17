@@ -126,6 +126,40 @@ impl Parser<'_> {
         Ok(TypeExpr { name, args, span: span.to(end) })
     }
 
+    fn generics(&mut self) -> PResult<Vec<(String, Span)>> {
+        let mut names = vec![];
+        if self.is_p("<") {
+            self.bump();
+            names.push(self.uident()?);
+            while self.is_p(",") {
+                self.bump();
+                names.push(self.uident()?);
+            }
+            self.expect_p(">")?;
+        }
+        Ok(names)
+    }
+
+    // The :: prefix disambiguates type arguments from comparisons.
+    fn explicit(&mut self) -> PResult<Vec<TypeExpr>> {
+        if !self.is_p(":")
+            || !matches!(self.toks[self.pos + 1].tok, Tok::Punct(":") | Tok::Eof)
+            || self.toks.get(self.pos + 2).is_some_and(|t| !matches!(t.tok, Tok::Punct("<") | Tok::Eof))
+        {
+            return Ok(vec![]);
+        }
+        self.bump();
+        self.expect_p(":")?;
+        self.expect_p("<")?;
+        let mut args = vec![self.ty()?];
+        while self.is_p(",") {
+            self.bump();
+            args.push(self.ty()?);
+        }
+        self.expect_p(">")?;
+        Ok(args)
+    }
+
     fn field(&mut self) -> PResult<Param> {
         let (name, s) = self.ident()?;
         self.expect_p(":")?;
@@ -137,6 +171,7 @@ impl Parser<'_> {
     fn type_decl(&mut self, doc: Vec<String>) -> PResult<TypeDecl> {
         self.expect_kw("type")?;
         let (name, name_span) = self.uident()?;
+        let generics = self.generics()?;
         self.expect_p("=")?;
         let body = if self.is_p("{") {
             self.bump();
@@ -158,7 +193,7 @@ impl Parser<'_> {
             }
             TypeBody::Sum(vs)
         };
-        Ok(TypeDecl { name, name_span, body, doc })
+        Ok(TypeDecl { generics, name, name_span, body, doc })
     }
 
     fn variant(&mut self) -> PResult<Variant> {
@@ -181,6 +216,7 @@ impl Parser<'_> {
         let tool = self.is_kw("tool");
         self.bump();
         let (name, name_span) = self.ident()?;
+        let generics = self.generics()?;
         self.expect_p("(")?;
         let mut params = vec![];
         if !self.is_p(")") {
@@ -225,7 +261,7 @@ impl Parser<'_> {
             return self.err(Want::Body("to start the function body"));
         }
         let body = self.block()?;
-        Ok(FnDecl { tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
+        Ok(FnDecl { generics, tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
     }
 
     fn ulist(&mut self) -> PResult<Vec<(String, Span)>> {
@@ -453,8 +489,9 @@ impl Parser<'_> {
     fn postfix(&mut self, ns: bool) -> PResult<Expr> {
         let mut e = self.primary(ns)?;
         loop {
-            if self.is_p("(") {
-                self.bump();
+            let types = self.explicit()?;
+            if !types.is_empty() || self.is_p("(") {
+                self.expect_p("(")?;
                 let mut args = vec![];
                 if !self.is_p(")") {
                     args.push(self.expr(false)?);
@@ -465,7 +502,7 @@ impl Parser<'_> {
                 }
                 let end = self.expect_p(")")?;
                 let span = e.span.to(end);
-                e = Expr { kind: ExprKind::Call(Box::new(e), args), span };
+                e = Expr { kind: ExprKind::Call(Box::new(e), types, args), span };
             } else if self.is_p(".") {
                 self.bump();
                 let (name, s) = match self.peek().clone() {
@@ -511,6 +548,8 @@ impl Parser<'_> {
             }
             Tok::UIdent(n) => {
                 self.bump();
+                let start = self.pos;
+                let types = if ns { vec![] } else { self.explicit()? };
                 if !ns && self.is_p("{") {
                     self.bump();
                     let mut fields = vec![];
@@ -529,8 +568,9 @@ impl Parser<'_> {
                         }
                     }
                     let end = self.expect_p("}")?;
-                    return mk(ExprKind::Record(n, fields), t.span.to(end));
+                    return mk(ExprKind::Record(n, types, fields), t.span.to(end));
                 }
+                self.pos = start;
                 mk(ExprKind::Upper(n), t.span)
             }
             Tok::Punct("(") => {

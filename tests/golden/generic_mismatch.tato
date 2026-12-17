@@ -1,0 +1,4 @@
+fn get_or<T>(value: Option<T>, fallback: T) -> T {
+    match value { Some(x) => x, None => fallback }
+}
+fn bad() -> Int { get_or(Some(1), "zero") }

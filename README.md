@@ -213,10 +213,24 @@ test "paid orders ship, cancelled orders do not" {
 
 **Types.** `Int` (i64, overflow is a runtime error), `Bool`, `Text`, `Unit`, records,
 sum types, machines, and built-in `Option<T>`, `Result<T, E>`, `List<T>`. No `any`, no
-`null`, no user generics, no implicit conversions. Signatures are fully annotated;
+`null`, no implicit conversions. Signatures are fully annotated;
 `let` types are inferred (optionally annotated). `None`, `Ok(x)`, `Err(e)` and `[]`
 leave one side of their type open until it meets a known type (a deliberate v0.1
 simplification of full inference).
+
+**Generics.** Functions, records and sum types can declare unbounded type parameters.
+Calls and constructors infer them from arguments and fields. Use `::<...>` to
+supply them explicitly, for example `first::<Text>([])`. The checker checks each
+body with its parameters abstract and specializes the signature at each call.
+The interpreter shares the body across instances and passes only values.
+Tools must expose a concrete JSON signature.
+
+```tato
+type Pair<A, B> = { first: A, second: B }
+type Maybe<T> = Present(T) | Absent
+fn first<T>(xs: List<T>) -> Option<T> { list.get(xs, 0) }
+fn pair() -> Pair<Int, Text> { Pair { first: 1, second: "two" } }
+```
 
 **Expressions.** `let x = e;`, `if c { } else { }`, `match e { A => .., B(x) => .., _ => .. }`,
 blocks ending in an expression, `+ - * /` on Int, `+` on Text, comparisons, `&& || !`,
@@ -245,6 +259,8 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `time.now()` | `-> Int` (Unix seconds) | `time` |
 | `list.len(l)` | `List<T> -> Int` | |
 | `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
+| `list.contains(l, x)` | `(List<T>, T) -> Bool` | |
+| `list.reverse(l)` | `(List<T>) -> List<T>` | |
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
 
@@ -359,7 +375,7 @@ llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -st -n 1000 -p 
 
 ## Non-goals for v0.1
 
-No user generics, traits, closures or higher-order functions; no mutation or loops; no
+No traits, closures or higher-order functions; no mutation or loops; no
 modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
 LSP or concurrency; no FFI beyond the host bindings.
 

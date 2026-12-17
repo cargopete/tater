@@ -231,7 +231,7 @@ impl Cx<'_> {
             ExprKind::Bool(b) => (Ty::Bool, Kind::Const(*b as i64)),
             ExprKind::Unit => (Ty::Unit, Kind::Const(0)),
             ExprKind::Str(_) => return no(e.span, "`Text` needs a heap"),
-            ExprKind::Record(n, _) => return no(e.span, format!("record `{}` needs a heap", n)),
+            ExprKind::Record(n, _, _) => return no(e.span, format!("record `{}` needs a heap", n)),
             ExprKind::List(_) => return no(e.span, "`List` needs a heap"),
             ExprKind::Try(_) => return no(e.span, "`?` needs `Result`, which needs a heap"),
             ExprKind::Var(n) => match self.env.iter().rev().find(|(k, _, _)| k == n) {
@@ -312,7 +312,7 @@ impl Cx<'_> {
                 }
                 (ty, Kind::Match { scrut, arms: out, default })
             }
-            ExprKind::Call(callee, args) => return self.call(e, callee, args, tail),
+            ExprKind::Call(callee, _, args) => return self.call(e, callee, args, tail),
         })
     }
 

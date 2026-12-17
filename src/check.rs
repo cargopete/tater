@@ -2,6 +2,7 @@
 //! machines (E05xx) and rules (E06xx).
 
 mod fixits;
+mod generics;
 
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
@@ -12,7 +13,7 @@ use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "list.contains", "list.reverse", "text.from_int", "text.len"];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -26,6 +27,8 @@ pub enum Ty {
     Text,
     Unit,
     Named(String),
+    Param(usize, String),
+    Applied(String, Vec<Ty>),
     Option(Box<Ty>),
     Result(Box<Ty>, Box<Ty>),
     List(Box<Ty>),
@@ -42,7 +45,8 @@ impl std::fmt::Display for Ty {
             Ty::Bool => write!(f, "Bool"),
             Ty::Text => write!(f, "Text"),
             Ty::Unit => write!(f, "Unit"),
-            Ty::Named(n) => write!(f, "{}", n),
+            Ty::Applied(n, ts) => write!(f, "{}<{}>", n, ts.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")),
+            Ty::Param(_, n) | Ty::Named(n) => write!(f, "{}", n),
             Ty::Option(t) => write!(f, "Option<{}>", t),
             Ty::Result(a, b) => write!(f, "Result<{}, {}>", a, b),
             Ty::List(t) => write!(f, "List<{}>", t),
@@ -57,6 +61,7 @@ pub fn compat(a: &Ty, b: &Ty) -> bool {
         (Ty::Unknown, _) | (_, Ty::Unknown) | (Ty::Never, _) | (_, Ty::Never) => true,
         (Ty::Option(x), Ty::Option(y)) | (Ty::List(x), Ty::List(y)) => compat(x, y),
         (Ty::Result(a1, b1), Ty::Result(a2, b2)) => compat(a1, a2) && compat(b1, b2),
+        (Ty::Applied(n, x), Ty::Applied(m, y)) => n == m && x.len() == y.len() && x.iter().zip(y).all(|(a, b)| compat(a, b)),
         _ => a == b,
     }
 }
@@ -68,6 +73,7 @@ fn join(a: &Ty, b: &Ty) -> Ty {
         (Ty::Option(x), Ty::Option(y)) => Ty::Option(Box::new(join(x, y))),
         (Ty::List(x), Ty::List(y)) => Ty::List(Box::new(join(x, y))),
         (Ty::Result(a1, b1), Ty::Result(a2, b2)) => Ty::Result(Box::new(join(a1, a2)), Box::new(join(b1, b2))),
+        (Ty::Applied(n, x), Ty::Applied(m, y)) if n == m => Ty::Applied(n.clone(), x.iter().zip(y).map(|(a, b)| join(a, b)).collect()),
         _ => a.clone(),
     }
 }
@@ -112,6 +118,8 @@ struct FnCx<'a> {
 pub struct Checker<'a> {
     src: &'a str,
     pub diags: Vec<Diag>,
+    scope: Vec<String>,
+    arities: HashMap<String, usize>,
     records: HashMap<String, Vec<(String, Ty)>>,
     sums: HashMap<String, Vec<(String, Vec<Ty>)>>,
     /// The type of each variant, and what the variant takes.
@@ -142,6 +150,8 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
     let mut c = Checker {
         src,
         diags: vec![],
+        scope: vec![],
+        arities: HashMap::new(),
         records: HashMap::new(),
         sums: HashMap::new(),
         variant_of: HashMap::new(),
@@ -185,6 +195,9 @@ impl<'a> Checker<'a> {
                 self.err("E0207", s, format!("type `{}` is defined more than once", n), vec![self.rename(n, s)]);
             } else {
                 type_names.insert(n.clone(), s);
+                if let Item::Type(t) = it {
+                    self.arities.insert(n.clone(), t.generics.len());
+                }
             }
         }
         let mut variant_spans: HashMap<String, Span> = HashMap::new();
@@ -193,6 +206,9 @@ impl<'a> Checker<'a> {
         }
         // 2. resolve type bodies
         for it in items {
+            if let Item::Type(t) = it {
+                self.scope(&t.generics, &type_names);
+            }
             match it {
                 Item::Type(t) => match &t.body {
                     TypeBody::Record(fs) => {
@@ -246,10 +262,15 @@ impl<'a> Checker<'a> {
                     self.err("E0207", f.name_span, msg, self.duplicate_fn(f));
                     continue;
                 }
+                self.scope(&f.generics, &type_names);
                 let params: Vec<Ty> = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
                 let ret = self.resolve(&f.ret, &type_names);
                 if f.tool {
-                    self.check_tool(f, &params, &ret);
+                    if !f.generics.is_empty() {
+                        self.err("E0203", f.name_span, "a tool needs a concrete JSON schema and cannot declare type parameters", vec![self.private_fn(f)]);
+                    } else {
+                        self.check_tool(f, &params, &ret);
+                    }
                 }
                 if let Some(u) = &f.uses {
                     for (i, (e, s)) in u.effects.iter().enumerate() {
@@ -280,6 +301,7 @@ impl<'a> Checker<'a> {
                     if !self.fns.get(&f.name).is_some_and(|g| std::ptr::eq(*g, f)) {
                         continue;
                     }
+                    self.scope = f.generics.iter().map(|p| p.0.clone()).collect();
                     let calls = self.check_fn(f);
                     let mut callees = vec![];
                     let mut host = BTreeSet::new();
@@ -295,6 +317,7 @@ impl<'a> Checker<'a> {
                     sites.insert(&f.name, calls);
                 }
                 Item::Test(t) => {
+                    self.scope.clear();
                     if !test_names.insert(t.name.clone()) {
                         self.err("E0207", t.span, format!("test \"{}\" is defined more than once", t.name), self.duplicate_test(t));
                     }
@@ -374,14 +397,20 @@ impl<'a> Checker<'a> {
                 }
                 Ty::Result(Box::new(self.resolve(&t.args[0], names)), Box::new(self.resolve(&t.args[1], names)))
             }
-            n if names.contains_key(n) => {
+            n if self.scope.iter().any(|p| p == n) => {
                 if !arity(0, self) {
                     return Ty::Unknown;
                 }
-                Ty::Named(n.to_string())
+                Ty::Param(self.scope.iter().position(|p| p == n).unwrap(), n.into())
+            }
+            n if names.contains_key(n) => {
+                if !arity(self.arities.get(n).copied().unwrap_or(0), self) {
+                    return Ty::Unknown;
+                }
+                Ty::named(n, t.args.iter().map(|a| self.resolve(a, names)).collect())
             }
             n => {
-                self.err("E0203", t.span, format!("unknown type `{}`; there is no `any`, `null` or user generics", n), self.unknown_type(t, names));
+                self.err("E0203", t.span, format!("unknown type `{}`; there is no `any` or `null`", n), self.unknown_type(t, names));
                 Ty::Unknown
             }
         }
@@ -477,6 +506,11 @@ impl<'a> Checker<'a> {
         self.diags.extend(found);
     }
 
+    fn private_fn(&self, f: &FnDecl) -> Fix {
+        let start = self.src[..f.name_span.start].rfind("tool").unwrap_or(f.name_span.start);
+        Fix::suggested("make this a private function", vec![Edit::replace(Span::new(start, start + 4), "fn")])
+    }
+
     fn check_tool(&mut self, f: &FnDecl, params: &[Ty], ret: &Ty) {
         if f.doc.is_empty() {
             let kw = self.src[..f.name_span.start].rfind("tool").unwrap_or(f.name_span.start);
@@ -488,8 +522,12 @@ impl<'a> Checker<'a> {
         }
         let sites = f.params.iter().zip(params).map(|(p, t)| (format!("parameter `{}`", p.name), p.ty.span, t, &p.ty));
         for (what, span, ty, expr) in sites.chain(std::iter::once(("the return type".to_string(), f.ret.span, ret, &f.ret))) {
-            if let Some(bad) = self.nested_option(ty, &mut BTreeSet::new()) {
-                let fixes = self.encodable_fix(expr, &mut BTreeSet::new()).into_iter().collect();
+            if let Some(bad) = self.nested_option(ty, &mut BTreeSet::new(), &mut HashMap::new()) {
+                if matches!(bad, Ty::Applied(..)) {
+                    self.err("E0702", span, format!("tool `{}` needs a finite JSON schema: `{bad}` expands recursively", f.name), vec![self.private_fn(f)]);
+                    continue;
+                }
+                let fixes = vec![self.encodable_fix(expr, &mut BTreeSet::new()).unwrap_or_else(|| self.private_fn(f))];
                 self.err(
                     "E0702",
                     span,
@@ -539,16 +577,32 @@ impl<'a> Checker<'a> {
         None
     }
 
-    /// The first `Option<Option<_>>` or `Option<Unit>` reachable from `t`, through record fields and variant payloads.
-    fn nested_option(&self, t: &Ty, seen: &mut BTreeSet<String>) -> Option<Ty> {
+    /// Find a type with ambiguous JSON encoding or an infinitely expanding schema.
+    /// A recursive reference to the same instance is fine (a JSON $ref).
+    fn nested_option(&self, t: &Ty, seen: &mut BTreeSet<String>, active: &mut HashMap<String, usize>) -> Option<Ty> {
         match t {
             Ty::Option(inner) if matches!(**inner, Ty::Option(_) | Ty::Unit) => Some(t.clone()),
-            Ty::Option(x) | Ty::List(x) => self.nested_option(x, seen),
-            Ty::Result(a, b) => self.nested_option(a, seen).or_else(|| self.nested_option(b, seen)),
-            Ty::Named(n) if seen.insert(n.clone()) => {
+            Ty::Option(x) | Ty::List(x) => self.nested_option(x, seen, active),
+            Ty::Result(a, b) => self.nested_option(a, seen, active).or_else(|| self.nested_option(b, seen, active)),
+            Ty::Named(n) | Ty::Applied(n, _) if seen.insert(t.to_string()) => {
+                let args = match t {
+                    Ty::Applied(_, args) => args.as_slice(),
+                    _ => &[],
+                };
+                let size = t.to_string().len();
+                let previous = active.insert(n.clone(), size);
+                if previous.is_some_and(|s| size > s) {
+                    return Some(t.clone());
+                }
                 let fields = self.records.get(n).into_iter().flatten().map(|(_, t)| t);
                 let payloads = self.sums.get(n).into_iter().flatten().flat_map(|(_, ts)| ts);
-                fields.chain(payloads).find_map(|t| self.nested_option(t, seen))
+                let bad = fields.chain(payloads).find_map(|t| self.nested_option(&t.subst(args), seen, active));
+                if let Some(s) = previous {
+                    active.insert(n.clone(), s);
+                } else {
+                    active.remove(n);
+                }
+                bad
             }
             _ => None,
         }
@@ -674,13 +728,14 @@ impl<'a> Checker<'a> {
                 }
             },
             ExprKind::Upper(n) => self.ctor_value(n, e.span),
-            ExprKind::Record(n, fields) => {
+            ExprKind::Record(n, types, fields) => {
                 let Some(decl) = self.records.get(n).cloned() else {
                     let ts: Vec<Ty> = fields.iter().map(|(_, fe)| self.expr(fe, env, cx)).collect();
                     self.err("E0203", e.span, format!("`{}` is not a record type", n), self.not_a_record(e, n, fields, &ts));
                     return Ty::Unknown;
                 };
                 // A misspelt field is also a missing one, and one fix is right for both.
+                let mut bindings = self.bindings(self.arities.get(n).copied().unwrap_or(0), types, Span::new(e.span.start, e.span.start + n.len()));
                 let mut renames = vec![];
                 for (i, (fname, fe)) in fields.iter().enumerate() {
                     let t = self.expr(fe, env, cx);
@@ -691,7 +746,12 @@ impl<'a> Checker<'a> {
                         continue;
                     }
                     match decl.iter().find(|(k, _)| k == fname) {
-                        Some((_, ft)) => self.expect(&t, ft, fe, &format!("field `{}.{}`", n, fname), cx),
+                        Some((_, ft)) => {
+                            if types.is_empty() {
+                                ft.infer(&t, &mut bindings);
+                            }
+                            self.expect(&t, &ft.subst(&bindings), fe, &format!("field `{}.{}`", n, fname), cx);
+                        }
                         None => {
                             let fixes = self.unknown_field(n, fields, i);
                             renames.push(fixes[0].clone());
@@ -709,13 +769,13 @@ impl<'a> Checker<'a> {
                     self.err("E0206", e.span, format!("record literal `{}` is missing field `{}`", n, k), renames.clone());
                 }
                 self.work.set(self.work.get() + work);
-                Ty::Named(n.clone())
+                Ty::named(n, bindings)
             }
             ExprKind::Field(base, name) => {
                 if let ExprKind::Upper(tn) = &base.kind {
                     if self.sums.contains_key(tn) {
                         return match self.sums[tn].iter().find(|(v, _)| v == name) {
-                            Some((_, fs)) if fs.is_empty() => Ty::Named(tn.clone()),
+                            Some((_, fs)) if fs.is_empty() => self.instance(tn),
                             Some((_, fs)) => {
                                 let fixes = self.missing_args(e.span, fs.len());
                                 self.err("E0205", e.span, format!("variant `{}.{}` takes arguments", tn, name), fixes);
@@ -730,8 +790,11 @@ impl<'a> Checker<'a> {
                 }
                 let bt = self.expr(base, env, cx);
                 match &bt {
-                    Ty::Named(r) if self.records.contains_key(r) => match self.records[r].iter().find(|(k, _)| k == name) {
-                        Some((_, t)) => t.clone(),
+                    Ty::Named(r) | Ty::Applied(r, _) if self.records.contains_key(r) => match self.records[r].iter().find(|(k, _)| k == name) {
+                        Some((_, t)) => match &bt {
+                            Ty::Applied(_, args) => t.subst(args),
+                            _ => t.clone(),
+                        },
                         None => {
                             let at = Span::new(e.span.end - name.len(), e.span.end);
                             self.err("E0206", at, format!("record `{}` has no field `{}`", r, name), self.no_field(e, base, &bt, name, cx));
@@ -746,7 +809,7 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            ExprKind::Call(callee, args) => self.call(e, callee, args, env, cx),
+            ExprKind::Call(callee, types, args) => self.call(e, callee, types, args, env, cx),
             ExprKind::Try(inner) => {
                 let t = self.expr(inner, env, cx);
                 let (ok, er) = match t {
@@ -900,7 +963,7 @@ impl<'a> Checker<'a> {
                     if !fields.is_empty() {
                         self.err("E0205", span, format!("variant `{}` takes {} argument(s)", n, fields.len()), self.missing_args(span, fields.len()));
                     }
-                    Ty::Named(t)
+                    self.instance(&t)
                 }
                 None => {
                     self.err("E0202", span, format!("unknown variant or type `{}`", n), self.unknown_upper(n, span));
@@ -925,8 +988,15 @@ impl<'a> Checker<'a> {
         ts
     }
 
-    fn call(&mut self, e: &Expr, callee: &Expr, args: &[Expr], env: &mut Env, cx: &mut FnCx) -> Ty {
+    fn call(&mut self, e: &Expr, callee: &Expr, types: &[TypeExpr], args: &[Expr], env: &mut Env, cx: &mut FnCx) -> Ty {
         const NOT_CALLABLE: &str = "only functions, variants, machine events and host bindings can be called (no higher-order functions in v0.1)";
+        let count = match &callee.kind {
+            ExprKind::Var(n) => self.fns.get(n).map_or(0, |f| f.generics.len()),
+            ExprKind::Field(base, member) if matches!(&base.kind,ExprKind::Var(ns) if ns=="list") && matches!(member.as_str(), "contains" | "reverse") => 1,
+            ExprKind::Upper(n) | ExprKind::Field(_, n) => self.variant_of.get(n).and_then(|(t, _)| self.arities.get(t)).copied().unwrap_or(0),
+            _ => 0,
+        };
+        let mut bindings = self.bindings(count, types, callee.span);
         match &callee.kind {
             ExprKind::Var(n) if Self::lookup(env, n).is_none() => match n.as_str() {
                 "assert" => {
@@ -955,7 +1025,19 @@ impl<'a> Checker<'a> {
                     };
                     let (params, ret) = (sig.params.clone(), sig.ret.clone());
                     let names: Vec<String> = self.fns[n].params.iter().map(|p| p.name.clone()).collect();
-                    self.args(e, callee, n, args, &params, &names, env, cx);
+                    let ret = if count == 0 || params.len() != args.len() {
+                        self.args(e, callee, n, args, &params, &names, env, cx);
+                        ret.subst(&bindings)
+                    } else {
+                        let ts: Vec<_> = args.iter().map(|a| self.expr(a, env, cx)).collect();
+                        self.specialize(n, &params, Call { e, callee: callee.span, args, ts: &ts }, &mut bindings, types.is_empty(), cx);
+                        if types.is_empty() && bindings.contains(&Ty::Unknown) {
+                            let values = bindings.iter().map(|t| if *t == Ty::Unknown { "Int".into() } else { t.to_string() }).collect::<Vec<_>>().join(", ");
+                            let fix = Fix::suggested("supply concrete type arguments", vec![Edit::insert(callee.span.end, format!("::<{values}>"))]);
+                            self.err("E0203", callee.span, format!("cannot infer all type arguments of `{n}`"), vec![fix]);
+                        }
+                        ret.subst(&bindings)
+                    };
                     let effects = self.fns[n].declared_effects();
                     cx.calls.push(CallSite { callee: n.clone(), user: true, effects, span: e.span });
                     ret
@@ -974,7 +1056,7 @@ impl<'a> Checker<'a> {
                     let t = self.args(e, callee, n, args, &[Ty::Unknown], &[], env, cx);
                     Ty::Result(Box::new(Ty::Unknown), Box::new(t.into_iter().next().unwrap_or(Ty::Unknown)))
                 }
-                _ => self.variant_call(e, callee, n, args, env, cx),
+                _ => self.variant_call(e, callee, n, args, bindings, env, cx),
             },
             ExprKind::Field(base, member) => {
                 if let ExprKind::Upper(tn) = &base.kind {
@@ -991,7 +1073,7 @@ impl<'a> Checker<'a> {
                         }
                     }
                     if self.sums.get(tn).is_some_and(|vs| vs.iter().any(|(v, _)| v == member)) {
-                        return self.variant_call(e, callee, member, args, env, cx);
+                        return self.variant_call(e, callee, member, args, bindings, env, cx);
                     }
                     let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();
                     let fixes = self.unknown_member(tn, member, Call { e, callee: callee.span, args, ts: &ts }, cx);
@@ -1005,7 +1087,7 @@ impl<'a> Checker<'a> {
                         self.err("E0202", callee.span, msg, vec![self.unhide(ns, cx.item)]);
                     }
                     if HOST_NS.contains(&ns.as_str()) && !hidden || HOST.contains(&format!("{}.{}", ns, member).as_str()) {
-                        return self.host_call(e, callee, ns, member, args, env, cx);
+                        return self.host_call(e, callee, ns, member, args, bindings, env, cx);
                     }
                 }
                 // `console.log(x)`: a namespace from elsewhere, not a value.
@@ -1024,19 +1106,26 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn variant_call(&mut self, e: &Expr, callee: &Expr, n: &str, args: &[Expr], env: &mut Env, cx: &mut FnCx) -> Ty {
+    #[allow(clippy::too_many_arguments)]
+    fn variant_call(&mut self, e: &Expr, callee: &Expr, n: &str, args: &[Expr], mut bindings: Vec<Ty>, env: &mut Env, cx: &mut FnCx) -> Ty {
         let Some((t, fields)) = self.variant_of.get(n).cloned() else {
             let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();
             let fixes = self.unknown_constructor(n, Call { e, callee: callee.span, args, ts: &ts });
             self.err("E0202", callee.span, format!("unknown variant `{}`", n), fixes);
             return Ty::Unknown;
         };
-        self.args(e, callee, n, args, &fields, &[], env, cx);
-        Ty::Named(t)
+        if bindings.is_empty() || args.len() != fields.len() {
+            self.args(e, callee, n, args, &fields, &[], env, cx);
+        } else {
+            let ts: Vec<_> = args.iter().map(|a| self.expr(a, env, cx)).collect();
+            let infer = matches!(&e.kind, ExprKind::Call(_, types, _) if types.is_empty());
+            self.specialize(n, &fields, Call { e, callee: callee.span, args, ts: &ts }, &mut bindings, infer, cx);
+        }
+        Ty::named(&t, bindings)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn host_call(&mut self, e: &Expr, callee: &Expr, ns: &str, member: &str, args: &[Expr], env: &mut Env, cx: &mut FnCx) -> Ty {
+    fn host_call(&mut self, e: &Expr, callee: &Expr, ns: &str, member: &str, args: &[Expr], mut bindings: Vec<Ty>, env: &mut Env, cx: &mut FnCx) -> Ty {
         let full = format!("{}.{}", ns, member);
         let u = || Box::new(Ty::Unknown);
         let (want, ret, effect): (Vec<Ty>, Ty, Option<&str>) = match full.as_str() {
@@ -1044,6 +1133,22 @@ impl<'a> Checker<'a> {
             "net.post" => (vec![Ty::Text, Ty::Unknown], Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)), Some("net")),
             "time.now" => (vec![], Ty::Int, Some("time")),
             "list.len" => (vec![Ty::List(u())], Ty::Int, None),
+            "list.contains" | "list.reverse" => {
+                let param = Ty::Param(0, "T".into());
+                let list = Ty::List(Box::new(param.clone()));
+                let mut want = vec![list.clone()];
+                if member == "contains" {
+                    want.push(param);
+                }
+                if args.len() != want.len() {
+                    self.args(e, callee, &full, args, &want, &[], env, cx);
+                    return Ty::Unknown;
+                }
+                let ts: Vec<_> = args.iter().map(|a| self.expr(a, env, cx)).collect();
+                let infer = matches!(&e.kind, ExprKind::Call(_, types, _) if types.is_empty());
+                self.specialize(&full, &want, Call { e, callee: callee.span, args, ts: &ts }, &mut bindings, infer, cx);
+                return if member == "contains" { Ty::Bool } else { list.subst(&bindings) };
+            }
             "list.get" | "list.push" => {
                 let want = [Ty::List(u()), if member == "get" { Ty::Int } else { Ty::Unknown }];
                 let ts = self.args(e, callee, &full, args, &want, &[], env, cx);
@@ -1087,6 +1192,7 @@ impl<'a> Checker<'a> {
         };
         let variants: Option<Vec<(String, Vec<Ty>)>> = match &st {
             Ty::Named(n) => self.sums.get(n).cloned(),
+            Ty::Applied(n, args) => self.sums.get(n).map(|vs| vs.iter().map(|(v, fs)| (v.clone(), fs.iter().map(|t| t.subst(args)).collect())).collect()),
             Ty::Option(t) => Some(vec![("Some".into(), vec![(**t).clone()]), ("None".into(), vec![])]),
             Ty::Result(a, b) => Some(vec![("Ok".into(), vec![(**a).clone()]), ("Err".into(), vec![(**b).clone()])]),
             _ => None,

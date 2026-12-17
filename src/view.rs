@@ -24,6 +24,13 @@ pub fn mermaid(m: &Machine) -> String {
     out
 }
 
+fn parameters(params: &[(String, crate::diag::Span)]) -> String {
+    if params.is_empty() {
+        return String::new();
+    }
+    format!("<{}>", params.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(", "))
+}
+
 pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
     let mut out = String::new();
     let mut tests = vec![];
@@ -34,7 +41,7 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 match &t.body {
                     TypeBody::Record(fs) => {
                         let f: Vec<String> = fs.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
-                        out.push_str(&format!("type {} = {{ {} }}\n\n", t.name, f.join(", ")));
+                        out.push_str(&format!("type {}{} = {{ {} }}\n\n", t.name, parameters(&t.generics), f.join(", ")));
                     }
                     TypeBody::Sum(vs) => {
                         let v: Vec<String> = vs
@@ -48,7 +55,7 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                                 }
                             })
                             .collect();
-                        out.push_str(&format!("type {} = {}\n\n", t.name, v.join(" | ")));
+                        out.push_str(&format!("type {}{} = {}\n\n", t.name, parameters(&t.generics), v.join(" | ")));
                     }
                 }
             }
@@ -56,7 +63,15 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 docs(&mut out, &f.doc);
                 let ps: Vec<String> = f.params.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
                 let uses = if f.declared_effects().is_empty() { "pure".to_string() } else { format!("uses {{{}}}", f.declared_effects().join(", ")) };
-                out.push_str(&format!("{} {}({}) -> {}  [{}]\n", if f.tool { "tool" } else { "fn" }, f.name, ps.join(", "), f.ret, uses));
+                out.push_str(&format!(
+                    "{} {}{}({}) -> {}  [{}]\n",
+                    if f.tool { "tool" } else { "fn" },
+                    f.name,
+                    parameters(&f.generics),
+                    ps.join(", "),
+                    f.ret,
+                    uses
+                ));
                 for r in &f.requires {
                     out.push_str(&format!("  requires {}\n", src_of(src, r)));
                 }

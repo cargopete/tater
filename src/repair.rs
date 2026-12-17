@@ -1649,11 +1649,6 @@ impl<'a> Cx<'a> {
                 }
             }
         }
-        if t == "<" && !matches!(want, Want::Value) {
-            if let Some(end) = (at..self.toks.len()).find(|i| self.is(*i, ">")) {
-                out.push(Fix::suggested("remove the type parameters: there are no user generics", vec![Edit::delete(self.span(at, end))]));
-            }
-        }
         match want {
             Want::Punct("->") => {
                 if matches!(t, ":" | "=>" | "=" | "~>") {
