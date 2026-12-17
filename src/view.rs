@@ -65,6 +65,12 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 }
                 out.push('\n');
             }
+            Item::Extern(f) => {
+                docs(&mut out, &f.doc);
+                let ps: Vec<String> = f.params.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
+                let uses = if f.declared_effects().is_empty() { "pure".to_string() } else { format!("uses {{{}}}", f.declared_effects().join(", ")) };
+                out.push_str(&format!("extern fn {}({}) -> {}  [{}]\n\n", f.name, ps.join(", "), f.ret, uses));
+            }
             Item::Rule(r) => {
                 docs(&mut out, &r.doc);
                 out.push_str(&format!("rule \"{}\": forbid effect {} in \"{}\"\n\n", r.name, r.effect.0, r.glob));

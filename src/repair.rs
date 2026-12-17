@@ -5,7 +5,7 @@
 use crate::diag::{Diag, Edit, Fix, Span};
 use crate::lexer::{Tok, Token, FOREIGN, KEYWORDS};
 
-pub const ITEMS: &[&str] = &["type", "fn", "tool", "machine", "rule", "test"];
+pub const ITEMS: &[&str] = &["type", "fn", "tool", "extern", "machine", "rule", "test"];
 
 /// What the parser needed at the token it stopped on.
 #[derive(Clone, Copy, Debug, PartialEq)]
