@@ -160,6 +160,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
+| `tato yap [rant-file] [--reply f] [--model cmd] [--out dir]` | Turn a plain-language rant (file or stdin) into named concepts plus a `.tato` program that passes `check` and `test`. Offline by default: it replays a recorded reply for the bakery rant in `examples/yap/`, and says so (`staged:`). `--model <cmd>` asks a live model through `sh -c`; any reply that fails `check` or `test` is rejected and nothing is written |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 
@@ -402,3 +403,6 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+
+The idea for `tato yap` comes from Lauren Tan's "translator" prompt, which turns rambling into expert terms.
