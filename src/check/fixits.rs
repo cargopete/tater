@@ -1040,8 +1040,12 @@ impl Checker<'_> {
     // ---- E04xx: contracts ----
 
     pub(super) fn drop_clause(&self, kw: &str, c: &Expr) -> Fix {
-        let start = self.src[..c.span.start].rfind(kw).unwrap_or(c.span.start);
-        Fix::suggested("remove the clause", vec![self.cut(Span::new(start, c.span.end))])
+        self.drop_clause_at(kw, c.span)
+    }
+
+    pub(super) fn drop_clause_at(&self, kw: &str, c: Span) -> Fix {
+        let start = self.src[..c.start].rfind(kw).unwrap_or(c.start);
+        Fix::suggested("remove the clause", vec![self.cut(Span::new(start, c.end))])
     }
 
     // ---- E05xx: machines ----

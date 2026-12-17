@@ -390,3 +390,34 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+#[test]
+fn calls_counts_host_calls_per_invocation() {
+    let src = fs::read_to_string(root().join("tests/runtime/calls.tato")).unwrap();
+    let (items, d) = check_source(&src);
+    assert!(d.is_empty(), "{:?}", d);
+    let items = items.unwrap();
+    let r = run_tests(&src, &items);
+    let got: Vec<Option<&str>> = r.iter().map(|r| r.result.as_ref().err().map(|d| d.code)).collect();
+    assert_eq!(got, vec![None, Some("E0404"), None, None, Some("E0404")]);
+    let notes: Vec<&str> = r[1].result.as_ref().unwrap_err().notes.iter().map(|n| n.0.as_str()).collect();
+    assert!(notes.contains(&"`net.post` was called 2 times while `twice` ran"), "{:?}", notes);
+    assert_eq!(notes.iter().filter(|n| n.starts_with("call ")).count(), 2);
+}
+
+#[test]
+fn calls_is_checked() {
+    let bad = |src: &str| codes(src);
+    let post = "fn p() -> Result<Unit, Text> uses {net} { net.post(\"u\", 1) }\n";
+    // never reached
+    assert_eq!(bad("fn f() -> Int ensures calls(net.post) == 0 { 1 }"), vec!["E0408"]);
+    // not an ensures
+    assert_eq!(bad(&format!("{post}fn f() -> Int requires calls(net.post) == 0 {{ 1 }}")), vec!["E0408"]);
+    assert_eq!(bad("fn f() -> Int { calls(net.post) }"), vec!["E0408"]);
+    // not an effectful host call
+    assert_eq!(bad("fn f(x: List<Int>) -> Int ensures calls(list.len) == 0 { list.len(x) }"), vec!["E0408"]);
+    assert_eq!(bad("fn f() -> Int ensures calls(1) == 0 { 1 }"), vec!["E0408"]);
+    // reached through a callee, and used as an Int
+    assert!(bad(&format!("{post}fn f() -> Result<Unit, Text> uses {{net}} ensures calls(net.post) <= 1 {{ p() }}")).is_empty());
+    assert_eq!(bad(&format!("{post}fn f() -> Result<Unit, Text> uses {{net}} ensures calls(net.post) {{ p() }}")), vec!["E0401"]);
+}

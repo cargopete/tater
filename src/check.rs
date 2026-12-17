@@ -12,6 +12,8 @@ use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
+/// The host calls that `calls(..)` can count: those that have an effect.
+pub const COUNTED: &[&str] = &["io.print", "net.post", "time.now"];
 const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
 
 /// Names that no fn can have.
@@ -106,6 +108,10 @@ struct FnCx<'a> {
     ret: Option<Ty>,
     in_test: bool,
     in_contract: bool,
+    /// The `requires` or `ensures` clause being checked.
+    clause: Option<(&'static str, Span)>,
+    /// `calls(..)` operands in an `ensures`: where, which host call, and the clause.
+    counted: Vec<(Span, String, Span)>,
     calls: Vec<CallSite>,
 }
 
@@ -131,6 +137,8 @@ pub struct Checker<'a> {
     words: OnceCell<HashSet<&'a str>>,
     free: RefCell<HashMap<String, String>>,
     work: Cell<usize>,
+    /// Every `calls(h)` in an `ensures`: the fn, the operand, the host call and the clause, checked once the call graph is known.
+    counted: Vec<(String, Span, String, Span)>,
 }
 
 pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
@@ -156,6 +164,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         words: OnceCell::new(),
         free: RefCell::default(),
         work: Cell::new(0),
+        counted: vec![],
     };
     c.run(items);
     let mut d = c.diags;
@@ -298,7 +307,7 @@ impl<'a> Checker<'a> {
                     if !test_names.insert(t.name.clone()) {
                         self.err("E0207", t.span, format!("test \"{}\" is defined more than once", t.name), self.duplicate_test(t));
                     }
-                    let mut cx = FnCx { decl: None, item: t.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
+                    let mut cx = FnCx { decl: None, item: t.span, ret: None, in_test: true, in_contract: false, clause: None, counted: vec![], calls: vec![] };
                     let mut env = vec![];
                     self.expr(&t.body, &mut env, &mut cx);
                 }
@@ -308,6 +317,7 @@ impl<'a> Checker<'a> {
         for f in self.fn_order.clone() {
             self.check_effects(f, &sites[f.name.as_str()], &graph);
         }
+        self.check_counted_calls(&sites);
         // 6. rules
         let eff = transitive_effects(&graph);
         for it in items {
@@ -404,9 +414,13 @@ impl<'a> Checker<'a> {
             if is_ensures {
                 cenv.push(("result".into(), ret.clone()));
             }
-            let mut cx = FnCx { decl: None, item, ret: None, in_test: false, in_contract: true, calls: vec![] };
-            let t = self.expr(c, &mut cenv, &mut cx);
+            let mut cx = FnCx { decl: None, item, ret: None, in_test: false, in_contract: true, clause: None, counted: vec![], calls: vec![] };
             let kw = if is_ensures { "ensures" } else { "requires" };
+            cx.clause = Some((kw, c.span));
+            let t = self.expr(c, &mut cenv, &mut cx);
+            if is_ensures {
+                self.counted.extend(cx.counted.drain(..).map(|(s, h, c)| (f.name.clone(), s, h, c)));
+            }
             if !compat(&t, &Ty::Bool) {
                 let mut fixes = self.convert(c, &t, &Ty::Bool, &cx, false);
                 // A contract with a hole in it stops the program, so it is no contract.
@@ -421,13 +435,75 @@ impl<'a> Checker<'a> {
                 }
             }
         }
-        let mut cx = FnCx { decl: Some(f), item, ret: Some(ret.clone()), in_test: false, in_contract: false, calls: vec![] };
+        let mut cx = FnCx { decl: Some(f), item, ret: Some(ret.clone()), in_test: false, in_contract: false, clause: None, counted: vec![], calls: vec![] };
         let t = self.expr(&f.body, &mut env, &mut cx);
         if !compat(&t, &ret) {
             let msg = format!("fn `{}` returns `{}`, but its body has type `{}`", f.name, ret, t);
             self.err("E0201", tail(&f.body).span, msg, self.wrong_return(f, &t, &ret, &cx));
         }
         cx.calls
+    }
+
+    /// `calls(h)` must name a host call that the fn can reach, or its count is always 0.
+    fn check_counted_calls(&mut self, sites: &BTreeMap<&str, Vec<CallSite>>) {
+        let mut reach: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for (f, calls) in sites {
+            reach.insert(f, calls.iter().filter(|c| !c.user).map(|c| c.callee.as_str()).collect());
+        }
+        loop {
+            let mut changed = false;
+            for (f, calls) in sites {
+                let add: Vec<&str> = calls.iter().filter(|c| c.user).filter_map(|c| reach.get(c.callee.as_str())).flatten().copied().collect();
+                let cur = reach.get_mut(f).unwrap();
+                let before = cur.len();
+                cur.extend(add);
+                changed |= cur.len() != before;
+            }
+            if !changed {
+                break;
+            }
+        }
+        for (f, span, host, clause) in std::mem::take(&mut self.counted) {
+            if reach.get(f.as_str()).is_some_and(|s| s.contains(host.as_str())) {
+                continue;
+            }
+            let msg = format!("`calls({})` is always 0: fn `{}` never calls `{}`, directly or through the fns it calls", host, f, host);
+            self.err("E0408", span, msg, vec![self.drop_clause_at("ensures", clause)]);
+        }
+    }
+
+    /// `calls(h)`: how many times host call `h` ran since this fn was entered. Only `ensures` may ask.
+    fn counted_call(&mut self, e: &Expr, args: &[Expr], cx: &mut FnCx) -> Ty {
+        let fixes = |me: &Self, cx: &FnCx| match cx.clause {
+            Some((kw, c)) => vec![me.drop_clause_at(kw, c)],
+            None => vec![Fix::suggested("replace the count with 0", vec![Edit::replace(e.span, "0")])],
+        };
+        let in_ensures = matches!(cx.clause, Some(("ensures", _)));
+        if !in_ensures {
+            self.err("E0408", e.span, "`calls(..)` is only allowed in `ensures`, where the fn has finished", fixes(self, cx));
+            return Ty::Int;
+        }
+        let host = match args {
+            [Expr { kind: ExprKind::Field(b, m), .. }] => match &b.kind {
+                ExprKind::Var(ns) => Some(format!("{}.{}", ns, m)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(host) = host else {
+            self.err("E0408", e.span, "`calls(..)` takes one host call, such as `calls(net.post)`", fixes(self, cx));
+            return Ty::Int;
+        };
+        if !COUNTED.contains(&host.as_str()) {
+            let msg =
+                format!("`calls({})` counts nothing: only {} can be counted", host, COUNTED.iter().map(|h| format!("`{}`", h)).collect::<Vec<_>>().join(", "));
+            self.err("E0408", args[0].span, msg, fixes(self, cx));
+            return Ty::Int;
+        }
+        if let Some((_, c)) = cx.clause {
+            cx.counted.push((args[0].span, host, c));
+        }
+        Ty::Int
     }
 
     /// The rule that forbids effect `e` in a fn called `name`.
@@ -942,6 +1018,7 @@ impl<'a> Checker<'a> {
                     self.args(e, callee, n, args, &[], &[], env, cx);
                     Ty::Never
                 }
+                "calls" if !self.sigs.contains_key("calls") => self.counted_call(e, args, cx),
                 _ => {
                     let Some(sig) = self.sigs.get(n) else {
                         let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();

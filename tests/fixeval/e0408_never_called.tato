@@ -1,0 +1,3 @@
+fn pay(x: Int) -> Int
+  ensures calls(net.post) <= 1
+{ x }

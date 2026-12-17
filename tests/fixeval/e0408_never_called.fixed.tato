@@ -1,0 +1,2 @@
+fn pay(x: Int) -> Int
+{ x }

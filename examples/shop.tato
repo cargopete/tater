@@ -24,7 +24,9 @@ fn charge(amount: Money) -> Result<Unit, Text> uses {net} {
   net.post("https://pay.example/charge", amount.cents)
 }
 
-fn checkout(order: Order, unit: Money, qty: Int) -> Result<Order, Text> uses {net} {
+fn checkout(order: Order, unit: Money, qty: Int) -> Result<Order, Text> uses {net}
+  ensures calls(net.post) <= 1
+{
   charge(price_total(unit, qty))?;
   Order.pay(order)
 }

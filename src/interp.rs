@@ -2,7 +2,7 @@
 
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -83,6 +83,12 @@ pub struct Interp<'a> {
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
     depth: usize,
+    /// Fns whose `ensures` count host calls with `calls(..)`.
+    counting: HashSet<String>,
+    /// Effectful host calls made while a counting fn is active, with the call's span.
+    log: Vec<(String, Span)>,
+    /// Where in `log` each active counting fn began.
+    starts: Vec<usize>,
 }
 
 /// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
@@ -92,6 +98,52 @@ fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|s| {
         std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, f).expect("spawn interpreter thread").join().expect("interpreter thread panicked")
     })
+}
+
+/// Does `e` ask `calls(..)` anything?
+fn counts(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Call(c, args) => matches!(&c.kind, ExprKind::Var(n) if n == "calls") || counts(c) || args.iter().any(counts),
+        ExprKind::Record(_, fs) => fs.iter().any(|(_, x)| counts(x)),
+        ExprKind::Field(b, _) | ExprKind::Try(b) | ExprKind::Unary(_, b) => counts(b),
+        ExprKind::Binary(_, l, r) => counts(l) || counts(r),
+        ExprKind::If(c, t, f) => counts(c) || counts(t) || counts(f),
+        ExprKind::Match(s, arms) => counts(s) || arms.iter().any(|a| counts(&a.body)),
+        ExprKind::Block(stmts, t) => {
+            counts(t)
+                || stmts.iter().any(|s| match s {
+                    Stmt::Let(_, _, v, _) => counts(v),
+                    Stmt::Expr(x) => counts(x),
+                })
+        }
+        ExprKind::List(xs) => xs.iter().any(counts),
+        _ => false,
+    }
+}
+
+/// The `ns.member` operands of the `calls(..)` in `e`, once each.
+fn host_operands(e: &Expr, out: &mut Vec<String>) {
+    match &e.kind {
+        ExprKind::Call(c, args) => {
+            if let (ExprKind::Var(n), [Expr { kind: ExprKind::Field(b, m), .. }]) = (&c.kind, args.as_slice()) {
+                if let (true, ExprKind::Var(ns)) = (n == "calls", &b.kind) {
+                    let h = format!("{}.{}", ns, m);
+                    if !out.contains(&h) {
+                        out.push(h);
+                    }
+                }
+            }
+            host_operands(c, out);
+            args.iter().for_each(|a| host_operands(a, out));
+        }
+        ExprKind::Field(b, _) | ExprKind::Try(b) | ExprKind::Unary(_, b) => host_operands(b, out),
+        ExprKind::Binary(_, l, r) => {
+            host_operands(l, out);
+            host_operands(r, out);
+        }
+        ExprKind::If(c, t, f) => [c, t, f].into_iter().for_each(|x| host_operands(x, out)),
+        _ => {}
+    }
 }
 
 fn fail(code: &'static str, span: Span, msg: impl Into<String>) -> Ctrl {
@@ -113,7 +165,8 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        let counting = fns.values().filter(|f| f.ensures.iter().any(counts)).map(|f| f.name.clone()).collect();
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0, counting, log: vec![], starts: vec![] }
     }
 
     fn emit(&mut self, line: String) {
@@ -195,8 +248,24 @@ impl<'a> Interp<'a> {
                 return Err(Ctrl::Fail(d));
             }
         }
+        // Each invocation counts from where it began, so recursion keeps a count per call.
+        let counting = self.counting.contains(&f.name);
+        if counting {
+            self.starts.push(self.log.len());
+        }
+        let out = self.body_and_ensures(f, &mut env, &shown, call_span);
+        if counting {
+            self.starts.pop();
+            if self.starts.is_empty() {
+                self.log.clear();
+            }
+        }
+        out
+    }
+
+    fn body_and_ensures(&mut self, f: &'a FnDecl, env: &mut Vec<(String, Value)>, shown: &[String], call_span: Span) -> R {
         self.depth += 1;
-        let res = match self.eval(&f.body, &mut env) {
+        let res = match self.eval(&f.body, env) {
             Ok(v) => Ok(v),
             Err(Ctrl::Propagate(v)) => Ok(Value::Variant("Err".into(), vec![v])),
             Err(e) => Err(e),
@@ -206,14 +275,36 @@ impl<'a> Interp<'a> {
         if !f.ensures.is_empty() {
             env.push(("result".into(), res.clone()));
             for en in &f.ensures {
-                if self.eval(en, &mut env)? != Value::Bool(true) {
-                    let d = Diag::new("E0404", en.span, format!("contract `ensures {}` of `{}` failed", self.text(en.span), f.name))
+                if self.eval(en, env)? != Value::Bool(true) {
+                    let mut d = Diag::new("E0404", en.span, format!("contract `ensures {}` of `{}` failed", self.text(en.span), f.name))
                         .note(format!("called here with {}; result = {}", shown.join(", "), res.debug()), call_span);
+                    d = self.count_notes(d, en, &f.name);
                     return Err(Ctrl::Fail(d));
                 }
             }
         }
         Ok(res)
+    }
+
+    /// Calls made since the active counting fn began.
+    fn counted(&self, host: &str) -> Vec<Span> {
+        let from = self.starts.last().copied().unwrap_or(self.log.len());
+        self.log[from..].iter().filter(|(h, _)| h == host).map(|(_, s)| *s).collect()
+    }
+
+    /// For each host call a failed `ensures` counts: how many calls there were, and where each was made.
+    fn count_notes(&self, mut d: Diag, en: &Expr, fname: &str) -> Diag {
+        let mut hosts = vec![];
+        host_operands(en, &mut hosts);
+        for h in hosts {
+            let at = self.counted(&h);
+            let times = if at.len() == 1 { "1 time".to_string() } else { format!("{} times", at.len()) };
+            d = d.note(format!("`{}` was called {} while `{}` ran", h, times, fname), en.span);
+            for (i, s) in at.iter().enumerate() {
+                d = d.note(format!("call {} of `{}` was made here", i + 1, h), *s);
+            }
+        }
+        d
     }
 
     fn eval(&mut self, e: &Expr, env: &mut Vec<(String, Value)>) -> R {
@@ -342,6 +433,11 @@ impl<'a> Interp<'a> {
     }
 
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Expr], env: &mut Vec<(String, Value)>) -> R {
+        if let (ExprKind::Var(n), [Expr { kind: ExprKind::Field(b, m), .. }]) = (&callee.kind, args) {
+            if let (true, ExprKind::Var(ns)) = (n == "calls" && !self.fns.contains_key("calls"), &b.kind) {
+                return Ok(Value::Int(self.counted(&format!("{}.{}", ns, m)).len() as i64));
+            }
+        }
         let mut vals = vec![];
         for a in args {
             vals.push(self.eval(a, env)?);
@@ -384,6 +480,9 @@ impl<'a> Interp<'a> {
     }
 
     fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
+        if !self.starts.is_empty() && matches!((ns, member), ("io", "print") | ("net", "post") | ("time", "now")) {
+            self.log.push((format!("{}.{}", ns, member), e.span));
+        }
         Ok(match (ns, member) {
             ("io", "print") => {
                 self.emit(vals[0].to_string());
