@@ -1,6 +1,8 @@
 # hello-tot
 
-A small tot in tato. It wakes, thinks of a reply, says it, and is done.
+A small state-machine example in tato. It wakes, builds a deterministic reply, says it, and is done.
+It makes no model or network calls. Run these commands from this project directory; `run` prints
+the greeting followed by `Done`.
 
 ```sh
 tato run main.tato      # hello, world. I am a tot.
@@ -40,5 +42,6 @@ tato explain E0505      # E0505 never-violated
 mechanical one. The whole language fits in the [tour](https://github.com/cargopete/tato#language-tour).
 
 `tot` is not a keyword yet. Today a tot is a `machine` for what it may do next, plus functions whose
-signatures say what they can touch. The keyword and model calls are on the
-[roadmap](https://github.com/cargopete/tato/issues/15).
+signatures say what they can touch. The keyword is planned in
+[#10](https://github.com/cargopete/tato/issues/10), and model calls with `think` in
+[#6](https://github.com/cargopete/tato/issues/6).
