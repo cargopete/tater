@@ -390,3 +390,12 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+#[test]
+fn rule_that_matches_nothing_is_an_error() {
+    let rule = "rule \"pricing stays pure\": forbid effect net in \"price_*\"\n";
+    assert!(codes(&format!("fn price_quote() -> Int {{ 1 }}\n{}", rule)).is_empty());
+    // Renaming the last function the rule covered makes the check fail.
+    assert_eq!(codes(&format!("fn cost_quote() -> Int {{ 1 }}\n{}", rule)), vec!["E0603"]);
+    assert_eq!(codes(rule), vec!["E0603"]);
+}

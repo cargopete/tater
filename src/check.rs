@@ -318,6 +318,17 @@ impl<'a> Checker<'a> {
                     self.err("E0602", r.effect.1, msg, self.rule_effect(r));
                     continue;
                 }
+                if !eff.keys().any(|n| glob_match(&r.glob, n)) {
+                    let near = self.rule_near(r);
+                    let hint = if near.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; the closest function names are {}", near.iter().map(|n| format!("`{}`", n)).collect::<Vec<_>>().join(", "))
+                    };
+                    let msg = format!("rule \"{}\" matches no function: \"{}\" guards nothing{}", r.name, r.glob, hint);
+                    self.err("E0603", r.glob_span, msg, self.rule_glob(r, &near));
+                    continue;
+                }
                 for (name, set) in &eff {
                     if !glob_match(&r.glob, name) || !set.contains(e) {
                         continue;

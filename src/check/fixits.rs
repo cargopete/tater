@@ -1015,6 +1015,18 @@ impl Checker<'_> {
         names.retain(|n| seen.insert(*n));
         renames(r.effect.1, names)
     }
+    /// The function names a rule's glob was most likely meant for.
+    pub(super) fn rule_near(&self, r: &Rule) -> Vec<&str> {
+        let literal: String = r.glob.chars().filter(|c| !matches!(c, '*' | '?')).collect();
+        self.near(&literal, self.fn_order.iter().map(|f| f.name.as_str()))
+    }
+    /// A rule that guards nothing: point it at a function, or drop it.
+    pub(super) fn rule_glob(&self, r: &Rule, near: &[&str]) -> Vec<Fix> {
+        let mut v: Vec<Fix> =
+            near.iter().take(2).map(|n| Fix::suggested(format!("point the rule at `{}`", n), vec![Edit::replace(r.glob_span, format!("\"{}\"", n))])).collect();
+        v.push(Fix::suggested("remove the rule: it guards nothing", vec![self.cut(r.span)]));
+        v
+    }
     /// `f` may not have effect `e`: take out the calls that bring it in. The rule is the spec, so it stays.
     pub(super) fn forbidden(&self, f: &FnDecl, e: &str, calls: &[Span]) -> Vec<Fix> {
         let (mut edits, mut holes): (Vec<Edit>, bool) = (vec![], false);
