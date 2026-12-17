@@ -33,8 +33,8 @@ rest         ::= "let" IDENT ( ":" type )? "=" expr ";" rest | expr ( ";" rest |
 
 /* Binary operators are left-associative. Loosest to tightest: ||, &&, == !=, < <= > >=, + -, * /.
    `if` and `match` are not operands: parenthesise them. */
-expr         ::= if_expr | match_expr | unary ( binop unary )*
-binop        ::= "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/"
+expr         ::= fold_expr | if_expr | match_expr | unary ( binop unary )*
+binop        ::= "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/" | "%"
 unary        ::= ( "!" | "-" ) unary | ( record | atom ) suffix*
 suffix       ::= "(" ( expr ( "," expr )* )? ")" | "." ( IDENT | UIDENT ) | "?"
 atom         ::= INT | STRING | "true" | "false" | IDENT | UIDENT | "(" expr? ")" | "[" ( expr ( "," expr )* ","? )? "]" | block
@@ -42,9 +42,10 @@ record       ::= UIDENT "{" field_init ( "," field_init )* ","? "}"
 field_init   ::= IDENT ":" expr
 
 /* A head is an expression that a `{` follows, so a record literal in it needs parentheses. */
-head         ::= if_expr | match_expr | head_unary ( binop head_unary )*
+head         ::= fold_expr | if_expr | match_expr | head_unary ( binop head_unary )*
 head_unary   ::= ( "!" | "-" ) head_unary | atom suffix*
 
+fold_expr    ::= "fold" IDENT "in" head "from" IDENT "=" head block
 if_expr      ::= "if" head block "else" ( if_expr | block )
 match_expr   ::= "match" head "{" arm ( "," arm )* ","? "}"
 arm          ::= pattern "=>" expr

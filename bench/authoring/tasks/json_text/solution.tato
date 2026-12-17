@@ -13,14 +13,13 @@ fn wrap(style: Style, open: Text, parts: List<Text>, close: Text) -> Text {
   if parts == [] {
     open + close
   } else {
-    open + join_from(style, parts, 0) + line_break(style, style.level) + close
+    open + join_parts(style, parts) + line_break(style, style.level) + close
   }
 }
 
-fn join_from(style: Style, parts: List<Text>, i: Int) -> Text {
-  match list.get(parts, i) {
-    Some(part) => (if i == 0 { "" } else { "," }) + line_break(style, style.level + 1) + part + join_from(style, parts, i + 1),
-    None => ""
+fn join_parts(style: Style, parts: List<Text>) -> Text {
+  fold part in parts from out = "" {
+    out + (if out == "" { "" } else { "," }) + line_break(style, style.level + 1) + part
   }
 }
 
@@ -28,21 +27,17 @@ fn inner(style: Style) -> Style {
   Style { pretty: style.pretty, level: style.level + 1 }
 }
 
-fn item_texts(style: Style, items: List<Json>, i: Int, done: List<Text>) -> List<Text> {
-  match list.get(items, i) {
-    Some(item) => item_texts(style, items, i + 1, list.push(done, print_json(inner(style), item))),
-    None => done
+fn item_texts(style: Style, items: List<Json>) -> List<Text> {
+  fold item in items from done = [] {
+    list.push(done, print_json(inner(style), item))
   }
 }
 
-fn field_texts(style: Style, fields: List<Field>, i: Int, done: List<Text>) -> List<Text> {
-  match list.get(fields, i) {
-    Some(field) => {
-      let colon = if style.pretty { ": " } else { ":" };
-      let part = quoted(field.key) + colon + print_json(inner(style), field.value);
-      field_texts(style, fields, i + 1, list.push(done, part))
-    },
-    None => done
+fn field_texts(style: Style, fields: List<Field>) -> List<Text> {
+  fold field in fields from done = [] {
+    let colon = if style.pretty { ": " } else { ":" };
+    let part = quoted(field.key) + colon + print_json(inner(style), field.value);
+    list.push(done, part)
   }
 }
 
@@ -56,8 +51,8 @@ fn print_json(style: Style, json: Json) -> Text {
     Flag(value) => if value { "true" } else { "false" },
     Number(value) => text.from_int(value),
     Str(value) => quoted(value),
-    Arr(items) => wrap(style, "[", item_texts(style, items, 0, []), "]"),
-    Obj(fields) => wrap(style, "{", field_texts(style, fields, 0, []), "}")
+    Arr(items) => wrap(style, "[", item_texts(style, items), "]"),
+    Obj(fields) => wrap(style, "{", field_texts(style, fields), "}")
   }
 }
 

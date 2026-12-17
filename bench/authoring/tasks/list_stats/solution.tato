@@ -1,26 +1,9 @@
-fn total_from(xs: List<Int>, i: Int) -> Int {
-  match list.get(xs, i) {
-    Some(x) => x + total_from(xs, i + 1),
-    None => 0
-  }
-}
-
 fn total(xs: List<Int>) -> Int {
-  total_from(xs, 0)
-}
-
-fn largest_from(xs: List<Int>, i: Int, best: Int) -> Int {
-  match list.get(xs, i) {
-    Some(x) => largest_from(xs, i + 1, if x > best { x } else { best }),
-    None => best
-  }
+  fold x in xs from acc = 0 { acc + x }
 }
 
 fn largest(xs: List<Int>) -> Option<Int> {
-  match list.get(xs, 0) {
-    Some(x) => Some(largest_from(xs, 1, x)),
-    None => None
-  }
+  list.get(list.sort(xs), list.len(xs) - 1)
 }
 
 fn average(xs: List<Int>) -> Option<Int> {

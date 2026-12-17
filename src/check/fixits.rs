@@ -75,6 +75,7 @@ fn written(t: &Ty) -> String {
             Ty::Unknown | Ty::Never => Ty::Int,
             Ty::Option(t) => Ty::Option(Box::new(fill(t))),
             Ty::List(t) => Ty::List(Box::new(fill(t))),
+            Ty::Map(k, v) => Ty::Map(Box::new(fill(k)), Box::new(fill(v))),
             Ty::Result(a, b) => Ty::Result(Box::new(fill(a)), Box::new(if **b == Ty::Unknown { Ty::Text } else { fill(b) })),
             t => t.clone(),
         }

@@ -255,6 +255,7 @@ impl Cx<'_> {
                 let (l, r) = (self.boxed(l)?, self.boxed(r)?);
                 self.binary(*op, l, r, e.span)
             }
+            ExprKind::Fold(..) => return no(e.span, "fold requires a heap"),
             ExprKind::If(c, t, f) => {
                 let c = self.boxed(c)?;
                 let (t, f) = (self.expr(t, tail)?, self.expr(f, tail)?);
@@ -322,9 +323,9 @@ impl Cx<'_> {
             BinOp::Add => (Ty::Int, Kind::Arith(Arith::Add, l, r, self.overflow(span))),
             BinOp::Sub => (Ty::Int, Kind::Arith(Arith::Sub, l, r, self.overflow(span))),
             BinOp::Mul => (Ty::Int, Kind::Arith(Arith::Mul, l, r, self.overflow(span))),
-            BinOp::Div => {
-                let zero = self.trap("E0406", span, "division by zero", TrapKind::Plain);
-                (Ty::Int, Kind::Div { l, r, zero, overflow: self.overflow(span) })
+            BinOp::Div | BinOp::Rem => {
+                let zero = self.trap("E0406", span, if op == BinOp::Rem { "remainder by zero" } else { "division by zero" }, TrapKind::Plain);
+                (Ty::Int, Kind::Div { remainder: op == BinOp::Rem, l, r, zero, overflow: self.overflow(span) })
             }
             BinOp::Eq => cmp(Cmp::Eq, l, r),
             BinOp::Ne => cmp(Cmp::Ne, l, r),

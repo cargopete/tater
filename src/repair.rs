@@ -1553,15 +1553,8 @@ impl<'a> Cx<'a> {
                 };
                 out.push(Fix::suggested("write it as a call: there is no `|>`", vec![self.sub(from, to, call)]));
             }
-            "%" | "mod" | "rem" => {
-                let mut a = start;
-                while self.any(a - 1, &["*", "/"]) {
-                    a = self.operand(a - 2);
-                }
-                let b = self.operand_end(at + 1);
-                let (lhs, rhs) = (self.slice(a, last), self.slice(at + 1, b));
-                let edits = vec![self.before(a, "("), self.sub(at, at, format!("- {} / {} *", lhs, rhs)), self.after(b, ")")];
-                out.push(Fix::suggested("spell out the remainder: there is no `%`", edits));
+            "mod" | "rem" => {
+                out.push(Fix::suggested("use `%` for remainder", vec![self.sub(at, at, "%")]));
             }
             "as" if self.uident(at + 1) || self.ident(at + 1) => out.push(Fix::suggested("remove the cast", vec![self.cut(at, at + 1)])),
             ":" if self.is(at + 1, ":") && self.toks[at].span.end == self.toks[at + 1].span.start => {

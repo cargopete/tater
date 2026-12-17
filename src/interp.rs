@@ -13,6 +13,7 @@ pub enum Value {
     Record(String, Vec<(String, Value)>),
     Variant(String, Vec<Value>),
     List(Vec<Value>),
+    Map(Vec<(Value, Value)>),
 }
 
 impl std::fmt::Display for Value {
@@ -34,6 +35,7 @@ impl std::fmt::Display for Value {
                     write!(f, "{}({})", n, parts.join(", "))
                 }
             }
+            Value::Map(items) => write!(f, "{:?}", items),
             Value::List(items) => {
                 let parts: Vec<String> = items.iter().map(|v| v.debug()).collect();
                 write!(f, "[{}]", parts.join(", "))
@@ -264,6 +266,21 @@ impl<'a> Interp<'a> {
                 let rv = self.eval(r, env)?;
                 self.binop(*op, lv, rv, e.span)?
             }
+            ExprKind::Fold(item, xs, acc, initial, body) => {
+                let Value::List(xs) = self.eval(xs, env)? else {
+                    return Err(fail("E0406", e.span, "fold requires a list"));
+                };
+                let mut value = self.eval(initial, env)?;
+                let mark = env.len();
+                for x in xs {
+                    env.push((item.clone(), x));
+                    env.push((acc.clone(), value));
+                    let next = self.eval(body, env);
+                    env.truncate(mark);
+                    value = next?;
+                }
+                value
+            }
             ExprKind::If(c, t, f) => {
                 if self.eval(c, env)? == Value::Bool(true) {
                     self.eval(t, env)?
@@ -327,6 +344,8 @@ impl<'a> Interp<'a> {
             (Add, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_add(b).ok_or_else(ov)?),
             (Sub, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_sub(b).ok_or_else(ov)?),
             (Mul, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_mul(b).ok_or_else(ov)?),
+            (Rem, Value::Int(_), Value::Int(0)) => return Err(fail("E0406", span, "remainder by zero")),
+            (Rem, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_rem(b).ok_or_else(ov)?),
             (Div, Value::Int(_), Value::Int(0)) => return Err(fail("E0406", span, "division by zero")),
             (Div, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_div(b).ok_or_else(ov)?),
             (Add, Value::Text(a), Value::Text(b)) => Value::Text(a + &b),
@@ -397,6 +416,38 @@ impl<'a> Interp<'a> {
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
                 Value::Int(secs as i64)
             }
+            ("map", "empty") => Value::Map(vec![]),
+            ("map", "get" | "put" | "remove" | "keys") => match &vals[0] {
+                Value::Map(items) => {
+                    let mut items = items.clone();
+                    if member == "keys" {
+                        Value::List(items.into_iter().map(|(k, _)| k).collect())
+                    } else {
+                        let at = items.iter().position(|(k, _)| k == &vals[1]);
+                        match member {
+                            "get" => match at {
+                                Some(i) => Value::Variant("Some".into(), vec![items[i].1.clone()]),
+                                None => Value::Variant("None".into(), vec![]),
+                            },
+                            "put" => {
+                                if let Some(i) = at {
+                                    items[i].1 = vals[2].clone();
+                                } else {
+                                    items.push((vals[1].clone(), vals[2].clone()));
+                                }
+                                Value::Map(items)
+                            }
+                            _ => {
+                                if let Some(i) = at {
+                                    items.remove(i);
+                                }
+                                Value::Map(items)
+                            }
+                        }
+                    }
+                }
+                _ => return Err(fail("E0406", e.span, "bad map argument")),
+            },
             ("list", "len") => match &vals[0] {
                 Value::List(v) => Value::Int(v.len() as i64),
                 _ => return Err(fail("E0406", e.span, "list.len on a non-list")),
@@ -418,6 +469,69 @@ impl<'a> Interp<'a> {
                     _ => return Err(fail("E0406", e.span, "bad list.push")),
                 }
             }
+            ("list", "concat") => match (&vals[0], &vals[1]) {
+                (Value::List(a), Value::List(b)) => Value::List(a.iter().chain(b).cloned().collect()),
+                _ => return Err(fail("E0406", e.span, "bad list.concat")),
+            },
+            ("list", "slice") => match (&vals[0], &vals[1], &vals[2]) {
+                (Value::List(xs), Value::Int(start), Value::Int(end)) => {
+                    let a = (*start).max(0) as usize;
+                    let b = (*end).max(0) as usize;
+                    Value::List(xs.iter().skip(a).take(b.saturating_sub(a)).cloned().collect())
+                }
+                _ => return Err(fail("E0406", e.span, "bad list.slice")),
+            },
+            ("list", "set") => match (&vals[0], &vals[1], &vals[2]) {
+                (Value::List(xs), Value::Int(i), x) => {
+                    let mut xs = xs.clone();
+                    match usize::try_from(*i).ok().and_then(|i| xs.get_mut(i)) {
+                        Some(slot) => {
+                            *slot = x.clone();
+                            Value::Variant("Some".into(), vec![Value::List(xs)])
+                        }
+                        None => Value::Variant("None".into(), vec![]),
+                    }
+                }
+                _ => return Err(fail("E0406", e.span, "bad list.set")),
+            },
+            ("list", "sort") => match &vals[0] {
+                Value::List(xs) => {
+                    let mut xs = xs.clone();
+                    xs.sort_by(|a, b| match (a, b) {
+                        (Value::Int(a), Value::Int(b)) => a.cmp(b),
+                        (Value::Text(a), Value::Text(b)) => a.cmp(b),
+                        _ => std::cmp::Ordering::Equal,
+                    });
+                    Value::List(xs)
+                }
+                _ => return Err(fail("E0406", e.span, "bad list.sort")),
+            },
+            ("text", "slice") => match (&vals[0], &vals[1], &vals[2]) {
+                (Value::Text(t), Value::Int(start), Value::Int(end)) => {
+                    let a = (*start).max(0) as usize;
+                    let b = (*end).max(0) as usize;
+                    Value::Text(t.chars().skip(a).take(b.saturating_sub(a)).collect())
+                }
+                _ => return Err(fail("E0406", e.span, "bad text.slice")),
+            },
+            ("text", "find") => match (&vals[0], &vals[1]) {
+                (Value::Text(t), Value::Text(part)) => match t.find(part) {
+                    Some(i) => Value::Variant("Some".into(), vec![Value::Int(t[..i].chars().count() as i64)]),
+                    None => Value::Variant("None".into(), vec![]),
+                },
+                _ => return Err(fail("E0406", e.span, "bad text.find")),
+            },
+            ("text", "split") => match (&vals[0], &vals[1]) {
+                (Value::Text(t), Value::Text(sep)) => Value::List(t.split(sep.as_str()).map(|x| Value::Text(x.into())).collect()),
+                _ => return Err(fail("E0406", e.span, "bad text.split")),
+            },
+            ("text", "to_int") => match &vals[0] {
+                Value::Text(t) => match t.parse::<i64>() {
+                    Ok(i) => Value::Variant("Some".into(), vec![Value::Int(i)]),
+                    Err(_) => Value::Variant("None".into(), vec![]),
+                },
+                _ => return Err(fail("E0406", e.span, "bad text.to_int")),
+            },
             ("text", "from_int") => Value::Text(vals[0].to_string()),
             ("text", "len") => match &vals[0] {
                 Value::Text(s) => Value::Int(s.chars().count() as i64),

@@ -13,14 +13,6 @@ fn step(order: Order, event: Event) -> Result<Order, Text> {
     _ => Err("invalid transition")
   }
 }
-
-fn replay_from(order: Order, events: List<Event>, i: Int) -> Result<Order, Text> {
-  match list.get(events, i) {
-    Some(event) => replay_from(step(order, event)?, events, i + 1),
-    None => Ok(order)
-  }
-}
-
 fn replay(events: List<Event>) -> Result<Order, Text> {
-  replay_from(Draft, events, 0)
+  Ok(fold event in events from acc = Draft { step(acc, event)? })
 }

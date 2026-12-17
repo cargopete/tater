@@ -1,16 +1,9 @@
-fn buy_from(asks: List<Ask>, i: Int, qty: Int, limit: Int, done: Fill) -> Fill {
-  match list.get(asks, i) {
-    Some(ask) => {
-      let wanted = if ask.price > limit { 0 } else { qty - done.filled };
-      let taken = if wanted < ask.qty { wanted } else { ask.qty };
-      let left = ask.qty - taken;
-      let asks_left = if left == 0 { done.asks } else { list.push(done.asks, Ask { price: ask.price, qty: left }) };
-      buy_from(asks, i + 1, qty, limit, Fill { filled: done.filled + taken, cost: done.cost + taken * ask.price, asks: asks_left })
-    },
-    None => done
-  }
-}
-
 fn buy(asks: List<Ask>, qty: Int, limit: Int) -> Fill {
-  buy_from(asks, 0, qty, limit, Fill { filled: 0, cost: 0, asks: [] })
+  fold ask in asks from done = (Fill { filled: 0, cost: 0, asks: [] }) {
+    let wanted = if ask.price > limit { 0 } else { qty - done.filled };
+    let taken = if wanted < ask.qty { wanted } else { ask.qty };
+    let left = ask.qty - taken;
+    let asks_left = if left == 0 { done.asks } else { list.push(done.asks, Ask { price: ask.price, qty: left }) };
+    Fill { filled: done.filled + taken, cost: done.cost + taken * ask.price, asks: asks_left }
+  }
 }

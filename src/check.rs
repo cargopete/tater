@@ -11,8 +11,30 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text", "map"];
+const HOST: &[&str] = &[
+    "io.print",
+    "net.post",
+    "time.now",
+    "list.len",
+    "list.get",
+    "list.push",
+    "text.from_int",
+    "text.len",
+    "text.slice",
+    "text.find",
+    "text.split",
+    "text.to_int",
+    "list.concat",
+    "list.slice",
+    "list.set",
+    "list.sort",
+    "map.empty",
+    "map.get",
+    "map.put",
+    "map.remove",
+    "map.keys",
+];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -29,6 +51,7 @@ pub enum Ty {
     Option(Box<Ty>),
     Result(Box<Ty>, Box<Ty>),
     List(Box<Ty>),
+    Map(Box<Ty>, Box<Ty>),
     /// Inference hole from `None`, `Ok(_)`, `Err(_)`, `[]`, or an earlier error.
     Unknown,
     /// Type of `todo()`: never returns.
@@ -45,6 +68,7 @@ impl std::fmt::Display for Ty {
             Ty::Named(n) => write!(f, "{}", n),
             Ty::Option(t) => write!(f, "Option<{}>", t),
             Ty::Result(a, b) => write!(f, "Result<{}, {}>", a, b),
+            Ty::Map(k, v) => write!(f, "Map<{}, {}>", k, v),
             Ty::List(t) => write!(f, "List<{}>", t),
             Ty::Unknown => write!(f, "_"),
             Ty::Never => write!(f, "Never"),
@@ -56,7 +80,7 @@ pub fn compat(a: &Ty, b: &Ty) -> bool {
     match (a, b) {
         (Ty::Unknown, _) | (_, Ty::Unknown) | (Ty::Never, _) | (_, Ty::Never) => true,
         (Ty::Option(x), Ty::Option(y)) | (Ty::List(x), Ty::List(y)) => compat(x, y),
-        (Ty::Result(a1, b1), Ty::Result(a2, b2)) => compat(a1, a2) && compat(b1, b2),
+        (Ty::Map(a1, b1), Ty::Map(a2, b2)) | (Ty::Result(a1, b1), Ty::Result(a2, b2)) => compat(a1, a2) && compat(b1, b2),
         _ => a == b,
     }
 }
@@ -66,6 +90,7 @@ fn join(a: &Ty, b: &Ty) -> Ty {
     match (a, b) {
         (Ty::Unknown, x) | (x, Ty::Unknown) | (Ty::Never, x) | (x, Ty::Never) => x.clone(),
         (Ty::Option(x), Ty::Option(y)) => Ty::Option(Box::new(join(x, y))),
+        (Ty::Map(a, b), Ty::Map(c, d)) => Ty::Map(Box::new(join(a, c)), Box::new(join(b, d))),
         (Ty::List(x), Ty::List(y)) => Ty::List(Box::new(join(x, y))),
         (Ty::Result(a1, b1), Ty::Result(a2, b2)) => Ty::Result(Box::new(join(a1, a2)), Box::new(join(b1, b2))),
         _ => a.clone(),
@@ -172,7 +197,7 @@ impl<'a> Checker<'a> {
     fn run(&mut self, items: &'a [Item]) {
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
-        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
+        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List", "Map"] {
             type_names.insert(b.to_string(), Span::default());
         }
         for it in items {
@@ -368,6 +393,17 @@ impl<'a> Checker<'a> {
                 }
                 Ty::List(Box::new(self.resolve(&t.args[0], names)))
             }
+            "Map" => {
+                if !arity(2, self) {
+                    return Ty::Unknown;
+                }
+                let k = self.resolve(&t.args[0], names);
+                let v = self.resolve(&t.args[1], names);
+                if !matches!(k, Ty::Int | Ty::Text | Ty::Unknown) {
+                    self.err("E0201", t.span, "Map keys must be Int or Text", vec![hole(t.span)]);
+                }
+                Ty::Map(Box::new(k), Box::new(v))
+            }
             "Result" => {
                 if !arity(2, self) {
                     return Ty::Unknown;
@@ -544,7 +580,7 @@ impl<'a> Checker<'a> {
         match t {
             Ty::Option(inner) if matches!(**inner, Ty::Option(_) | Ty::Unit) => Some(t.clone()),
             Ty::Option(x) | Ty::List(x) => self.nested_option(x, seen),
-            Ty::Result(a, b) => self.nested_option(a, seen).or_else(|| self.nested_option(b, seen)),
+            Ty::Map(a, b) | Ty::Result(a, b) => self.nested_option(a, seen).or_else(|| self.nested_option(b, seen)),
             Ty::Named(n) if seen.insert(n.clone()) => {
                 let fields = self.records.get(n).into_iter().flatten().map(|(_, t)| t);
                 let payloads = self.sums.get(n).into_iter().flatten().flat_map(|(_, ts)| ts);
@@ -797,7 +833,7 @@ impl<'a> Checker<'a> {
                         self.expect_op(&rt, &Ty::Text, r, "`+` on Text", cx);
                         Ty::Text
                     }
-                    Add | Sub | Mul | Div => {
+                    Add | Sub | Mul | Div | Rem => {
                         self.expect_op(&lt, &Ty::Int, l, &format!("`{}`", op.as_str()), cx);
                         self.expect_op(&rt, &Ty::Int, r, &format!("`{}`", op.as_str()), cx);
                         Ty::Int
@@ -822,6 +858,32 @@ impl<'a> Checker<'a> {
                         Ty::Bool
                     }
                 }
+            }
+            ExprKind::Fold(item, xs, acc, initial, body) => {
+                let xt = self.expr(xs, env, cx);
+                let it = match xt {
+                    Ty::List(t) => *t,
+                    _ => {
+                        self.err("E0201", xs.span, "fold requires a list", vec![Fix::suggested("use a list", vec![Edit::replace(xs.span, "[]")])]);
+                        Ty::Unknown
+                    }
+                };
+                let at = self.expr(initial, env, cx);
+                if item == acc {
+                    self.err(
+                        "E0201",
+                        e.span,
+                        "fold bindings must have different names",
+                        vec![Fix::suggested("replace the fold", vec![Edit::replace(e.span, "todo()")])],
+                    );
+                }
+                let mark = env.len();
+                env.push((item.clone(), it));
+                env.push((acc.clone(), at.clone()));
+                let bt = self.expr(body, env, cx);
+                env.truncate(mark);
+                self.expect(&bt, &at, body, "fold accumulator", cx);
+                join(&at, &bt)
             }
             ExprKind::If(c, t, f) => {
                 let ct = self.expr(c, env, cx);
@@ -1043,6 +1105,39 @@ impl<'a> Checker<'a> {
             "io.print" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
             "net.post" => (vec![Ty::Text, Ty::Unknown], Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)), Some("net")),
             "time.now" => (vec![], Ty::Int, Some("time")),
+            "map.empty" => (vec![], Ty::Map(u(), u()), None),
+            "map.get" | "map.put" | "map.remove" | "map.keys" => {
+                let mut want = vec![Ty::Map(u(), u())];
+                if member != "keys" {
+                    want.push(Ty::Unknown);
+                }
+                if member == "put" {
+                    want.push(Ty::Unknown);
+                }
+                let ts = self.args(e, callee, &full, args, &want, &[], env, cx);
+                let (mut k, mut v) = match ts.first() {
+                    Some(Ty::Map(k, v)) => ((**k).clone(), (**v).clone()),
+                    _ => (Ty::Unknown, Ty::Unknown),
+                };
+                for (i, expected) in [(1, &mut k), (2, &mut v)] {
+                    if let Some(t) = ts.get(i) {
+                        if !compat(t, expected) || i == 1 && !matches!(t, Ty::Int | Ty::Text | Ty::Unknown | Ty::Never) {
+                            self.err(
+                                "E0201",
+                                args[i].span,
+                                format!("invalid argument `{t}` to `{full}` (expected `{expected}`; keys must be Int or Text)"),
+                                vec![hole(args[i].span)],
+                            );
+                        }
+                        *expected = join(expected, t);
+                    }
+                }
+                return match member {
+                    "get" => Ty::Option(Box::new(v)),
+                    "keys" => Ty::List(Box::new(k)),
+                    _ => Ty::Map(Box::new(k), Box::new(v)),
+                };
+            }
             "list.len" => (vec![Ty::List(u())], Ty::Int, None),
             "list.get" | "list.push" => {
                 let want = [Ty::List(u()), if member == "get" { Ty::Int } else { Ty::Unknown }];
@@ -1063,6 +1158,44 @@ impl<'a> Checker<'a> {
                 }
                 return Ty::List(Box::new(el));
             }
+            "list.concat" | "list.slice" | "list.set" | "list.sort" => {
+                let mut want = vec![Ty::List(u())];
+                match member {
+                    "concat" => want.push(Ty::List(u())),
+                    "slice" => want.extend([Ty::Int, Ty::Int]),
+                    "set" => want.extend([Ty::Int, Ty::Unknown]),
+                    _ => {}
+                }
+                let ts = self.args(e, callee, &full, args, &want, &[], env, cx);
+                let el = match ts.first() {
+                    Some(Ty::List(t)) => (**t).clone(),
+                    _ => Ty::Unknown,
+                };
+                let other = match member {
+                    "concat" => match ts.get(1) {
+                        Some(Ty::List(t)) => Some((1, (**t).clone())),
+                        _ => None,
+                    },
+                    "set" => ts.get(2).cloned().map(|t| (2, t)),
+                    _ => None,
+                };
+                let mut out = el.clone();
+                if let Some((i, t)) = other {
+                    if !compat(&el, &t) {
+                        self.err("E0201", args[i].span, format!("`{full}` expects `{el}`, found `{t}`"), self.convert(&args[i], &t, &el, cx, false));
+                    }
+                    out = join(&el, &t);
+                }
+                if member == "sort" && !matches!(el, Ty::Int | Ty::Text | Ty::Unknown | Ty::Never) {
+                    self.err("E0201", args[0].span, "list.sort requires List<Int> or List<Text>", vec![hole(args[0].span)]);
+                }
+                let list = Ty::List(Box::new(out));
+                return if member == "set" { Ty::Option(Box::new(list)) } else { list };
+            }
+            "text.slice" => (vec![Ty::Text, Ty::Int, Ty::Int], Ty::Text, None),
+            "text.find" => (vec![Ty::Text, Ty::Text], Ty::Option(Box::new(Ty::Int)), None),
+            "text.split" => (vec![Ty::Text, Ty::Text], Ty::List(Box::new(Ty::Text)), None),
+            "text.to_int" => (vec![Ty::Text], Ty::Option(Box::new(Ty::Int)), None),
             "text.from_int" => (vec![Ty::Int], Ty::Text, None),
             "text.len" => (vec![Ty::Text], Ty::Int, None),
             _ => {

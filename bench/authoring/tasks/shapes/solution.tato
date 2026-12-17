@@ -5,16 +5,8 @@ fn area(shape: Shape) -> Int {
     Square(side) => side * side
   }
 }
-
-fn area_from(shapes: List<Shape>, i: Int) -> Int {
-  match list.get(shapes, i) {
-    Some(shape) => area(shape) + area_from(shapes, i + 1),
-    None => 0
-  }
-}
-
 fn total_area(shapes: List<Shape>) -> Int {
-  area_from(shapes, 0)
+  fold shape in shapes from acc = 0 { acc + area(shape) }
 }
 
 fn scale(shape: Shape, by: Int) -> Shape {

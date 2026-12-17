@@ -46,6 +46,10 @@ jobs:
           .venv/bin/ruff check .
           .venv/bin/mypy --strict tatobench
           .venv/bin/python -m unittest discover -t . -s tests
+      - name: Measure reference source sizes
+        run: |
+          python3 -m unittest discover -s bench/tools
+          python3 bench/tools/sizes.py
       - name: Measure the fast subset
         run: ./bench/run.sh --fast
       - name: Show the tables

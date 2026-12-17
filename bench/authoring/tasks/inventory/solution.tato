@@ -1,27 +1,11 @@
-fn level_from(stock: List<Stock>, sku: Int, i: Int) -> Int {
-  match list.get(stock, i) {
-    Some(entry) => if entry.sku == sku { entry.qty } else { level_from(stock, sku, i + 1) },
-    None => 0
-  }
-}
-
 fn level(stock: List<Stock>, sku: Int) -> Int {
-  level_from(stock, sku, 0)
-}
-
-fn store_from(stock: List<Stock>, entry: Stock, i: Int, placed: Bool, done: List<Stock>) -> List<Stock> {
-  match list.get(stock, i) {
-    Some(old) => if old.sku == entry.sku {
-      store_from(stock, entry, i + 1, true, list.push(done, entry))
-    } else {
-      store_from(stock, entry, i + 1, placed, list.push(done, old))
-    },
-    None => if placed { done } else { list.push(done, entry) }
-  }
+  fold entry in stock from qty = 0 { if entry.sku == sku { entry.qty } else { qty } }
 }
 
 fn store(stock: List<Stock>, sku: Int, qty: Int) -> List<Stock> {
-  store_from(stock, Stock { sku: sku, qty: qty }, 0, false, [])
+  let exists = fold entry in stock from found = false { found || entry.sku == sku };
+  let updated = fold entry in stock from done = [] { list.push(done, if entry.sku == sku { Stock { sku: sku, qty: qty } } else { entry }) };
+  if exists { updated } else { list.push(updated, Stock { sku: sku, qty: qty }) }
 }
 
 fn apply(stock: List<Stock>, movement: Movement) -> Result<List<Stock>, LedgerError> {
@@ -34,14 +18,6 @@ fn apply(stock: List<Stock>, movement: Movement) -> Result<List<Stock>, LedgerEr
     }
   }
 }
-
-fn replay_from(movements: List<Movement>, i: Int, stock: List<Stock>) -> Result<List<Stock>, LedgerError> {
-  match list.get(movements, i) {
-    Some(movement) => replay_from(movements, i + 1, apply(stock, movement)?),
-    None => Ok(stock)
-  }
-}
-
 fn replay(movements: List<Movement>) -> Result<List<Stock>, LedgerError> {
-  replay_from(movements, 0, [])
+  Ok(fold movement in movements from acc = [] { apply(acc, movement)? })
 }

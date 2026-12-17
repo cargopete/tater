@@ -2,31 +2,20 @@ fn overlaps(a: Span, b: Span) -> Bool {
   a.start < b.end && b.start < a.end
 }
 
-fn merge_from(spans: List<Span>, i: Int, open: Span, done: List<Span>) -> List<Span> {
-  match list.get(spans, i) {
-    Some(span) => if span.start <= open.end {
-      merge_from(spans, i + 1, Span { start: open.start, end: if span.end > open.end { span.end } else { open.end } }, done)
-    } else {
-      merge_from(spans, i + 1, span, list.push(done, open))
-    },
-    None => list.push(done, open)
-  }
-}
-
 fn merge_spans(spans: List<Span>) -> List<Span> {
-  match list.get(spans, 0) {
-    Some(first) => merge_from(spans, 1, first, []),
-    None => []
-  }
-}
-
-fn length_from(spans: List<Span>, i: Int) -> Int {
-  match list.get(spans, i) {
-    Some(span) => span.end - span.start + length_from(spans, i + 1),
-    None => 0
+  fold span in spans from done = [] {
+    let last = list.len(done) - 1;
+    match list.get(done, last) {
+      Some(open) => if span.start <= open.end {
+        list.push(list.slice(done, 0, last), Span {
+          start: open.start, end: if span.end > open.end { span.end } else { open.end }
+        })
+      } else { list.push(done, span) },
+      None => [span]
+    }
   }
 }
 
 fn covered(spans: List<Span>) -> Int {
-  length_from(merge_spans(spans), 0)
+  fold span in merge_spans(spans) from acc = 0 { acc + span.end - span.start }
 }

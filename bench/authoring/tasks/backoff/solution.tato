@@ -13,14 +13,6 @@ fn delays_from(wait: Int, factor: Int, cap_ms: Int, left: Int, done: List<Int>) 
 fn delays(base_ms: Int, factor: Int, cap_ms: Int, attempts: Int) -> List<Int> {
   delays_from(smaller(base_ms, cap_ms), factor, cap_ms, attempts, [])
 }
-
-fn wait_from(waits: List<Int>, i: Int) -> Int {
-  match list.get(waits, i) {
-    Some(wait) => wait + wait_from(waits, i + 1),
-    None => 0
-  }
-}
-
 fn total_wait(waits: List<Int>) -> Int {
-  wait_from(waits, 0)
+  fold wait in waits from acc = 0 { acc + wait }
 }

@@ -14,42 +14,17 @@ fn next_cell(grid: List<List<Bool>>, y: Int, x: Int, live: Bool) -> Bool {
   around == 3 || live && around == 2
 }
 
-fn next_row(grid: List<List<Bool>>, y: Int, row: List<Bool>, x: Int, done: List<Bool>) -> List<Bool> {
-  match list.get(row, x) {
-    Some(live) => next_row(grid, y, row, x + 1, list.push(done, next_cell(grid, y, x, live))),
-    None => done
-  }
-}
-
-fn next_rows(grid: List<List<Bool>>, y: Int, done: List<List<Bool>>) -> List<List<Bool>> {
-  match list.get(grid, y) {
-    Some(row) => next_rows(grid, y + 1, list.push(done, next_row(grid, y, row, 0, []))),
-    None => done
-  }
-}
-
 fn next_generation(grid: List<List<Bool>>) -> List<List<Bool>> {
-  next_rows(grid, 0, [])
+  fold row in grid from rows = [] {
+    list.push(rows, fold live in row from cells = [] {
+      list.push(cells, next_cell(grid, list.len(rows), list.len(cells), live))
+    })
+  }
 }
 
 fn after(grid: List<List<Bool>>, generations: Int) -> List<List<Bool>> {
   if generations <= 0 { grid } else { after(next_generation(grid), generations - 1) }
 }
-
-fn row_population(row: List<Bool>, x: Int) -> Int {
-  match list.get(row, x) {
-    Some(live) => (if live { 1 } else { 0 }) + row_population(row, x + 1),
-    None => 0
-  }
-}
-
-fn population_from(grid: List<List<Bool>>, y: Int) -> Int {
-  match list.get(grid, y) {
-    Some(row) => row_population(row, 0) + population_from(grid, y + 1),
-    None => 0
-  }
-}
-
 fn population(grid: List<List<Bool>>) -> Int {
-  population_from(grid, 0)
+  fold row in grid from count = 0 { count + (fold live in row from total = 0 { total + (if live { 1 } else { 0 }) }) }
 }

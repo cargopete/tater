@@ -1,57 +1,39 @@
-fn has(xs: List<Int>, x: Int, i: Int) -> Bool {
-  match list.get(xs, i) {
-    Some(y) => x == y || has(xs, x, i + 1),
-    None => false
-  }
+fn has(xs: List<Int>, x: Int) -> Bool {
+  fold y in xs from found = false { found || x == y }
 }
 
-fn add_all(into: List<Int>, more: List<Int>, i: Int) -> List<Int> {
-  match list.get(more, i) {
-    Some(x) => add_all(if has(into, x, 0) { into } else { list.push(into, x) }, more, i + 1),
-    None => into
-  }
+fn add_all(into: List<Int>, more: List<Int>) -> List<Int> {
+  fold x in more from done = into { if has(done, x) { done } else { list.push(done, x) } }
 }
 
 /// Every position a match of `pattern` can end at when it starts at one of `starts`.
 fn ends(pattern: Pattern, input: List<Int>, starts: List<Int>) -> List<Int> {
   match pattern {
     Empty => starts,
-    Exactly(symbol) => ends_one(input, starts, Some(symbol), 0, []),
-    AnySymbol => ends_one(input, starts, None, 0, []),
+    Exactly(symbol) => ends_one(input, starts, Some(symbol)),
+    AnySymbol => ends_one(input, starts, None),
     Then(first, second) => ends(second, input, ends(first, input, starts)),
-    Either(left, right) => add_all(ends(left, input, starts), ends(right, input, starts), 0),
+    Either(left, right) => add_all(ends(left, input, starts), ends(right, input, starts)),
     Repeat(inner) => {
-      let reached = add_all(starts, ends(inner, input, starts), 0);
+      let reached = add_all(starts, ends(inner, input, starts));
       if list.len(reached) == list.len(starts) { starts } else { ends(pattern, input, reached) }
     }
   }
 }
 
-fn ends_one(input: List<Int>, starts: List<Int>, symbol: Option<Int>, i: Int, done: List<Int>) -> List<Int> {
-  match list.get(starts, i) {
-    Some(start) => {
-      let here = list.get(input, start);
-      let fits = here != None && (symbol == None || symbol == here);
-      ends_one(input, starts, symbol, i + 1, if fits { list.push(done, start + 1) } else { done })
-    },
-    None => done
+fn ends_one(input: List<Int>, starts: List<Int>, symbol: Option<Int>) -> List<Int> {
+  fold start in starts from done = [] {
+    let here = list.get(input, start);
+    let fits = here != None && (symbol == None || symbol == here);
+    if fits { list.push(done, start + 1) } else { done }
   }
 }
 
 fn matches(pattern: Pattern, input: List<Int>) -> Bool {
-  has(ends(pattern, input, [0]), list.len(input), 0)
-}
-
-fn largest_from(xs: List<Int>, i: Int, best: Option<Int>) -> Option<Int> {
-  match list.get(xs, i) {
-    Some(x) => largest_from(xs, i + 1, match best {
-      Some(y) => if x > y { Some(x) } else { best },
-      None => Some(x)
-    }),
-    None => best
-  }
+  has(ends(pattern, input, [0]), list.len(input))
 }
 
 fn longest_prefix(pattern: Pattern, input: List<Int>) -> Option<Int> {
-  largest_from(ends(pattern, input, [0]), 0, None)
+  let positions = list.sort(ends(pattern, input, [0]));
+  list.get(positions, list.len(positions) - 1)
 }

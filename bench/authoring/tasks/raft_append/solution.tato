@@ -13,28 +13,11 @@ fn first_of_term(log: List<LogEntry>, term: Int, position: Int) -> Int {
   if term_at(log, position) == Some(term) { position } else { first_of_term(log, term, position + 1) }
 }
 
-fn cut_from(log: List<LogEntry>, count: Int, i: Int, done: List<LogEntry>) -> List<LogEntry> {
-  if i >= count {
-    done
-  } else {
-    match list.get(log, i) {
-      Some(entry) => cut_from(log, count, i + 1, list.push(done, entry)),
-      None => done
-    }
-  }
-}
-
-/// Merges the new entries from `i` on, where entry 0 belongs right after `prev_index`.
-fn merge_from(log: List<LogEntry>, prev_index: Int, entries: List<LogEntry>, i: Int) -> List<LogEntry> {
+fn merge_from(log: List<LogEntry>, prev: Int, entries: List<LogEntry>, i: Int) -> List<LogEntry> {
   match list.get(entries, i) {
-    Some(entry) => {
-      let kept = if term_at(log, prev_index + i + 1) == Some(entry.term) {
-        log
-      } else {
-        list.push(cut_from(log, prev_index + i, 0, []), entry)
-      };
-      merge_from(kept, prev_index, entries, i + 1)
-    },
+    Some(entry) => merge_from(
+      if term_at(log, prev + i + 1) == Some(entry.term) { log }
+      else { list.push(list.slice(log, 0, prev + i), entry) }, prev, entries, i + 1),
     None => log
   }
 }

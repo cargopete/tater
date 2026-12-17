@@ -247,6 +247,32 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
+| `text.slice(t, start, end)` | `(Text, Int, Int) -> Text` | |
+| `text.find(t, part)` | `(Text, Text) -> Option<Int>` | |
+| `text.split(t, sep)` | `(Text, Text) -> List<Text>` | |
+| `text.to_int(t)` | `Text -> Option<Int>` | |
+| `list.concat(a, b)` | `(List<T>, List<T>) -> List<T>` | |
+| `list.slice(xs, start, end)` | `(List<T>, Int, Int) -> List<T>` | |
+| `list.set(xs, i, x)` | `(List<T>, Int, T) -> Option<List<T>>` | |
+| `list.sort(xs)` | `List<Int> -> List<Int>` or `List<Text> -> List<Text>` | |
+| `map.empty()` | `() -> Map<K, V>` | |
+| `map.get(m, k)` | `(Map<K, V>, K) -> Option<V>` | |
+| `map.put(m, k, v)` | `(Map<K, V>, K, V) -> Map<K, V>` | |
+| `map.remove(m, k)` | `(Map<K, V>, K) -> Map<K, V>` | |
+| `map.keys(m)` | `Map<K, V> -> List<K>` | |
+
+These bindings are pure. Slices use half-open ranges, clamp negative bounds to zero
+and oversized bounds to the length, and return empty for reversed ranges. Text indices
+count Unicode scalar values. `text.find` returns the first match; splitting preserves
+empty fields (an empty separator splits around each scalar, including empty endpoints).
+`text.to_int` accepts signed decimal integers without whitespace and returns `None`
+on invalid input or overflow. Sorting is ascending by integer or Unicode scalar order.
+
+Maps accept only `Int` or `Text` keys and preserve insertion order. Replacing a key
+keeps its position; removing an absent key returns the same map. Operations return
+new collections. At JSON tool boundaries maps are arrays of `[key, value]` pairs;
+duplicate keys and malformed pairs are rejected.
+
 
 Lists are processed by recursion over an index with `list.get`; see
 `examples/events.tato`, which replays a list of events through the `Order` machine.
@@ -402,3 +428,7 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+`fold x in xs from acc = initial { body }` evaluates left to right with lexical
+element and accumulator bindings; an empty list returns `initial`. `%` is signed
+integer remainder with the dividend’s sign; zero divisors and `MIN % -1` fail.

@@ -42,6 +42,9 @@ impl<'a> Types<'a> {
             "Bool" => json!({"type": "boolean"}),
             "Text" => json!({"type": "string"}),
             "Unit" => json!({"type": "null"}),
+            "Map" => {
+                json!({"type":"array", "items":{"type":"array", "prefixItems":[self.schema(&t.args[0], defs), self.schema(&t.args[1], defs)], "minItems":2, "maxItems":2}})
+            }
             "List" => json!({"type": "array", "items": self.schema(&t.args[0], defs)}),
             "Option" => json!({"anyOf": [self.schema(&t.args[0], defs), {"type": "null"}]}),
             "Result" => json!({"oneOf": [tagged("Ok", self.schema(&t.args[0], defs)), tagged("Err", self.schema(&t.args[1], defs))]}),
@@ -143,6 +146,20 @@ impl<'a> Types<'a> {
             "Text" => j.as_str().map(|s| Value::Text(s.to_string())).map_or_else(|| bad("Text"), Ok),
             "Unit" if j.is_null() => Ok(Value::Unit),
             "Unit" => bad("null"),
+            "Map" => {
+                let xs = j.as_array().ok_or_else(|| format!("{path}: expected Map array of pairs"))?;
+                let mut entries = vec![];
+                for (i, x) in xs.iter().enumerate() {
+                    let pair = x.as_array().filter(|p| p.len() == 2).ok_or_else(|| format!("{path}[{i}]: expected pair"))?;
+                    let k = self.decode(&t.args[0], &pair[0], &format!("{path}[{i}][0]"))?;
+                    let v = self.decode(&t.args[1], &pair[1], &format!("{path}[{i}][1]"))?;
+                    if entries.iter().any(|(key, _)| key == &k) {
+                        return Err(format!("{path}[{i}]: duplicate Map key"));
+                    }
+                    entries.push((k, v));
+                }
+                Ok(Value::Map(entries))
+            }
             "List" => match j.as_array() {
                 Some(xs) => {
                     xs.iter().enumerate().map(|(i, x)| self.decode(&t.args[0], x, &format!("{}[{}]", path, i))).collect::<Result<_, _>>().map(Value::List)
@@ -221,6 +238,7 @@ pub fn encode(v: &Value) -> Json {
         Value::Bool(b) => json!(b),
         Value::Text(s) => json!(s),
         Value::Unit => Json::Null,
+        Value::Map(xs) => Json::Array(xs.iter().map(|(k, v)| json!([encode(k), encode(v)])).collect()),
         Value::List(xs) => Json::Array(xs.iter().map(encode).collect()),
         Value::Record(_, fs) => Json::Object(fs.iter().map(|(k, v)| (k.clone(), encode(v))).collect()),
         Value::Variant(n, args) => match (n.as_str(), args.as_slice()) {

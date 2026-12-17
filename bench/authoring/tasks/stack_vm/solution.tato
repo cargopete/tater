@@ -1,17 +1,6 @@
-fn keep_from(stack: List<Int>, count: Int, i: Int, done: List<Int>) -> List<Int> {
-  if i >= count {
-    done
-  } else {
-    match list.get(stack, i) {
-      Some(x) => keep_from(stack, count, i + 1, list.push(done, x)),
-      None => done
-    }
-  }
-}
-
 /// The stack without its top `count` values.
 fn without(stack: List<Int>, count: Int) -> List<Int> {
-  keep_from(stack, list.len(stack) - count, 0, [])
+  list.slice(stack, 0, list.len(stack) - count)
 }
 
 /// The value `down` places below the top.
