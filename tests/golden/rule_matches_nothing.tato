@@ -1,0 +1,3 @@
+fn cost_of(n: Int) -> Int { n * 3 }
+
+rule "pricing is pure": forbid effect net in "price_*"

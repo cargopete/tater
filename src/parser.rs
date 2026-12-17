@@ -286,7 +286,8 @@ impl Parser<'_> {
         let effect = self.ident()?;
         self.expect_kw("in")?;
         let glob = self.string()?;
-        Ok(Rule { name, effect, glob, span: s.to(self.prev_span()), doc })
+        let glob_span = self.prev_span();
+        Ok(Rule { name, effect, glob, glob_span, span: s.to(self.prev_span()), doc })
     }
 
     fn test(&mut self) -> PResult<Test> {

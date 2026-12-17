@@ -108,6 +108,7 @@ pub struct Rule {
     pub name: String,
     pub effect: (String, Span),
     pub glob: String,
+    pub glob_span: Span,
     pub span: Span,
     pub doc: Vec<String>,
 }
