@@ -1,0 +1,18 @@
+/// The session protocol between an agent and a release server: tool names are event names.
+/// Once the tests have failed, `deploy` is not a legal next call, and `never` says so for good.
+machine Release {
+  states Fresh, TestsFailed, TestsPassed, Deployed
+  initial Fresh
+  final TestsFailed, Deployed
+  on tests_failed: Fresh -> TestsFailed
+  on tests_passed: Fresh -> TestsPassed
+  on deploy: TestsPassed -> Deployed
+  never TestsFailed ~> Deployed
+}
+
+/// Argument limits for `refund`: more than 50000 cents is for a human.
+tool refund(order_id: Int, cents: Int) -> Result<Unit, Text>
+  requires order_id > 0
+  requires cents > 0
+  requires cents <= 50000
+{ Ok(()) }
