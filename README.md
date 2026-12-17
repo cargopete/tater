@@ -160,6 +160,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
+| `tato merge <base> <ours> <theirs>` | Three-way merge by item, not by line; writes `<ours>`, so it is a git merge driver |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 
@@ -278,6 +279,19 @@ JSON form (`Option<Option<T>>`, `Option<Unit>`) are rejected in tool signatures 
 returning `Result`, `tato call` prints the `Ok` value and exits 0, or prints the `Err` value and exits 1.
 Pure tools are annotated `readOnlyHint`. See `examples/tools/orders.tato`.
 
+### Merge by function (git merge driver)
+
+`tato merge <base> <ours> <theirs>` merges the three versions item by item (type, fn, tool, machine, rule, test)
+and writes the result to `<ours>`, or prints it with `--stdout`. Two branches that each add a function merge clean.
+An item changed on both sides is a conflict that holds only that item's two versions. The merged file is checked,
+and the merge is refused (exit 1, diagnostics on stderr) if it does not, for example when one side renames a
+function and the other calls the old name. Exit 2 means a side did not parse. To use it with git:
+
+```
+git config merge.tato.driver "tato merge %O %A %B"
+echo '*.tato merge=tato' >> .gitattributes
+```
+
 ### Use the tools from an agent (MCP)
 
 `tato mcp serve <file>` is an MCP server on stdin and stdout, with one tool per `tool` in the file.
@@ -394,11 +408,12 @@ src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
 src/mcp.rs     `tato mcp serve`: the tools over MCP stdio
+src/merge.rs   `tato merge`: three-way merge by item
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
 benches/       jit.rs, tots.rs: plain programs that print what they measured and on what machine
-tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
+tests/         lang.rs, cli.rs, merge.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```

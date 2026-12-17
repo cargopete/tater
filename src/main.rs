@@ -22,6 +22,9 @@ usage:
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
+  tato merge <base> <ours> <theirs>
+                                 three-way merge by item, not by line; writes the result to <ours>, so it runs as a git merge driver
+      [--stdout]                 print the result instead; a conflict holds only the one item changed on both sides
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -34,6 +37,9 @@ fn main() -> ExitCode {
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
+    if pos.first() == Some(&"merge") {
+        return merge_cmd(&pos[1..], has("--stdout"));
+    }
     let (Some(cmd), Some(arg)) = (pos.first(), pos.get(1)) else {
         eprintln!("{}", USAGE);
         return ExitCode::from(2);
@@ -340,4 +346,42 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+/// Exit 0 merged and checks, 1 conflict or the merged file does not check, 2 usage or unreadable input.
+fn merge_cmd(files: &[&str], stdout: bool) -> ExitCode {
+    let [base, ours, theirs] = files else {
+        eprintln!("usage: tato merge <base> <ours> <theirs> [--stdout]\n\n{}", USAGE);
+        return ExitCode::from(2);
+    };
+    let read = |p: &str| std::fs::read_to_string(p).map_err(|e| eprintln!("cannot read {}: {}", p, e));
+    let (Ok(b), Ok(o), Ok(t)) = (read(base), read(ours), read(theirs)) else {
+        return ExitCode::from(2);
+    };
+    let name = std::path::Path::new(ours).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| ours.to_string());
+    let (text, exit) = match tato::merge::merge(&b, &o, &t) {
+        Err(e) => {
+            eprintln!("cannot merge by item: {}", e);
+            return ExitCode::from(2);
+        }
+        Ok(tato::merge::Outcome::Clean(text)) => (text, 0),
+        Ok(tato::merge::Outcome::Conflict(text, items)) => {
+            eprintln!("conflict in {}: changed on both sides: {}", name, items.join(", "));
+            (text, 1)
+        }
+        Ok(tato::merge::Outcome::Refused(text, diags)) => {
+            for d in &diags {
+                eprintln!("{}", render_human(d, &name, &text));
+            }
+            eprintln!("merge refused: the merged {} does not check ({} error(s))", name, diags.len());
+            (text, 1)
+        }
+    };
+    if stdout {
+        print!("{}", text);
+    } else if let Err(e) = std::fs::write(ours, &text) {
+        eprintln!("cannot write {}: {}", ours, e);
+        return ExitCode::from(2);
+    }
+    ExitCode::from(exit)
 }
