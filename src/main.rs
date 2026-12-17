@@ -21,6 +21,7 @@ usage:
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
+  tato mcp compiler [root]       serve compiler tools in a workspace (default: current directory)
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
@@ -88,6 +89,16 @@ fn main() -> ExitCode {
     let mcp = *cmd == "mcp";
     let arg = match (mcp, pos.as_slice()) {
         (false, _) => arg,
+        (true, [_, "compiler"] | [_, "compiler", _]) => {
+            let root = pos.get(2).copied().unwrap_or(".");
+            return match tato::mcp::compiler(std::path::Path::new(root), std::io::stdin().lock(), std::io::stdout().lock()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("mcp compiler: {}", e);
+                    ExitCode::from(2)
+                }
+            };
+        }
         (true, [_, "serve", file]) => file,
         (true, _) => {
             eprintln!("usage: tato mcp serve <file>\n\n{}", USAGE);

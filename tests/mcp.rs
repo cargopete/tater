@@ -24,7 +24,11 @@ struct Server {
 
 impl Server {
     fn start() -> Server {
-        let mut child = tato(&["mcp", "serve", ORDERS]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        Self::with_args(&["mcp", "serve", ORDERS])
+    }
+
+    fn with_args(args: &[&str]) -> Server {
+        let mut child = tato(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         let out = BufReader::new(child.stdout.take().unwrap());
         // Read on a thread, so a server that never answers fails the test instead of hanging it.
         let (tx, lines) = channel();
@@ -189,4 +193,67 @@ fn usage_errors() {
         assert_eq!(out.status.code(), Some(2), "{:?}", args);
         assert!(out.stdout.is_empty(), "{:?}", args);
     }
+}
+
+#[test]
+fn compiler_lists_tools_and_matches_check_json() {
+    let mut server = Server::with_args(&["mcp", "compiler"]);
+    let list = server.request("tools/list", json!({}));
+    let names: Vec<_> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["check", "fix", "view", "test", "explain", "query", "ast"]);
+    for tool in list["result"]["tools"].as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        let args = if name == "explain" { json!({"code":"E0301"}) } else { json!({"path":ORDERS}) };
+        assert!(jsonschema::validator_for(&tool["inputSchema"]).unwrap().is_valid(&args));
+        let reply = server.call(name, args);
+        assert!(jsonschema::validator_for(&tool["outputSchema"]).unwrap().is_valid(&reply["structuredContent"]), "{name}: {reply}");
+    }
+    let path = "examples/raft/broken_demo.tato";
+    let out = tato(&["check", path, "--json"]).output().unwrap();
+    let mut lines: Vec<Json> = String::from_utf8(out.stdout).unwrap().lines().map(|s| serde_json::from_str(s).unwrap()).collect();
+    let summary = lines.pop().unwrap();
+    assert!(!lines.is_empty());
+    let reply = server.call("check", json!({"path":path}));
+    assert_eq!(reply["structuredContent"], json!({"diagnostics":lines,"summary":summary["summary"]}));
+    assert_eq!(serde_json::from_str::<Json>(text(&reply)).unwrap(), reply["structuredContent"]);
+    let args = json!({"path":ORDERS});
+    assert_eq!(server.call("test", args.clone())["structuredContent"]["summary"]["passed"], 2);
+    assert!(server.call("view", args.clone())["structuredContent"]["view"].as_str().unwrap().contains("Shipment"));
+    assert_eq!(server.call("ast", args)["structuredContent"]["items"][0]["Machine"]["name"], "Shipment");
+    let matches = server.call("query", json!({"path":ORDERS,"name":"Order"}));
+    assert_eq!(matches["structuredContent"]["matches"][0]["kind"], "type");
+    assert!(server.call("explain", json!({"code":"E0301"}))["structuredContent"]["explanation"].is_string());
+    server.finish();
+}
+
+#[test]
+fn compiler_plans_before_writing_and_refuses_escapes() {
+    use std::fs;
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("target/mcp-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let path = root.join("demo.tato");
+    let src = "test \"same\" { assert(true) }\ntest \"same\" { assert(true) }\nfn trace() -> Unit { io.print(\"hello\") }\nfn wrong() -> Int { true }\n";
+    fs::write(&path, src).unwrap();
+    let modified = fs::metadata(&path).unwrap().modified().unwrap();
+    let mut server = Server::with_args(&["mcp", "compiler", root.to_str().unwrap()]);
+    let plan = server.call("fix", json!({"path":"demo.tato"}));
+    assert_eq!(plan["structuredContent"]["written"], false);
+    assert_eq!(plan["structuredContent"]["fixes"].as_array().unwrap().len(), 1);
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+    assert_eq!(fs::read_to_string(&path).unwrap(), src);
+    for args in [json!({"path":"demo.tato","apply":"true"}), json!({"path":"../../examples/tools/orders.tato","apply":true})] {
+        assert_eq!(server.call("fix", args)["isError"], true);
+    }
+    let outside = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(ORDERS);
+    assert_eq!(server.call("check", json!({"path":outside}))["isError"], true);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside, root.join("link.tato")).unwrap();
+        assert_eq!(server.call("check", json!({"path":"link.tato"}))["isError"], true);
+    }
+    let applied = server.call("fix", json!({"path":"demo.tato","apply":true}));
+    assert_eq!(applied["structuredContent"]["written"], true);
+    assert_eq!(fs::read_to_string(path).unwrap(), src.replace("\ntest \"same\"", "\ntest \"same 2\""));
+    server.finish();
+    fs::remove_dir_all(root).unwrap();
 }
