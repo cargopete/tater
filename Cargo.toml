@@ -64,6 +64,10 @@ harness = false
 required-features = ["jit"]
 
 [[bench]]
+name = "plugin"
+harness = false
+
+[[bench]]
 name = "tots"
 harness = false
 required-features = ["jit", "tots"]
