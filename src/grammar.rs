@@ -321,7 +321,7 @@ fn syntax(n: &Node, name: fn(&str) -> String) -> String {
 
 /// The rest of an identifier that starts with `prefix`, walking the keywords as a trie so that none can be spelled.
 fn ident_after(prefix: &str) -> String {
-    let reserved = || KEYWORDS.iter().copied().chain(["_"]);
+    let reserved = || KEYWORDS.iter().copied().filter(|w| *w != "from").chain(["_"]);
     let next: BTreeSet<char> = reserved().filter_map(|w| w.strip_prefix(prefix)?.chars().next()).collect();
     let alphabet = if prefix.is_empty() { "_abcdefghijklmnopqrstuvwxyz" } else { "0123456789_abcdefghijklmnopqrstuvwxyz" };
     let mut alts = vec![format!("{} ident-rest", class(alphabet.chars().filter(|c| !next.contains(c))))];

@@ -1,19 +1,5 @@
-fn sum_from(row: List<Int>, i: Int) -> Int {
-  match list.get(row, i) {
-    Some(x) => x + sum_from(row, i + 1),
-    None => 0
-  }
-}
-
-fn sums_from(m: List<List<Int>>, i: Int, done: List<Int>) -> List<Int> {
-  match list.get(m, i) {
-    Some(row) => sums_from(m, i + 1, list.push(done, sum_from(row, 0))),
-    None => done
-  }
-}
-
 fn row_sums(m: List<List<Int>>) -> List<Int> {
-  sums_from(m, 0, [])
+  fold row in m from sums = [] { list.push(sums, fold x in row from total = 0 { total + x }) }
 }
 
 fn columns(m: List<List<Int>>) -> Int {
@@ -27,13 +13,9 @@ fn is_square(m: List<List<Int>>) -> Bool {
   columns(m) == list.len(m)
 }
 
-fn column_from(m: List<List<Int>>, column: Int, i: Int, done: List<Int>) -> List<Int> {
-  match list.get(m, i) {
-    Some(row) => match list.get(row, column) {
-      Some(x) => column_from(m, column, i + 1, list.push(done, x)),
-      None => done
-    },
-    None => done
+fn column_values(m: List<List<Int>>, i: Int) -> List<Int> {
+  fold row in m from xs = [] {
+    match list.get(row, i) { Some(x) => list.push(xs, x), None => xs }
   }
 }
 
@@ -41,7 +23,7 @@ fn transpose_from(m: List<List<Int>>, column: Int, done: List<List<Int>>) -> Lis
   if column >= columns(m) {
     done
   } else {
-    transpose_from(m, column + 1, list.push(done, column_from(m, column, 0, [])))
+    transpose_from(m, column + 1, list.push(done, column_values(m, column)))
   }
 }
 

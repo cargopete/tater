@@ -1,12 +1,5 @@
-fn subtotal_from(items: List<Item>, i: Int) -> Int {
-  match list.get(items, i) {
-    Some(item) => item.unit_cents * item.qty + subtotal_from(items, i + 1),
-    None => 0
-  }
-}
-
 fn subtotal(items: List<Item>) -> Int {
-  subtotal_from(items, 0)
+  fold item in items from acc = 0 { acc + item.unit_cents * item.qty }
 }
 
 fn total(items: List<Item>, coupon: Coupon) -> Int {

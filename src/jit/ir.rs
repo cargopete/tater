@@ -111,6 +111,7 @@ pub enum Kind {
     Neg(Box<Expr>, TrapId),
     Arith(Arith, Box<Expr>, Box<Expr>, TrapId),
     Div {
+        remainder: bool,
         l: Box<Expr>,
         r: Box<Expr>,
         zero: TrapId,

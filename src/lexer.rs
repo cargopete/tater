@@ -37,12 +37,12 @@ pub struct Token {
 
 pub const KEYWORDS: &[&str] = &[
     "type", "fn", "tool", "uses", "requires", "ensures", "machine", "states", "initial", "final", "on", "never", "rule", "forbid", "effect", "in", "test",
-    "let", "if", "else", "match", "true", "false",
+    "fold", "from", "let", "if", "else", "match", "true", "false",
 ];
 
 pub const PUNCT: &[&str] = &[
-    "~>", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "<", ">", "!", "=", "(", ")", "{", "}", "[", "]", ",", ":", ";", ".", "?", "|",
-    "_",
+    "~>", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "%", "<", ">", "!", "=", "(", ")", "{", "}", "[", "]", ",", ":", ";", ".", "?",
+    "|", "_",
 ];
 
 /// Characters other languages use as operators. They reach the parser as `Punct`, because only the parser knows the
@@ -120,7 +120,7 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
             let span = Span::new(start, i);
             if text == "_" {
                 out.push(Token { tok: Tok::Punct("_"), span });
-            } else if let Some(k) = KEYWORDS.iter().find(|k| **k == text) {
+            } else if let Some(k) = KEYWORDS.iter().find(|k| **k == text && **k != "from") {
                 out.push(Token { tok: Tok::Kw(k), span });
             } else if c.is_ascii_uppercase() {
                 if text.contains('_') {

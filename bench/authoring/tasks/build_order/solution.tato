@@ -1,22 +1,15 @@
-fn has(xs: List<Int>, x: Int, i: Int) -> Bool {
-  match list.get(xs, i) {
-    Some(y) => x == y || has(xs, x, i + 1),
-    None => false
-  }
+fn has(xs: List<Int>, x: Int) -> Bool {
+  fold y in xs from found = false { found || x == y }
 }
 
-/// Every edge into `node` comes from a package that is already placed.
-fn ready(edges: List<Edge>, placed: List<Int>, node: Int, i: Int) -> Bool {
-  match list.get(edges, i) {
-    Some(edge) => (edge.after != node || has(placed, edge.before, 0)) && ready(edges, placed, node, i + 1),
-    None => true
-  }
+fn ready(edges: List<Edge>, placed: List<Int>, node: Int) -> Bool {
+  fold edge in edges from ok = true { ok && (edge.after != node || has(placed, edge.before)) }
 }
 
 fn next_package(count: Int, edges: List<Edge>, placed: List<Int>, node: Int) -> Option<Int> {
   if node >= count {
     None
-  } else if !has(placed, node, 0) && ready(edges, placed, node, 0) {
+  } else if !has(placed, node) && ready(edges, placed, node) {
     Some(node)
   } else {
     next_package(count, edges, placed, node + 1)
@@ -27,7 +20,7 @@ fn missing(count: Int, placed: List<Int>, node: Int, done: List<Int>) -> List<In
   if node >= count {
     done
   } else {
-    missing(count, placed, node + 1, if has(placed, node, 0) { done } else { list.push(done, node) })
+    missing(count, placed, node + 1, if has(placed, node) { done } else { list.push(done, node) })
   }
 }
 

@@ -319,7 +319,7 @@ impl Gen<'_> {
                 self.trap_if(of, *trap);
                 v
             }
-            Kind::Div { l, r, zero, overflow } => {
+            Kind::Div { remainder, l, r, zero, overflow } => {
                 let divisor = if let Kind::Const(i) = r.kind { Some(i) } else { None };
                 let (l, r) = (self.expr(l)?, self.expr(r)?);
                 if divisor.is_none_or(|d| d == 0) {
@@ -332,7 +332,11 @@ impl Gen<'_> {
                     let both = self.b.ins().band(min, neg);
                     self.trap_if(both, *overflow);
                 }
-                self.b.ins().sdiv(l, r)
+                if *remainder {
+                    self.b.ins().srem(l, r)
+                } else {
+                    self.b.ins().sdiv(l, r)
+                }
             }
             Kind::Cmp(op, l, r) => {
                 let (l, r) = (self.expr(l)?, self.expr(r)?);

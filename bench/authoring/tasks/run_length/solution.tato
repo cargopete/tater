@@ -1,32 +1,18 @@
-fn encode_from(xs: List<Int>, i: Int, run: Run, done: List<Run>) -> List<Run> {
-  match list.get(xs, i) {
-    Some(x) => if x == run.value {
-      encode_from(xs, i + 1, Run { value: x, count: run.count + 1 }, done)
-    } else {
-      encode_from(xs, i + 1, Run { value: x, count: 1 }, list.push(done, run))
-    },
-    None => list.push(done, run)
-  }
-}
-
 fn encode(xs: List<Int>) -> List<Run> {
-  match list.get(xs, 0) {
-    Some(x) => encode_from(xs, 1, Run { value: x, count: 1 }, []),
-    None => []
+  fold x in xs from runs = [] {
+    let last = list.len(runs) - 1;
+    match list.get(runs, last) {
+      Some(run) => if run.value == x {
+        list.push(list.slice(runs, 0, last), Run { value: x, count: run.count + 1 })
+      } else { list.push(runs, Run { value: x, count: 1 }) },
+      None => [Run { value: x, count: 1 }]
+    }
   }
 }
 
 fn repeat_onto(done: List<Int>, value: Int, count: Int) -> List<Int> {
   if count <= 0 { done } else { repeat_onto(list.push(done, value), value, count - 1) }
 }
-
-fn decode_from(runs: List<Run>, i: Int, done: List<Int>) -> List<Int> {
-  match list.get(runs, i) {
-    Some(run) => decode_from(runs, i + 1, repeat_onto(done, run.value, run.count)),
-    None => done
-  }
-}
-
 fn decode(runs: List<Run>) -> List<Int> {
-  decode_from(runs, 0, [])
+  fold run in runs from acc = [] { repeat_onto(acc, run.value, run.count) }
 }

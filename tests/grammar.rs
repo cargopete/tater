@@ -157,7 +157,7 @@ fn parser_and_grammar_allow_the_same_next_token() {
     let mut g = Gbnf::new(&grammar::gbnf());
     let (mut rng, pool) = (Rng(0x7a72), vocabulary());
     let (mut asked, mut complete) = (0, 0);
-    for _ in 0..48 {
+    for _ in 0..80 {
         let (mut src, mut state) = (String::new(), g.start());
         for _ in 0..40 {
             let mut next = vec![];

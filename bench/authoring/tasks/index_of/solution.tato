@@ -1,32 +1,20 @@
-fn first_from(xs: List<Int>, target: Int, i: Int) -> Option<Int> {
-  match list.get(xs, i) {
-    Some(x) => if x == target { Some(i) } else { first_from(xs, target, i + 1) },
-    None => None
+type Search = { index: Int, first: Option<Int>, last: Option<Int> }
+
+fn indices(xs: List<Int>, target: Int) -> Search {
+  fold x in xs from state = (Search { index: 0, first: None, last: None }) {
+    let found = if x == target { Some(state.index) } else { state.last };
+    Search { index: state.index + 1, first: if state.first == None { found } else { state.first }, last: found }
   }
 }
 
 fn first_index(xs: List<Int>, target: Int) -> Option<Int> {
-  first_from(xs, target, 0)
-}
-
-fn last_from(xs: List<Int>, target: Int, i: Int) -> Option<Int> {
-  match list.get(xs, i) {
-    Some(x) => if x == target { Some(i) } else { last_from(xs, target, i - 1) },
-    None => None
-  }
+  indices(xs, target).first
 }
 
 fn last_index(xs: List<Int>, target: Int) -> Option<Int> {
-  last_from(xs, target, list.len(xs) - 1)
-}
-
-fn count_from(xs: List<Int>, target: Int, i: Int) -> Int {
-  match list.get(xs, i) {
-    Some(x) => count_from(xs, target, i + 1) + (if x == target { 1 } else { 0 }),
-    None => 0
-  }
+  indices(xs, target).last
 }
 
 fn count_of(xs: List<Int>, target: Int) -> Int {
-  count_from(xs, target, 0)
+  fold x in xs from count = 0 { count + (if x == target { 1 } else { 0 }) }
 }

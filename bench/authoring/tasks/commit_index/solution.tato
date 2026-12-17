@@ -2,23 +2,7 @@ fn majority(servers: Int) -> Int {
   servers / 2 + 1
 }
 
-fn stored_on(match_index: List<Int>, index: Int, i: Int) -> Int {
-  match list.get(match_index, i) {
-    Some(x) => stored_on(match_index, index, i + 1) + (if x >= index { 1 } else { 0 }),
-    None => 0
-  }
-}
-
-fn best_from(match_index: List<Int>, i: Int, best: Int) -> Int {
-  match list.get(match_index, i) {
-    Some(x) => {
-      let safe = stored_on(match_index, x, 0) >= majority(list.len(match_index));
-      best_from(match_index, i + 1, if safe && x > best { x } else { best })
-    },
-    None => best
-  }
-}
-
 fn commit_index(match_index: List<Int>, current: Int) -> Int {
-  best_from(match_index, 0, current)
+  let sorted = list.sort(match_index);
+  match list.get(sorted, (list.len(sorted) - 1) / 2) { Some(x) => if x > current { x } else { current }, None => current }
 }

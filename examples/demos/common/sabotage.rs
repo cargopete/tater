@@ -147,6 +147,11 @@ impl Walk<'_> {
                 }
                 self.expr(inner);
             }
+            ExprKind::Fold(_, xs, _, initial, body) => {
+                self.expr(xs);
+                self.expr(initial);
+                self.expr(body);
+            }
             ExprKind::If(c, t, f) => {
                 // A negated comparison is already covered by "flip a comparison".
                 if !matches!(&c.kind, ExprKind::Binary(op, ..) if !matches!(op, BinOp::And | BinOp::Or)) {

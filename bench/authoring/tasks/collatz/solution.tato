@@ -1,7 +1,7 @@
 fn steps(n: Int) -> Int {
   if n == 1 {
     0
-  } else if n / 2 * 2 == n {
+  } else if n % 2 == 0 {
     1 + steps(n / 2)
   } else {
     1 + steps(3 * n + 1)

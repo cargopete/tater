@@ -39,7 +39,7 @@ impl Parser<'_> {
         matches!(self.peek(), Tok::Punct(x) if *x == p)
     }
     fn is_kw(&self, k: &str) -> bool {
-        matches!(self.peek(), Tok::Kw(x) if *x == k)
+        matches!(self.peek(), Tok::Kw(x) if *x == k) || (k == "from" && matches!(self.peek(), Tok::Ident(x) if x == k))
     }
     fn err<T>(&self, want: Want) -> PResult<T> {
         Err(repair::syntax(self.src, &self.toks, self.pos, want))
@@ -338,6 +338,19 @@ impl Parser<'_> {
 
     /// `no_struct`: in `if`/`match` heads and contracts, `UIDENT {` is not a record literal.
     fn expr(&mut self, no_struct: bool) -> PResult<Expr> {
+        if self.is_kw("fold") {
+            let s = self.bump().span;
+            let (item, _) = self.ident()?;
+            self.expect_kw("in")?;
+            let xs = self.expr(true)?;
+            self.expect_kw("from")?;
+            let (acc, _) = self.ident()?;
+            self.expect_p("=")?;
+            let initial = self.expr(true)?;
+            let body = self.block()?;
+            let span = s.to(body.span);
+            return Ok(Expr { kind: ExprKind::Fold(item, Box::new(xs), acc, Box::new(initial), Box::new(body)), span });
+        }
         if self.is_kw("if") {
             let s = self.bump().span;
             let c = self.expr(true)?;
@@ -421,6 +434,7 @@ impl Parser<'_> {
             "-" => (BinOp::Sub, 5),
             "*" => (BinOp::Mul, 6),
             "/" => (BinOp::Div, 6),
+            "%" => (BinOp::Rem, 6),
             _ => return None,
         })
     }

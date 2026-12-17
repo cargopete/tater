@@ -18,13 +18,6 @@ fn light_after(light: Light, steps: Int) -> Light {
   if steps == 0 { light } else { light_after(next_light(light), steps - 1) }
 }
 
-fn seconds_from(lights: List<Light>, i: Int) -> Int {
-  match list.get(lights, i) {
-    Some(light) => seconds(light) + seconds_from(lights, i + 1),
-    None => 0
-  }
-}
-
 fn total_seconds(lights: List<Light>) -> Int {
-  seconds_from(lights, 0)
+  fold light in lights from total = 0 { total + seconds(light) }
 }

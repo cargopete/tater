@@ -35,14 +35,6 @@ fn follow(robot: Robot, step: Move, width: Int, height: Int) -> Robot {
     }
   }
 }
-
-fn drive_from(robot: Robot, moves: List<Move>, width: Int, height: Int, i: Int) -> Robot {
-  match list.get(moves, i) {
-    Some(step) => drive_from(follow(robot, step, width, height), moves, width, height, i + 1),
-    None => robot
-  }
-}
-
 fn drive(robot: Robot, moves: List<Move>, width: Int, height: Int) -> Robot {
-  drive_from(robot, moves, width, height, 0)
+  fold step in moves from acc = robot { follow(acc, step, width, height) }
 }

@@ -1,17 +1,11 @@
-fn balance_from(accounts: List<Account>, id: Int, i: Int) -> Option<Int> {
-  match list.get(accounts, i) {
-    Some(account) => if account.id == id { Some(account.balance) } else { balance_from(accounts, id, i + 1) },
-    None => None
-  }
+fn lookup(accounts: List<Account>, id: Int) -> Option<Int> {
+  fold account in accounts from found = None { if account.id == id { Some(account.balance) } else { found } }
 }
 
-fn add_from(accounts: List<Account>, id: Int, amount: Int, i: Int, done: List<Account>) -> List<Account> {
-  match list.get(accounts, i) {
-    Some(account) => {
-      let change = if account.id == id { amount } else { 0 };
-      add_from(accounts, id, amount, i + 1, list.push(done, Account { id: account.id, balance: account.balance + change }))
-    },
-    None => done
+fn add_from(accounts: List<Account>, id: Int, amount: Int) -> List<Account> {
+  fold account in accounts from done = [] {
+    let change = if account.id == id { amount } else { 0 };
+    list.push(done, Account { id: account.id, balance: account.balance + change })
   }
 }
 
@@ -19,14 +13,14 @@ fn transfer(accounts: List<Account>, from_id: Int, to_id: Int, amount: Int) -> R
   if amount <= 0 {
     Err(BadAmount)
   } else {
-    match balance_from(accounts, from_id, 0) {
+    match lookup(accounts, from_id) {
       None => Err(UnknownAccount(from_id)),
-      Some(balance) => match balance_from(accounts, to_id, 0) {
+      Some(balance) => match lookup(accounts, to_id) {
         None => Err(UnknownAccount(to_id)),
         Some(_) => if balance < amount {
           Err(InsufficientFunds(amount - balance))
         } else {
-          Ok(add_from(add_from(accounts, from_id, -amount, 0, []), to_id, amount, 0, []))
+          Ok(add_from(add_from(accounts, from_id, -amount), to_id, amount))
         }
       }
     }

@@ -1,48 +1,17 @@
-type Binding = { id: Int, term: Term }
-
-fn bound(bindings: List<Binding>, id: Int, i: Int) -> Option<Term> {
-  match list.get(bindings, i) {
-    Some(binding) => if binding.id == id { Some(binding.term) } else { bound(bindings, id, i + 1) },
-    None => None
-  }
-}
-
-fn resolve_all(bindings: List<Binding>, args: List<Term>, i: Int, done: List<Term>) -> List<Term> {
-  match list.get(args, i) {
-    Some(arg) => resolve_all(bindings, args, i + 1, list.push(done, resolve(bindings, arg))),
-    None => done
-  }
-}
-
-/// The term with every binding applied, also inside the bound terms.
-fn resolve(bindings: List<Binding>, term: Term) -> Term {
+fn resolve(bindings: Map<Int, Term>, term: Term) -> Term {
   match term {
-    Var(id) => match bound(bindings, id, 0) {
+    Var(id) => match map.get(bindings, id) {
       Some(other) => resolve(bindings, other),
       None => term
     },
-    Fun(name, args) => Fun(name, resolve_all(bindings, args, 0, []))
-  }
-}
-
-fn has(xs: List<Int>, x: Int, i: Int) -> Bool {
-  match list.get(xs, i) {
-    Some(y) => x == y || has(xs, x, i + 1),
-    None => false
+    Fun(name, args) => Fun(name, fold arg in args from done = [] { list.push(done, resolve(bindings, arg)) })
   }
 }
 
 fn collect(term: Term, seen: List<Int>) -> List<Int> {
   match term {
-    Var(id) => if has(seen, id, 0) { seen } else { list.push(seen, id) },
-    Fun(_, args) => collect_all(args, 0, seen)
-  }
-}
-
-fn collect_all(args: List<Term>, i: Int, seen: List<Int>) -> List<Int> {
-  match list.get(args, i) {
-    Some(arg) => collect_all(args, i + 1, collect(arg, seen)),
-    None => seen
+    Var(id) => if (fold x in seen from found = false { found || x == id }) { seen } else { list.push(seen, id) },
+    Fun(_, args) => fold arg in args from seen = seen { collect(arg, seen) }
   }
 }
 
@@ -50,24 +19,24 @@ fn variables(term: Term) -> List<Int> {
   collect(term, [])
 }
 
-fn bind(bindings: List<Binding>, id: Int, term: Term) -> Result<List<Binding>, UnifyError> {
+fn bind(bindings: Map<Int, Term>, id: Int, term: Term) -> Result<Map<Int, Term>, UnifyError> {
   match term {
     Var(other) => if other == id {
       Ok(bindings)
     } else if other > id {
-      Ok(list.push(bindings, Binding { id: other, term: Var(id) }))
+      Ok(map.put(bindings, other, Var(id)))
     } else {
-      Ok(list.push(bindings, Binding { id: id, term: term }))
+      Ok(map.put(bindings, id, term))
     },
-    Fun(_, _) => if has(variables(term), id, 0) {
+    Fun(_, _) => if (fold x in variables(term) from found = false { found || x == id }) {
       Err(Occurs(id))
     } else {
-      Ok(list.push(bindings, Binding { id: id, term: term }))
+      Ok(map.put(bindings, id, term))
     }
   }
 }
 
-fn solve(bindings: List<Binding>, left: Term, right: Term) -> Result<List<Binding>, UnifyError> {
+fn solve(bindings: Map<Int, Term>, left: Term, right: Term) -> Result<Map<Int, Term>, UnifyError> {
   let a = resolve(bindings, left);
   let b = resolve(bindings, right);
   match a {
@@ -83,7 +52,7 @@ fn solve(bindings: List<Binding>, left: Term, right: Term) -> Result<List<Bindin
   }
 }
 
-fn solve_all(bindings: List<Binding>, args: List<Term>, others: List<Term>, i: Int) -> Result<List<Binding>, UnifyError> {
+fn solve_all(bindings: Map<Int, Term>, args: List<Term>, others: List<Term>, i: Int) -> Result<Map<Int, Term>, UnifyError> {
   match list.get(args, i) {
     Some(arg) => match list.get(others, i) {
       Some(other) => solve_all(solve(bindings, arg, other)?, args, others, i + 1),
@@ -94,5 +63,5 @@ fn solve_all(bindings: List<Binding>, args: List<Term>, others: List<Term>, i: I
 }
 
 fn unified(left: Term, right: Term) -> Result<Term, UnifyError> {
-  Ok(resolve(solve([], left, right)?, left))
+  Ok(resolve(solve(map.empty(), left, right)?, left))
 }

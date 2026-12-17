@@ -1,5 +1,5 @@
 fn divides(by: Int, n: Int) -> Bool {
-  n / by * by == n
+  n % by == 0
 }
 
 fn label(n: Int) -> Text {
