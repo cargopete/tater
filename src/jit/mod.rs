@@ -66,12 +66,20 @@ pub struct Stats {
     pub link: Duration,
     pub code_bytes: usize,
     pub threads: usize,
+    pub reused: usize,
 }
 
 pub struct FnReport<'j> {
     pub name: &'j str,
     /// Code size in bytes, or where and why the function stays on the interpreter.
     pub native: Result<usize, (Span, &'j str)>,
+}
+
+/// Relocatable machine code from the previous compilation. Executable memory is never retained.
+#[derive(Default)]
+pub struct Cache {
+    layout: Vec<(String, Option<usize>)>,
+    functions: HashMap<usize, (String, Code)>,
 }
 
 pub struct Jit {
@@ -113,8 +121,23 @@ impl Jit {
 
     /// As `compile`, on at most this many threads.
     pub fn compile_on(src: &str, items: &[Item], max_threads: usize) -> Result<Jit, String> {
+        Self::compile_cached_on(src, items, max_threads, &mut Cache::default())
+    }
+
+    pub fn compile_cached(src: &str, items: &[Item], cache: &mut Cache) -> Result<Jit, String> {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        Self::compile_cached_on(src, items, threads, cache)
+    }
+
+    fn compile_cached_on(src: &str, items: &[Item], max_threads: usize, cache: &mut Cache) -> Result<Jit, String> {
         let t0 = Instant::now();
         let program = lower::lower(src, items, max_threads);
+        let layout: Vec<_> = program.funcs.iter().map(|(name, f)| (name.clone(), f.as_ref().ok().map(|f| f.params.len()))).collect();
+        // Relocations refer to declaration indices; a changed layout invalidates every cached object.
+        if cache.layout != layout {
+            cache.functions.clear();
+            cache.layout = layout;
+        }
         let lowered = Instant::now();
 
         let isa = host_isa()?;
@@ -126,13 +149,34 @@ impl Jit {
             ids[i] = Some(module.declare_anonymous_function(&codegen::signature(arity(i))).map_err(|e| e.to_string())?);
         }
 
-        let threads = threads_for(native.len(), CODEGEN_MIN, max_threads);
-        let chunks = split(&native, threads, |chunk: &[usize]| {
+        let keys: HashMap<usize, String> = native
+            .iter()
+            .map(|&i| {
+                let mut f = program.funcs[i].1.as_ref().expect("native").clone();
+                // Source offsets belong to the current diagnostic table, not to the emitted instructions.
+                for trap in &mut f.traps {
+                    trap.span = Span::default();
+                }
+                for site in &mut f.sites {
+                    *site = Span::default();
+                }
+                (i, format!("{:?}", f))
+            })
+            .collect();
+        let changed: Vec<_> = native.iter().copied().filter(|i| cache.functions.get(i).is_none_or(|(key, _)| key != &keys[i])).collect();
+        let reused = native.len() - changed.len();
+        let threads = threads_for(changed.len(), CODEGEN_MIN, max_threads);
+        let chunks = split(&changed, threads, |chunk: &[usize]| {
             let mut c = Compiler::new(&*isa);
-            let one = |&i: &usize| Ok((ids[i].expect("declared above"), c.function(i, program.funcs[i].1.as_ref().expect("native"), &arity, &ids)?));
+            let one = |&i: &usize| Ok((i, c.function(i, program.funcs[i].1.as_ref().expect("native"), &arity, &ids)?));
             chunk.iter().map(one).collect::<Result<Vec<_>, String>>()
         });
-        let mut code = chunks.into_iter().collect::<Result<Vec<Vec<(FuncId, Code)>>, _>>()?;
+        for chunk in chunks {
+            for (i, code) in chunk? {
+                cache.functions.insert(i, (keys[&i].clone(), code));
+            }
+        }
+        let mut code: Vec<Vec<(FuncId, Code)>> = vec![native.iter().map(|i| (ids[*i].expect("declared above"), cache.functions[i].1.clone())).collect()];
         let mut entries: BTreeMap<usize, FuncId> = BTreeMap::new();
         let mut shared = Compiler::new(&*isa);
         for a in native.iter().map(|i| arity(*i)) {
@@ -160,7 +204,7 @@ impl Jit {
             })
             .collect();
 
-        let stats = Stats { lower: lowered - t0, codegen: generated - lowered, link: generated.elapsed(), code_bytes: sizes.values().sum(), threads };
+        let stats = Stats { lower: lowered - t0, codegen: generated - lowered, link: generated.elapsed(), code_bytes: sizes.values().sum(), threads, reused };
         let index = program.funcs.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
         Ok(Jit { program, index, compiled, module: Some(module), calls: AtomicU64::new(0), stats })
     }
@@ -295,4 +339,52 @@ fn host_isa() -> Result<OwnedTargetIsa, String> {
     }
     let builder = cranelift_native::builder().map_err(|e| format!("no native backend for this machine: {}", e))?;
     builder.finish(settings::Flags::new(flags)).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    fn compile(src: &str, cache: &mut Cache) -> Jit {
+        let (items, diags) = crate::check_source(src);
+        assert!(diags.is_empty(), "{diags:?}");
+        Jit::compile_cached(src, &items.unwrap(), cache).unwrap()
+    }
+
+    #[test]
+    fn edits_relink_unchanged_callers_and_refresh_spans() {
+        let mut cache = Cache::default();
+        let first = "fn value() -> Int { 1 } fn main() -> Int { value() }";
+        let jit = compile(first, &mut cache);
+        assert_eq!(jit.stats.reused, 0);
+        assert_eq!(jit.function("main").unwrap().call(&[]).unwrap(), 1);
+        let second = "fn value() -> Int { 22 } fn main() -> Int { value() }";
+        let jit = compile(second, &mut cache);
+        assert_eq!(jit.stats.reused, 1);
+        assert_eq!(jit.function("main").unwrap().call(&[]).unwrap(), 22);
+        let jit = compile(second, &mut cache);
+        assert_eq!(jit.stats.reused, 2);
+    }
+
+    #[test]
+    fn cached_traps_use_current_source_offsets() {
+        let mut cache = Cache::default();
+        let source = "fn divide(x: Int) -> Int { 10 / x }";
+        let first = compile(source, &mut cache);
+        let old = first.function("divide").unwrap().call(&[0]).unwrap_err();
+        let shifted = format!("\n\n{source}");
+        let second = compile(&shifted, &mut cache);
+        assert_eq!(second.stats.reused, 1);
+        let new = second.function("divide").unwrap().call(&[0]).unwrap_err();
+        assert_eq!(new.span.start, old.span.start + 2);
+    }
+
+    #[test]
+    fn declaration_reordering_invalidates_relocations() {
+        let mut cache = Cache::default();
+        compile("fn value() -> Int { 1 } fn main() -> Int { value() }", &mut cache);
+        let jit = compile("fn main() -> Int { value() } fn value() -> Int { 2 }", &mut cache);
+        assert_eq!(jit.stats.reused, 0);
+        assert_eq!(jit.function("main").unwrap().call(&[]).unwrap(), 2);
+    }
 }

@@ -1,4 +1,5 @@
 mod scaffold;
+mod watch;
 
 use std::process::ExitCode;
 use tato::diag::{render_human, render_json, to_json, Applicability, LineMap};
@@ -9,7 +10,7 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
-  tato run <file> [--jit]        check, then run `main` with contracts enabled
+  tato run <file> [--jit] [--watch]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
@@ -95,6 +96,9 @@ fn main() -> ExitCode {
         }
     };
     let path = std::path::Path::new(arg);
+    if *cmd == "run" && has("--watch") {
+        return watch::run(path, has("--json"));
+    }
     let src = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {

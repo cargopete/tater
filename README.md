@@ -150,7 +150,7 @@ cargo test --all-features                             # the whole suite, with th
 |---|---|
 | `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
-| `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
+| `tato run <file> [--jit] [--watch]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
@@ -162,6 +162,15 @@ cargo test --all-features                             # the whole suite, with th
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
+
+`tato run --watch <file>` checks and runs on each changed save, including atomic editor
+replacements. Diagnostics use the same human or `--json` format as `check`; errors do
+not stop the watcher. With `--features jit`, watch automatically caches native
+compilation; otherwise it uses the interpreter. Successful function checks are
+cached, with conservative invalidation when declarations or source offsets change.
+Files are polled every 5 ms after the previous run finishes. Long-running programs
+must return before edits can run. Stop with Ctrl-C. See `bench/watch.py` for the
+100-edit Raft latency measurement.
 
 `--jit` is a spike, and only there if you build with `--features jit`. It compiles functions over
 `Int`, `Bool` and payload-free enums, and interprets the rest; output and diagnostics are the same
