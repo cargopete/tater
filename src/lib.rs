@@ -12,6 +12,7 @@ pub mod jit;
 pub mod lexer;
 pub mod mcp;
 pub mod parser;
+pub mod prove;
 mod recover;
 mod repair;
 pub mod schema;
