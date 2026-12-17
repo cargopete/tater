@@ -10,9 +10,33 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const EFFECTS: &[&str] = &["io", "net", "time", "fs"];
+pub const HOST_NS: &[&str] = &["io", "net", "time", "fs", "path", "list", "text"];
+const HOST: &[&str] = &[
+    "io.print",
+    "io.eprint",
+    "io.read_line",
+    "io.read_stdin",
+    "fs.read",
+    "fs.read_bytes",
+    "fs.write",
+    "fs.append",
+    "fs.exists",
+    "fs.list_dir",
+    "fs.remove",
+    "fs.mkdir",
+    "path.join",
+    "path.dirname",
+    "path.basename",
+    "path.extension",
+    "net.post",
+    "time.now",
+    "list.len",
+    "list.get",
+    "list.push",
+    "text.from_int",
+    "text.len",
+];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -254,7 +278,7 @@ impl<'a> Checker<'a> {
                 if let Some(u) = &f.uses {
                     for (i, (e, s)) in u.effects.iter().enumerate() {
                         if !EFFECTS.contains(&e.as_str()) {
-                            self.err("E0302", *s, format!("unknown effect `{}`; the effects are `io`, `net` and `time`", e), self.unknown_effect(u, i));
+                            self.err("E0302", *s, format!("unknown effect `{}`; the effects are `io`, `fs`, `net` and `time`", e), self.unknown_effect(u, i));
                         }
                     }
                 }
@@ -314,7 +338,7 @@ impl<'a> Checker<'a> {
             if let Item::Rule(r) = it {
                 let e = &r.effect.0;
                 if !EFFECTS.contains(&e.as_str()) {
-                    let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net` and `time`", r.name, e);
+                    let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `fs`, `net` and `time`", r.name, e);
                     self.err("E0602", r.effect.1, msg, self.rule_effect(r));
                     continue;
                 }
@@ -322,7 +346,7 @@ impl<'a> Checker<'a> {
                     if !glob_match(&r.glob, name) || !set.contains(e) {
                         continue;
                     }
-                    let how = effect_chain(&graph, &eff, name, e);
+                    let how = effect_chain(&graph, &sites, &eff, name, e);
                     self.work.set(self.work.get() + how.len());
                     let f = self.fns[name];
                     let brings = |c: &&CallSite| c.effects.contains(e) || c.user && eff.get(&c.callee).is_some_and(|s| s.contains(e));
@@ -1039,8 +1063,18 @@ impl<'a> Checker<'a> {
     fn host_call(&mut self, e: &Expr, callee: &Expr, ns: &str, member: &str, args: &[Expr], env: &mut Env, cx: &mut FnCx) -> Ty {
         let full = format!("{}.{}", ns, member);
         let u = || Box::new(Ty::Unknown);
+        let result = |t| Ty::Result(Box::new(t), Box::new(Ty::Text));
         let (want, ret, effect): (Vec<Ty>, Ty, Option<&str>) = match full.as_str() {
-            "io.print" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
+            "io.read_line" | "io.read_stdin" => (vec![], result(Ty::Text), Some("io")),
+            "fs.read" => (vec![Ty::Text], result(Ty::Text), Some("fs")),
+            "fs.read_bytes" => (vec![Ty::Text], result(Ty::List(Box::new(Ty::Int))), Some("fs")),
+            "fs.list_dir" => (vec![Ty::Text], result(Ty::List(Box::new(Ty::Text))), Some("fs")),
+            "fs.exists" => (vec![Ty::Text], result(Ty::Bool), Some("fs")),
+            "fs.write" | "fs.append" => (vec![Ty::Text, Ty::Text], result(Ty::Unit), Some("fs")),
+            "fs.remove" | "fs.mkdir" => (vec![Ty::Text], result(Ty::Unit), Some("fs")),
+            "path.join" => (vec![Ty::Text, Ty::Text], Ty::Text, None),
+            "path.dirname" | "path.basename" | "path.extension" => (vec![Ty::Text], Ty::Text, None),
+            "io.print" | "io.eprint" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
             "net.post" => (vec![Ty::Text, Ty::Unknown], Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)), Some("net")),
             "time.now" => (vec![], Ty::Int, Some("time")),
             "list.len" => (vec![Ty::List(u())], Ty::Int, None),
@@ -1202,12 +1236,7 @@ fn transitive_effects(graph: &Graph) -> BTreeMap<String, BTreeSet<String>> {
 }
 
 /// Explains where effect `e` of `f` comes from, e.g. "via `a` -> `b` -> `net.post`".
-fn effect_chain(graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>, f: &str, e: &str) -> String {
-    let host_fn = |e: &str| match e {
-        "io" => "io.print",
-        "net" => "net.post",
-        _ => "time.now",
-    };
+fn effect_chain(graph: &Graph, sites: &BTreeMap<&str, Vec<CallSite>>, eff: &BTreeMap<String, BTreeSet<String>>, f: &str, e: &str) -> String {
     let mut chain: Vec<String> = vec![];
     let mut cur = f.to_string();
     let mut seen = BTreeSet::new();
@@ -1215,7 +1244,8 @@ fn effect_chain(graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>, f: &str
         seen.insert(cur.clone());
         let (callees, host, _) = &graph[&cur];
         if host.contains(e) {
-            chain.push(format!("`{}`", host_fn(e)));
+            let call = sites[cur.as_str()].iter().find(|c| !c.user && c.effects.iter().any(|effect| effect == e)).unwrap();
+            chain.push(format!("`{}`", call.callee));
             break;
         }
         match callees.iter().find(|c| !seen.contains(*c) && eff.get(*c).is_some_and(|s| s.contains(e))) {
@@ -1228,7 +1258,7 @@ fn effect_chain(graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>, f: &str
     }
     if chain.is_empty() {
         "declared in its `uses` clause".to_string()
-    } else if chain.len() == 1 && chain[0] == format!("`{}`", host_fn(e)) {
+    } else if chain.len() == 1 && cur == f {
         format!("directly, via {}", chain[0])
     } else {
         format!("transitively, via {}", chain.join(" -> "))

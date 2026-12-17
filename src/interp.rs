@@ -1,10 +1,11 @@
 //! Tree-walking interpreter with runtime contract checks.
 
+mod files;
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
 use std::collections::HashMap;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub enum Value {
     Int(i64),
     Bool(bool),
@@ -78,6 +79,9 @@ pub struct Interp<'a> {
     src: &'a str,
     fns: HashMap<String, &'a FnDecl>,
     machines: HashMap<String, &'a Machine>,
+    pub fs_root: Option<cap_std::fs::Dir>,
+    pub stdio: bool,
+    journal: Option<(std::fs::File, u64)>,
     pub output: Vec<String>,
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
@@ -113,7 +117,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, fs_root: None, stdio: false, journal: None, output: vec![], echo: false, native: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -383,8 +387,36 @@ impl<'a> Interp<'a> {
         }
     }
 
-    fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
+    pub fn record(&mut self, mut file: std::fs::File) -> std::io::Result<()> {
+        use std::io::Write;
+        writeln!(file, "{{\"version\":1}}")?;
+        self.journal = Some((file, 0));
+        Ok(())
+    }
+
+    fn host(&mut self, e: &Expr, ns: &str, member: &str, vals: Vec<Value>) -> R {
+        let Some((mut file, seq)) = self.journal.take() else {
+            return self.invoke(e, ns, member, vals);
+        };
+        use std::io::Write;
+        let result = self.invoke(e, ns, member, vals.clone())?;
+        let entry = serde_json::json!({"seq":seq,"binding":format!("{ns}.{member}"),"args":vals,"result":result});
+        writeln!(file, "{entry}").map_err(|err| fail("E0406", e.span, format!("journal: {err}")))?;
+        self.journal = Some((file, seq + 1));
+        Ok(result)
+    }
+
+    fn invoke(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
         Ok(match (ns, member) {
+            ("fs", _) => files::result(files::call(self.fs_root.as_ref(), member, &vals)),
+            ("path", _) => files::path(member, &vals),
+            ("io", "read_line" | "read_stdin") => files::result(files::input(self.stdio, member)),
+            ("io", "eprint") => {
+                if self.stdio {
+                    eprintln!("{}", vals[0]);
+                }
+                Value::Unit
+            }
             ("io", "print") => {
                 self.emit(vals[0].to_string());
                 Value::Unit
