@@ -260,6 +260,11 @@ fn main() -> ExitCode {
                 if json {
                     let mut o = serde_json::json!({"test": r.name, "status": if r.result.is_ok() {"pass"} else {"fail"}});
                     if let Err(d) = &r.result {
+                        if let Some(a) = &d.assertion {
+                            o["expected"] = a.expected.as_str().into();
+                            o["actual"] = a.actual.as_str().into();
+                            o["diff"] = a.diff.as_str().into();
+                        }
                         o["diagnostic"] = serde_json::to_value(to_json(d, &file, &lm)).unwrap();
                     }
                     println!("{}", o);

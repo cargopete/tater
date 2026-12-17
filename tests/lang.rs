@@ -390,3 +390,57 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+#[test]
+fn rich_assertions() {
+    let src = r#"
+test "pass" {
+  assert_eq(Some([1]), Some([1]));
+  assert_ne(1, 2);
+  assert_ok(Ok(1));
+  assert_err(Err("bad"));
+  assert_some(Some(false));
+  assert_none(None);
+  assert_contains([1, 2], 2);
+  assert_contains("café", "fé")
+}
+test "nested" { assert_eq(Some([1]), Some([2, 3])) }
+test "equal" { assert_ne(1, 1) }
+test "error" { assert_ok(Err("bad")) }
+test "success" { assert_err(Ok(1)) }
+test "absent" { assert_some(None) }
+test "present" { assert_none(Some(1)) }
+test "list" { assert_contains([], 2) }
+test "text" { assert_contains("cat", "dog") }
+"#;
+    let (items, diags) = check_source(src);
+    assert!(diags.is_empty(), "{diags:?}");
+    let results = run_tests(src, &items.unwrap());
+    assert_eq!(results.len(), 9);
+    assert!(results[0].result.is_ok());
+    for r in &results[1..] {
+        let d = r.result.as_ref().unwrap_err();
+        assert_eq!(d.code, "E0405");
+        let a = d.assertion.as_ref().unwrap();
+        assert!(d.message.contains(&a.actual) && d.message.contains(&a.expected));
+        if r.name == "nested" {
+            assert_eq!(a.diff, "$.Some[0].length: expected 2, got 1\n$.Some[0][0]: expected 2, got 1");
+        }
+    }
+}
+
+#[test]
+fn assertion_argument_errors() {
+    for call in [
+        "assert_eq(1, true)",
+        "assert_ne(None, 1)",
+        "assert_ok(Some(1))",
+        "assert_none(Ok(1))",
+        "assert_contains([1], false)",
+        "assert_contains(1, 1)",
+        r#"assert_contains("abc", 1)"#,
+    ] {
+        assert_eq!(codes(&format!("test \"bad\" {{ {call} }}")), ["E0201"], "{call}");
+    }
+    assert_eq!(codes(r#"test "arity" { assert_eq(1) }"#), ["E0205"]);
+}

@@ -1,5 +1,7 @@
 //! Tree-walking interpreter with runtime contract checks.
 
+mod assertions;
+
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
 use std::collections::HashMap;
@@ -353,6 +355,9 @@ impl<'a> Interp<'a> {
                         return Err(fail("E0405", args[0].span, format!("assertion failed: {}", self.text(args[0].span))));
                     }
                     Ok(Value::Unit)
+                }
+                "assert_eq" | "assert_ne" | "assert_ok" | "assert_err" | "assert_some" | "assert_none" | "assert_contains" => {
+                    assertions::check(n, &vals, e.span)
                 }
                 "is_err" => Ok(Value::Bool(matches!(&vals[0], Value::Variant(n, _) if n == "Err"))),
                 "is_ok" => Ok(Value::Bool(matches!(&vals[0], Value::Variant(n, _) if n == "Ok"))),

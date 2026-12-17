@@ -1,0 +1,12 @@
+test "order items" ... FAILED
+error[E0405] assertion-failed: assert_eq failed
+  expected: Order { id: 1, items: ["coffee"] }
+    actual: Order { id: 1, items: ["tea"] }
+$.items[0]: expected "coffee", got "tea"
+  --> assertions.tato:4:3
+  |
+4 |   assert_eq(Order { id: 1, items: ["tea"] }, Order { items: ["coffee"], id: 1 })
+  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = see: tato explain E0405
+
+test result: FAILED. 0 passed; 1 failed

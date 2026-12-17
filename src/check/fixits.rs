@@ -523,11 +523,10 @@ impl Checker<'_> {
             v.push(Fix::suggested(format!("write `{}`", template.replace('#', "..")), edits));
         };
         match (n, args.len()) {
-            ("assert_eq" | "assert_equal" | "assert_equals" | "expect_eq", 2) => rewrite("assert(# == #)"),
-            ("assert_ne" | "assert_not_equal", 2) => rewrite("assert(# != #)"),
+            ("assert_equal" | "assert_equals" | "expect_eq", 2) => rewrite("assert(# == #)"),
+            ("assert_not_equal", 2) => rewrite("assert(# != #)"),
             ("assert_false" | "assert_not", 1) => rewrite("assert(!(#))"),
-            ("assert_ok", 1) => rewrite("assert(is_ok(#))"),
-            ("assert_err" | "assert_error", 1) => rewrite("assert(is_err(#))"),
+            ("assert_error", 1) => rewrite("assert(is_err(#))"),
             ("is_some", 1) => rewrite("(match # { Some(_) => true, None => false })"),
             ("is_none", 1) => rewrite("(match # { Some(_) => false, None => true })"),
             ("unwrap_or", 2) => rewrite("(match # { Some(x) => x, None => # })"),

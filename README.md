@@ -237,6 +237,10 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | Name | Type | Effect |
 |---|---|---|
 | `assert(c)` | `Bool -> Unit` (fails with E0405) | |
+| `assert_eq(actual, expected)`, `assert_ne(actual, expected)` | `(T, T) -> Unit` | |
+| `assert_ok(r)`, `assert_err(r)` | `Result<_, _> -> Unit` | |
+| `assert_some(x)`, `assert_none(x)` | `Option<_> -> Unit` | |
+| `assert_contains(container, value)` | `(List<T>, T) -> Unit` or `(Text, Text) -> Unit` (substring) | |
 | `is_err(r)`, `is_ok(r)` | `Result<_, _> -> Bool` | |
 | `Ok(x)`, `Err(e)`, `Some(x)`, `None` | constructors | |
 | `todo()` | never returns (runtime E0406) | |
@@ -247,6 +251,11 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
+
+The `assert_*` helpers fail with E0405. For example, `assert_eq([1], [2])` reports
+`$[0]: expected 2, got 1`. With `tato test --json`, the [failure line](tests/schema/assertion-failure.json)
+includes `actual`, `expected` and `diff` strings. For containment, the expected value is the item or substring.
+For Result and Option checks it is the requested variant name.
 
 Lists are processed by recursion over an index with `list.get`; see
 `examples/events.tato`, which replays a list of events through the `Order` machine.

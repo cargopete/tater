@@ -1,0 +1,5 @@
+type Order = { id: Int, items: List<Text> }
+
+test "order items" {
+  assert_eq(Order { id: 1, items: ["tea"] }, Order { items: ["coffee"], id: 1 })
+}

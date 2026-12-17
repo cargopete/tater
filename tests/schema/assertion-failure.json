@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "tato test --json rich assertion failure",
+  "type": "object",
+  "required": ["test", "status", "diagnostic", "expected", "actual", "diff"],
+  "properties": {
+    "test": { "type": "string" },
+    "status": { "const": "fail" },
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "message", "span"],
+      "properties": {
+        "code": { "const": "E0405" },
+        "message": { "type": "string" },
+        "span": { "type": "object", "required": ["start", "end"] }
+      }
+    },
+    "expected": { "type": "string", "minLength": 1 },
+    "actual": { "type": "string", "minLength": 1 },
+    "diff": { "type": "string", "minLength": 1 }
+  }
+}
