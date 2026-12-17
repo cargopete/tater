@@ -248,6 +248,20 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
 
+`json.parse(text)` returns `Result<Json, JsonError>`. `Json` is a built-in sum:
+`JsonNull | JsonBool(Bool) | JsonInt(Int) | JsonNum(Text) | JsonStr(Text) |
+JsonArr(List<Json>) | JsonObj(List<JsonEntry>)`. A `JsonEntry` has `key: Text` and
+`value: Json`; objects use a list because the language has no map type. Numbers
+outside `Int`, including decimals, retain their text without floating-point rounding.
+
+`json.encode(value)` and `json.encode_pretty(value)` return `Text`, sorting object
+keys recursively for stable output. Duplicate keys use the last value.
+`json.decode_Order(value)` returns `Result<Order, JsonError>` for a declared record
+or sum type `Order`, using the same decoding rules and paths as `tato call`.
+`JsonError` contains `message: Text`, `line: Int`, `column: Int`, and `path: Text`.
+Syntax errors have source positions and root path `$`; decoding errors have a
+precise value path and zero positions because a `Json` value has no source location.
+
 Lists are processed by recursion over an index with `list.get`; see
 `examples/events.tato`, which replays a list of events through the `Order` machine.
 

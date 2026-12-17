@@ -76,6 +76,7 @@ pub trait Native: Sync {
 
 pub struct Interp<'a> {
     src: &'a str,
+    items: &'a [Item],
     fns: HashMap<String, &'a FnDecl>,
     machines: HashMap<String, &'a Machine>,
     pub output: Vec<String>,
@@ -113,7 +114,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, items, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -384,6 +385,9 @@ impl<'a> Interp<'a> {
     }
 
     fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
+        if ns == "json" {
+            return crate::json::call(member, &vals[0], self.items).map_err(|m| fail("E0406", e.span, m));
+        }
         Ok(match (ns, member) {
             ("io", "print") => {
                 self.emit(vals[0].to_string());

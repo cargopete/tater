@@ -128,7 +128,9 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
                 }
                 out.push(Token { tok: Tok::UIdent(text.to_string()), span });
             } else {
-                if text.chars().any(|ch| ch.is_ascii_uppercase()) {
+                let json_decoder = text.strip_prefix("decode_").is_some_and(|name| name.starts_with(|c: char| c.is_ascii_uppercase()) && !name.contains('_'))
+                    && matches!(out.as_slice(), [.., Token { tok: Tok::Ident(ns), .. }, Token { tok: Tok::Punct("."), .. }] if ns == "json");
+                if text.chars().any(|ch| ch.is_ascii_uppercase()) && !json_decoder {
                     return Err(repair::case(src, span, &out, format!("value name `{}` must be snake_case", text)));
                 }
                 out.push(Token { tok: Tok::Ident(text.to_string()), span });

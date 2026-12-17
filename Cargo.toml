@@ -15,7 +15,7 @@ tots = ["dep:bumpalo", "dep:crossbeam-deque"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["arbitrary_precision"] }
 bumpalo = { version = "3", optional = true }
 cranelift-codegen = { version = "0.138", optional = true }
 cranelift-frontend = { version = "0.138", optional = true }
