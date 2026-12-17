@@ -10,13 +10,27 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const EFFECTS: &[&str] = &["io", "net", "time", "env", "process"];
+pub const HOST_NS: &[&str] = &["io", "net", "time", "env", "process", "list", "text"];
+const HOST: &[&str] = &[
+    "io.print",
+    "net.post",
+    "time.now",
+    "env.args",
+    "env.get",
+    "env.all",
+    "process.exit",
+    "process.run",
+    "list.len",
+    "list.get",
+    "list.push",
+    "text.from_int",
+    "text.len",
+];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
-    ["assert", "is_err", "is_ok", "todo"].contains(&name) || HOST_NS.contains(&name)
+    ["assert", "is_err", "is_ok", "todo"].contains(&name) || (HOST_NS.contains(&name) && !["env", "process"].contains(&name))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -175,6 +189,13 @@ impl<'a> Checker<'a> {
         for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
             type_names.insert(b.to_string(), Span::default());
         }
+        // Built-in record types, returned by `process.run` and `env.all`.
+        for (n, fields) in
+            [("Output", &[("stdout", Ty::Text), ("stderr", Ty::Text), ("code", Ty::Int)][..]), ("EnvVar", &[("name", Ty::Text), ("value", Ty::Text)][..])]
+        {
+            type_names.insert(n.to_string(), Span::default());
+            self.records.insert(n.to_string(), fields.iter().map(|(k, t)| (k.to_string(), t.clone())).collect());
+        }
         for it in items {
             let (n, s) = match it {
                 Item::Type(t) => (&t.name, t.name_span),
@@ -254,7 +275,12 @@ impl<'a> Checker<'a> {
                 if let Some(u) = &f.uses {
                     for (i, (e, s)) in u.effects.iter().enumerate() {
                         if !EFFECTS.contains(&e.as_str()) {
-                            self.err("E0302", *s, format!("unknown effect `{}`; the effects are `io`, `net` and `time`", e), self.unknown_effect(u, i));
+                            self.err(
+                                "E0302",
+                                *s,
+                                format!("unknown effect `{}`; the effects are `io`, `net`, `time`, `env` and `process`", e),
+                                self.unknown_effect(u, i),
+                            );
                         }
                     }
                 }
@@ -314,7 +340,7 @@ impl<'a> Checker<'a> {
             if let Item::Rule(r) = it {
                 let e = &r.effect.0;
                 if !EFFECTS.contains(&e.as_str()) {
-                    let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net` and `time`", r.name, e);
+                    let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net`, `time`, `env` and `process`", r.name, e);
                     self.err("E0602", r.effect.1, msg, self.rule_effect(r));
                     continue;
                 }
@@ -1043,6 +1069,13 @@ impl<'a> Checker<'a> {
             "io.print" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
             "net.post" => (vec![Ty::Text, Ty::Unknown], Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)), Some("net")),
             "time.now" => (vec![], Ty::Int, Some("time")),
+            "env.args" => (vec![], Ty::List(Box::new(Ty::Text)), Some("env")),
+            "env.get" => (vec![Ty::Text], Ty::Option(Box::new(Ty::Text)), Some("env")),
+            "env.all" => (vec![], Ty::List(Box::new(Ty::Named("EnvVar".into()))), Some("env")),
+            "process.exit" => (vec![Ty::Int], Ty::Never, Some("process")),
+            "process.run" => {
+                (vec![Ty::Text, Ty::List(Box::new(Ty::Text))], Ty::Result(Box::new(Ty::Named("Output".into())), Box::new(Ty::Text)), Some("process"))
+            }
             "list.len" => (vec![Ty::List(u())], Ty::Int, None),
             "list.get" | "list.push" => {
                 let want = [Ty::List(u()), if member == "get" { Ty::Int } else { Ty::Unknown }];
@@ -1206,6 +1239,8 @@ fn effect_chain(graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>, f: &str
     let host_fn = |e: &str| match e {
         "io" => "io.print",
         "net" => "net.post",
+        "env" => "env.args",
+        "process" => "process.run",
         _ => "time.now",
     };
     let mut chain: Vec<String> = vec![];
