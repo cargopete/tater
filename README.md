@@ -402,3 +402,16 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+`cargo run -- mutate file.tato` checks the baseline, then changes one comparison,
+addition/subtraction, precondition, conditional, or machine transition at a time.
+Each survivor prints its function (or machine), source line and one-line edit.
+`--fn 'name*'` selects function and machine names using the checker's glob syntax.
+Tests and postconditions remain unchanged. The source file is never written;
+children receive candidate source on stdin and run the checker and all tests.
+`--timeout-ms 1000` is the default per-candidate and baseline deadline. Timeouts
+are reported separately and are not evidence that a check caught the mutation.
+Exit status is 0 for no survivors or timeouts, 1 for either, and 2 for invalid
+arguments, infrastructure errors or an unsuccessful baseline.
+
+Recorded example results and surviving edits: [mutation measurements](docs/mutations.md).
