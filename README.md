@@ -159,6 +159,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
+| `tato lsp` | Start the language server on stdin and stdout |
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
@@ -167,6 +168,25 @@ Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `
 `Int`, `Bool` and payload-free enums, and interprets the rest; output and diagnostics are the same
 either way. [docs/jit-and-tots.md](docs/jit-and-tots.md) says what it covers, what it costs and what
 is missing, and the same for the runtime for tots that is being built next to it.
+
+## Editor setup
+
+For Neovim 0.11 or later, put `tato` on your PATH and add this to `init.lua`:
+
+```lua
+vim.filetype.add({ extension = { tato = "tato" } })
+vim.lsp.config("tato", { cmd = { "tato", "lsp" }, filetypes = { "tato" } })
+vim.lsp.enable("tato")
+```
+
+Open a `.tato` file and edit it without saving. The server checks the whole buffer on each
+change, including syntax errors. Use `gra` to see quick fixes. A single fix can edit several
+callers. Safe fixes are marked preferred. Review suggested fixes before applying them.
+
+On a parsed file, use `K` on a function or call to see its signature and declared effects.
+Go to definition works for functions, tools, types and machines. Document symbols list
+top-level declarations. Rename updates function and tool names and direct calls in the
+same buffer. Formatting adjusts brace indentation and removes trailing whitespace.
 
 ## Language tour
 
