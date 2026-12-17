@@ -1,0 +1,3 @@
+fn id(a: Int) -> Int { a }
+
+fn main() -> Int { id(todo()) }

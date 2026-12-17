@@ -109,6 +109,24 @@ impl Parser<'_> {
         Ok(items)
     }
 
+    /// After an element of a comma list: take a `,` and say whether another element follows, which it does not when
+    /// the list closes on `close` (a trailing comma).
+    fn more(&mut self, close: &str) -> bool {
+        if !self.is_p(",") {
+            return false;
+        }
+        self.bump();
+        !self.is_p(close)
+    }
+
+    /// The same for `states` and `final`, which have no closing token: the list goes on while a name follows.
+    fn more_list(&mut self) -> bool {
+        self.is_p(",") && {
+            self.bump();
+            matches!(self.peek(), Tok::UIdent(_))
+        }
+    }
+
     fn ty(&mut self) -> PResult<TypeExpr> {
         let Tok::UIdent(name) = self.peek().clone() else { return self.err(Want::Type) };
         let span = self.bump().span;
@@ -117,8 +135,7 @@ impl Parser<'_> {
         if self.is_p("<") {
             self.bump();
             args.push(self.ty()?);
-            while self.is_p(",") {
-                self.bump();
+            while self.more(">") {
                 args.push(self.ty()?);
             }
             end = self.expect_p(">")?;
@@ -168,8 +185,7 @@ impl Parser<'_> {
         if self.is_p("(") {
             self.bump();
             fields.push(self.ty()?);
-            while self.is_p(",") {
-                self.bump();
+            while self.more(")") {
                 fields.push(self.ty()?);
             }
             end = self.expect_p(")")?;
@@ -185,8 +201,7 @@ impl Parser<'_> {
         let mut params = vec![];
         if !self.is_p(")") {
             params.push(self.field()?);
-            while self.is_p(",") {
-                self.bump();
+            while self.more(")") {
                 params.push(self.field()?);
             }
         }
@@ -200,8 +215,7 @@ impl Parser<'_> {
             let mut effects = vec![];
             if !self.is_p("}") {
                 effects.push(self.ident()?);
-                while self.is_p(",") {
-                    self.bump();
+                while self.more("}") {
                     effects.push(self.ident()?);
                 }
             }
@@ -230,8 +244,7 @@ impl Parser<'_> {
 
     fn ulist(&mut self) -> PResult<Vec<(String, Span)>> {
         let mut v = vec![self.uident()?];
-        while self.is_p(",") {
-            self.bump();
+        while self.more_list() {
             v.push(self.uident()?);
         }
         Ok(v)
@@ -395,9 +408,7 @@ impl Parser<'_> {
                 } else {
                     return self.err(Want::Binding);
                 }
-                if self.is_p(",") {
-                    self.bump();
-                } else {
+                if !self.more(")") {
                     break;
                 }
             }
@@ -458,8 +469,7 @@ impl Parser<'_> {
                 let mut args = vec![];
                 if !self.is_p(")") {
                     args.push(self.expr(false)?);
-                    while self.is_p(",") {
-                        self.bump();
+                    while self.more(")") {
                         args.push(self.expr(false)?);
                     }
                 }
