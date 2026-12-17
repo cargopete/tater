@@ -1,6 +1,6 @@
 # tato
 
-**The language agents write and read.**
+**A typed language with a static checker and interpreter, built for agents.**
 
 [Official website](https://tatolang.dev)
 
@@ -10,6 +10,8 @@ holds the code to what its signatures and machines say. Every mistake gets a sta
 applies the repairs that need no review. A human reads the *shape* of a program (types, effects,
 contracts, machines, rules) with `tato view` instead of reading bodies.
 
+Target syntax, planned and not yet accepted by the parser:
+
 ```tato
 /// Route a ticket to a lane. This tot may call a model and read orders, and nothing else.
 tot triage(t: Ticket) -> Lane uses {model, orders} {
@@ -17,16 +19,19 @@ tot triage(t: Ticket) -> Lane uses {model, orders} {
 }
 ```
 
-That is where it is going. `tot`, `think` and user-declared effects are on the [roadmap](docs/roadmap.md)
-and do not parse yet. What runs today is the core underneath them: a static checker and a tree-walking
-interpreter, in one Rust crate (deps: `serde`, `serde_json`).
+`tot` ([#10](https://github.com/cargopete/tato/issues/10)), `think`
+([#6](https://github.com/cargopete/tato/issues/6)) and user-declared effects
+([#4](https://github.com/cargopete/tato/issues/4)) are planned. What runs today is the core underneath
+them: a static checker and a tree-walking interpreter in one Rust crate.
 
 Inspired by the ideas of Lauren Tan, in particular that the language you
-choose is a form of agent harness. tato is an independent project, with no affiliation.
+choose is a form of agent harness. The [research notes](docs/research/sources.md) credit the sources
+and distinguish their ideas from tato's implementation. tato is an independent project, with no affiliation.
 
 ## Quickstart
 
-macOS or Linux, on arm64 or x86_64:
+macOS or Linux, on arm64 or x86_64, with `curl` and either `shasum` or `sha256sum`.
+Run this from a directory where `hello-tot` does not already exist. No Rust toolchain or model API key is needed:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/cargopete/tato/main/install.sh | sh
@@ -35,7 +40,12 @@ tato new hello-tot
 cd hello-tot
 tato run main.tato     # hello, world. I am a tot.
 tato test main.tato    # test result: ok. 3 passed; 0 failed
+tato view main.tato    # fn greet(name: Text) -> Result<Tot, Text>  [uses {io}]
 ```
+
+The example uses a state machine and a deterministic reply function, not a model call.
+`run` prints the greeting followed by `Done`; `view` shows signatures, effects and contracts.
+Keep the PATH export in your shell profile for future terminals.
 
 The installer downloads one binary, checks it against the SHA-256 published beside it, and installs
 nothing if they differ. `TATO_VERSION` picks a release and `TATO_INSTALL_DIR` a directory. With a Rust
@@ -67,6 +77,21 @@ main.tato:25:3 E0301 (safe): declare the effect on `greet`
 applied 1 safe edit(s) to main.tato
 ```
 
+After the repair, run `tato test main.tato` again. The generated `README.md` has a second
+exercise that breaks a machine invariant.
+
+## Examples from a checkout
+
+The showcases below use repository files. From the `hello-tot` directory, fetch them with Git:
+
+```sh
+cd ..
+git clone https://github.com/cargopete/tato.git
+cd tato
+```
+
+Use the installed `tato` binary for these examples; building from source is optional.
+
 ## Showcase: Raft in tato (`examples/raft/`)
 
 The core of the [Raft consensus algorithm](https://raft.github.io/raft.pdf), rewritten in tato so the
@@ -88,11 +113,10 @@ compiler reviews the parts that make consensus hard:
   catches all of them; `tato fix` repairs only the one that is safe to repair mechanically.
 
 ```sh
-cargo build --release
-./target/release/tato test  examples/raft/raft.tato               # test result: ok. 10 passed; 0 failed
-./target/release/tato run   examples/raft/raft.tato               # 48 messages delivered, 11 lost to partitions
-./target/release/tato view  examples/raft/raft.tato --mermaid     # 3 machines, 6 rules, 68 contracts
-./target/release/tato check --json examples/raft/broken_demo.tato # 6 errors, on purpose
+tato test  examples/raft/raft.tato               # test result: ok. 10 passed; 0 failed
+tato run   examples/raft/raft.tato               # 48 messages delivered, 11 lost to partitions
+tato view  examples/raft/raft.tato --mermaid     # 3 machines, 6 rules, 68 contracts
+tato check --json examples/raft/broken_demo.tato # 6 errors, on purpose
 ```
 
 ```
@@ -125,9 +149,8 @@ in tato: event sum types with exhaustive `match`, an order `machine` and an inde
 catch it and `tato fix` repair the safe part. See [examples/nuthatch/README.md](examples/nuthatch/README.md).
 
 ```sh
-cargo build --release
-./target/release/tato run  examples/nuthatch/indexer.tato
-./target/release/tato check --json examples/nuthatch/broken_demo.tato
+tato run  examples/nuthatch/indexer.tato
+tato check --json examples/nuthatch/broken_demo.tato
 ```
 
 ## Commands

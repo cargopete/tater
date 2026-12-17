@@ -155,7 +155,7 @@ fn repo_readme_quickstart_tells_the_truth() {
     tato(&dir, &["new", "hello-tot"]);
     let project = dir.join("hello-tot");
     let steps = documented(quickstart);
-    assert_eq!(steps.len(), 2);
+    assert_eq!(steps.len(), 3);
     steps.iter().for_each(|s| assert_documented(&project, s));
 
     let main = project.join("main.tato");
@@ -165,5 +165,7 @@ fn repo_readme_quickstart_tells_the_truth() {
     let (_, fix, _) = tato(&project, &["fix", "main.tato"]);
     let transcript = format!("```\n$ tato check main.tato\n{check}\n$ tato fix main.tato\n{fix}```\n");
     assert!(quickstart.contains(&transcript), "the README should show:\n{transcript}");
+    assert_eq!(fs::read_to_string(&main).unwrap(), original);
+    steps.iter().for_each(|s| assert_documented(&project, s));
     fs::remove_dir_all(dir).unwrap();
 }
