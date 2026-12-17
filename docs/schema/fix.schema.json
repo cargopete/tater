@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cargopete/tato/schema/v1/fix.schema.json",
+  "title": "One line of tato fix --json",
+  "oneOf": [
+    { "$ref": "check.schema.json" },
+    {
+      "type": "object",
+      "required": ["applied"],
+      "properties": {
+        "applied": {
+          "type": "object",
+          "required": ["code", "title", "applicability", "at"],
+          "properties": {
+            "code": { "type": "string" },
+            "title": { "type": "string" },
+            "applicability": { "$ref": "diagnostic.schema.json#/$defs/applicability" },
+            "at": {
+              "type": "object",
+              "required": ["line", "col"],
+              "properties": {
+                "line": { "type": "integer", "minimum": 1 },
+                "col": { "type": "integer", "minimum": 1 }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
