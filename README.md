@@ -402,3 +402,18 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+### Text blocks
+
+Start each line with `#|` for multi-line `Text`:
+
+```tato
+fn instructions() -> Text {
+  #|Sort support tickets.
+  #|Reply with billing, access or other.
+}
+```
+
+Consecutive prefixed lines join with newlines, without a trailing newline. Indentation before `#|` is ignored;
+spaces after it are preserved. An empty `#|` line adds an empty line; an unprefixed blank line ends the block.
+Quotes, braces, backslashes and `//` are plain text. Text blocks are literals wherever quoted text is accepted.

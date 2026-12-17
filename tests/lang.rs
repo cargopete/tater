@@ -390,3 +390,23 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+#[test]
+fn text_blocks_are_raw_text_literals() {
+    use tato::lexer::{lex, Tok};
+    let src = "  #|hello \"{世界}\" // raw\\n  \r\n\t#|\r\n #|last";
+    let tokens = lex(src).unwrap();
+    assert_eq!(tokens[0].tok, Tok::Str("hello \"{世界}\" // raw\\n  \n\nlast".into()));
+    assert_eq!(tokens[0].span.start, 2);
+    assert_eq!(tokens[0].span.end, src.len());
+    assert_eq!(tokens.len(), 2);
+    let tokens = lex("#|one\n\n#|two\n").unwrap();
+    assert_eq!(tokens[0].tok, Tok::Str("one".into()));
+    assert_eq!(tokens[1].tok, Tok::Str("two".into()));
+    assert_eq!(lex("#|").unwrap()[0].tok, Tok::Str(String::new()));
+
+    let src = "fn message() -> Text {\n #|hello\n #|world\n}\ntest \"block\" { assert(message() == \"hello\\nworld\") }";
+    let (items, diags) = check_source(src);
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(run_tests(src, &items.unwrap())[0].result.is_ok());
+}
