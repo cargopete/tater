@@ -579,6 +579,10 @@ impl<'a> Checker<'a> {
             let a = known(self, &n.from, Some(n.span));
             known(self, &n.to, Some(n.span)) && a
         });
+        m2.always.retain(|n| {
+            let a = known(self, &n.from, Some(n.span));
+            known(self, &n.to, Some(n.span)) && a
+        });
         let (whole, m) = (m, &m2);
         let finals: BTreeSet<&str> = m.finals.iter().map(|f| f.0.as_str()).collect();
         let mut seen: HashMap<(&str, &str), Span> = HashMap::new();
@@ -638,6 +642,48 @@ impl<'a> Checker<'a> {
                 let d = Diag::error("E0505", n.span, msg, self.never_broken(whole, &places, &path));
                 work += 8 * path.len();
                 self.diags.push(d.note("the path starts with this transition", path[0].span));
+            }
+        }
+        // Liveness. These only say that a way out exists, not that anyone takes it.
+        // With no final state reachable at all, the finals are E0501's to report.
+        if finals.iter().any(|f| *f == m.initial.0 || from_init.contains_key(f)) {
+            let trapped: Vec<&(String, Span)> = m
+                .states
+                .iter()
+                .filter(|(s, _)| (s == &m.initial.0 || from_init.contains_key(s.as_str())) && !finals.contains(s.as_str()))
+                // A state with nowhere to go at all is E0502's.
+                .filter(|(s, _)| reach.out.contains_key(s.as_str()) && !finals.iter().any(|f| reach.gets(s, f)))
+                .collect();
+            if let Some((first, sp)) = trapped.first() {
+                let names: Vec<String> = trapped.iter().map(|(s, _)| format!("`{}`", s)).collect();
+                let way = match reach.path(&m.initial.0, first) {
+                    Some(path) => format!("; {} {}", m.initial.0, path.iter().map(|t| format!("--{}--> {}", t.event, t.to.0)).collect::<Vec<_>>().join(" ")),
+                    None => String::new(),
+                };
+                let msg = format!(
+                    "machine `{}` has {} that can never reach a final state: {}{}",
+                    m.name,
+                    if trapped.len() == 1 { "a state" } else { "states" },
+                    names.join(", "),
+                    way
+                );
+                let fixes = trapped.iter().flat_map(|(s, _)| self.way_back(whole, &places, s, &m.finals[0].0, None, *sp)).collect();
+                self.err("E0507", *sp, msg, fixes);
+                work += 8 * trapped.len();
+            }
+        }
+        for n in &m.always {
+            // The states `A` gets to, A included, that have lost the way to `B`: the nearest one is the one to show.
+            let from = reach.from(&n.from.0);
+            let lost = m.states.iter().map(|(s, _)| s.as_str()).filter(|s| (*s == n.from.0 || from.contains_key(s)) && !reach.gets(s, &n.to.0));
+            let nearest = lost.map(|s| (if s == n.from.0 { vec![] } else { reach.path(&n.from.0, s).unwrap() }, s)).min_by_key(|(p, _)| p.len());
+            if let Some((path, s)) = nearest {
+                let steps: Vec<String> = path.iter().map(|t| format!("--{}--> {}", t.event, t.to.0)).collect();
+                let way = if steps.is_empty() { n.from.0.clone() } else { format!("{} {}", n.from.0, steps.join(" ")) };
+                let msg = format!("`always {} ~> {}` is violated: `{}` can no longer reach `{}`, by the path {}", n.from.0, n.to.0, s, n.to.0, way);
+                work += 8 * (path.len() + 1);
+                let fixes = self.way_back(whole, &places, s, &n.to.0, path.last().copied(), n.span);
+                self.err("E0508", n.span, msg, fixes);
             }
         }
         self.work.set(self.work.get() + work + 8 * reach.work());

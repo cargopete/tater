@@ -249,6 +249,7 @@ impl Parser<'_> {
         let finals = self.ulist()?;
         let mut trans = vec![];
         let mut nevers = vec![];
+        let mut always = vec![];
         loop {
             if self.is_kw("on") {
                 let s = self.bump().span;
@@ -266,6 +267,13 @@ impl Parser<'_> {
                 let to = self.uident()?;
                 let span = s.to(to.1);
                 nevers.push(Never { from, to, span });
+            } else if self.is_kw("always") {
+                let s = self.bump().span;
+                let from = self.uident()?;
+                self.expect_p("~>")?;
+                let to = self.uident()?;
+                let span = s.to(to.1);
+                always.push(Never { from, to, span });
             } else {
                 break;
             }
@@ -274,7 +282,7 @@ impl Parser<'_> {
             return self.err(Want::Line);
         }
         self.bump();
-        Ok(Machine { name, name_span, states, initial, finals, trans, nevers, doc })
+        Ok(Machine { name, name_span, states, initial, finals, trans, nevers, always, doc })
     }
 
     fn rule(&mut self, doc: Vec<String>) -> PResult<Rule> {

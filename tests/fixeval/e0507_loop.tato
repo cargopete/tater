@@ -1,0 +1,9 @@
+machine Job {
+  states Queued, Running, Retrying, Done
+  initial Queued
+  final Done
+  on start: Queued -> Running
+  on fail: Running -> Retrying
+  on retry: Retrying -> Running
+  on skip: Queued -> Done
+}

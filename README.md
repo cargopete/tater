@@ -255,7 +255,10 @@ Lists are processed by recursion over an index with `list.get`; see
 `Draft` in patterns) and one function per event. The checker rejects unreachable
 states (E0501), stuck non-final states (E0502), transitions out of final states (E0503),
 duplicate `(state, event)` pairs (E0504), violated `never A ~> B` properties with the
-offending path printed (E0505), and unknown states (E0506).
+offending path printed (E0505), and unknown states (E0506). Two liveness checks use the same
+search: with `final` states, every reachable state must be able to reach one (E0507, a loop with no
+way out), and `always A ~> B` says that wherever you go from `A`, `B` can still be reached (E0508).
+They prove that a way out exists, not that anyone takes it.
 
 **Tools** are functions declared with `tool` instead of `fn`. Inside tato they are ordinary
 functions; they are also exported across a JSON boundary, with a schema derived from their types.
