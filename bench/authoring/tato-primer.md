@@ -63,7 +63,7 @@ fn promote(track: Track, title: Text) -> Result<Track, Text> {
   `Err(e)`, `_`. No literals, nested patterns, guards or `|`. Arms are separated by commas, also after a
   `{ ... }` arm, and must cover every variant. To look at two values, put a `match` inside an arm. Branch
   on `Int`, `Bool` and `Text` with `if`. A record literal in an `if` or `match` head needs parentheses.
-- **Operators.** `+ - * /` on `Int`, where `/` rounds toward zero. There is no `%`: write `n - n / k * k`.
+- **Operators.** `+ - * / %` on `Int`, where `/` rounds toward zero and `%` takes the sign of the left operand.
   `+` joins `Text`. `< <= > >=` compare `Int` only. `==` and `!=` compare any two values of one type,
   including lists and records. `&& || !` stop early. `r?` gives the `Ok` value or returns the `Err` from
   the function, whose error type must be the same.

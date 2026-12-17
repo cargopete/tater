@@ -1,0 +1,1 @@
+fn even(n: Int) -> Bool { rem(n, 2) == 0 }

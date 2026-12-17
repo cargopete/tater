@@ -11,8 +11,32 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text", "math"];
+const HOST: &[&str] = &[
+    "io.print",
+    "net.post",
+    "time.now",
+    "list.len",
+    "list.get",
+    "list.push",
+    "text.from_int",
+    "text.len",
+    "math.abs",
+    "math.min",
+    "math.max",
+    "math.clamp",
+    "math.pow",
+    "math.gcd",
+    "math.lcm",
+    "math.checked_add",
+    "math.checked_sub",
+    "math.checked_mul",
+    "math.checked_div",
+    "math.checked_rem",
+    "math.checked_pow",
+    "math.checked_abs",
+    "math.checked_lcm",
+];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -797,7 +821,7 @@ impl<'a> Checker<'a> {
                         self.expect_op(&rt, &Ty::Text, r, "`+` on Text", cx);
                         Ty::Text
                     }
-                    Add | Sub | Mul | Div => {
+                    Add | Sub | Mul | Div | Rem => {
                         self.expect_op(&lt, &Ty::Int, l, &format!("`{}`", op.as_str()), cx);
                         self.expect_op(&rt, &Ty::Int, r, &format!("`{}`", op.as_str()), cx);
                         Ty::Int
@@ -1065,6 +1089,12 @@ impl<'a> Checker<'a> {
             }
             "text.from_int" => (vec![Ty::Int], Ty::Text, None),
             "text.len" => (vec![Ty::Text], Ty::Int, None),
+            "math.abs" => (vec![Ty::Int], Ty::Int, None),
+            "math.min" | "math.max" | "math.pow" | "math.gcd" | "math.lcm" => (vec![Ty::Int, Ty::Int], Ty::Int, None),
+            "math.clamp" => (vec![Ty::Int, Ty::Int, Ty::Int], Ty::Int, None),
+            "math.checked_abs" => (vec![Ty::Int], Ty::Result(Box::new(Ty::Int), Box::new(Ty::Text)), None),
+            "math.checked_add" | "math.checked_sub" | "math.checked_mul" | "math.checked_div" | "math.checked_rem" | "math.checked_pow"
+            | "math.checked_lcm" => (vec![Ty::Int, Ty::Int], Ty::Result(Box::new(Ty::Int), Box::new(Ty::Text)), None),
             _ => {
                 let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();
                 let msg = format!("unknown host binding `{}`; available: {}", full, HOST.join(", "));

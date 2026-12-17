@@ -110,7 +110,9 @@ pub enum Kind {
     Not(Box<Expr>),
     Neg(Box<Expr>, TrapId),
     Arith(Arith, Box<Expr>, Box<Expr>, TrapId),
+    /// `/`, or `%` when `rem`.
     Div {
+        rem: bool,
         l: Box<Expr>,
         r: Box<Expr>,
         zero: TrapId,

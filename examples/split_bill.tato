@@ -1,0 +1,33 @@
+/// What each of `people` pays, rounded down, and how many cents are left over.
+type Split = { each: Int, left: Int }
+
+/// Split `total` cents between `people`. Fails with Err instead of stopping the program.
+fn split(total: Int, people: Int) -> Result<Split, Text> {
+  let each = math.checked_div(total, people)?;
+  let left = math.checked_rem(total, people)?;
+  Ok(Split { each: each, left: left })
+}
+
+fn tip(total: Int, percent: Int) -> Int {
+  math.min(math.max(total * percent / 100, 100), 5000)
+}
+
+test "a bill splits with a remainder" {
+  assert(split(1000, 3) == Ok(Split { each: 333, left: 1 }))
+}
+
+test "nobody to split between is an error, not a crash" {
+  assert(is_err(split(1000, 0)))
+}
+
+test "the tip stays between one and fifty dollars" {
+  assert(tip(200, 10) == 100);
+  assert(tip(10000, 15) == 1500);
+  assert(tip(1000000, 20) == 5000)
+}
+
+fn main() -> Result<Unit, Text> uses {io} {
+  let s = split(1000, 3)?;
+  io.print("each pays " + text.from_int(s.each) + ", " + text.from_int(s.left) + " left over");
+  Ok(())
+}
