@@ -1,0 +1,38 @@
+[
+  {
+    "task": "refund",
+    "prompt": "Expose a refund tool for nonnegative amounts in cents and age in days. After day 30 return expired. Reject exhausted balances, otherwise quote the remaining cents.",
+    "rounds": [
+      {"seen": ["E0701", "E0201"], "before": "tool refund", "after": "/// Quote the refundable balance in cents within 30 days.\ntool refund"},
+      {"seen": ["E0201"], "before": "paid - returned", "after": "Ok(paid - returned)"}
+    ]
+  },
+  {
+    "task": "review",
+    "prompt": "Model submission, revision, approval and withdrawal of a draft. Make publication and withdrawal terminal. Prove with never that withdrawn work cannot reach publication.",
+    "rounds": [
+      {"seen": ["E0503", "E0505"], "before": "  on approve: Withdrawn -> Published\n  never", "after": "  never"}
+    ]
+  },
+  {
+    "task": "receipt",
+    "prompt": "Format a receipt as order ID: N cents, including free orders. Keep formatting pure and provide a separate printer.",
+    "rounds": [
+      {"seen": ["E0301"], "before": "-> Unit {", "after": "-> Unit uses {io} {", "safe": true}
+    ]
+  },
+  {
+    "task": "dispatch",
+    "prompt": "Route security incidents and outages affecting at least 100 users to page, smaller outages to queue and questions to support. Match every incident type explicitly.",
+    "rounds": [
+      {"seen": ["E0204"], "before": "    Question =>", "after": "    Security => \"page\",\n    Question =>"}
+    ]
+  },
+  {
+    "task": "shipping",
+    "prompt": "Quote postage for positive gram weights. Charge 300 cents for the first 500 g, 100 per additional started 500 g and 250 extra for express.",
+    "rounds": [
+      {"seen": ["E0405"], "before": "p.grams / 500", "after": "(p.grams - 1) / 500"}
+    ]
+  }
+]

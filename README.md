@@ -378,6 +378,8 @@ The speed is the front end's: nothing here generates code, and tato's checker ha
 Models get tato right about as often, with a one-page guide in the prompt, but spend 1.5 to 2.9 times the output
 tokens on it, and most of the extra is reasoning rather than code ([#22](https://github.com/cargopete/tato/issues/22)).
 
+See [five offline authoring exercises](examples/agents/) for prompts, compiler feedback, edits and acceptance tests.
+
 ## Layout
 
 ```

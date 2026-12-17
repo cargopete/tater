@@ -1,0 +1,15 @@
+fn receipt(id: Int, cents: Int) -> Text {
+  "order " + text.from_int(id) + ": " + text.from_int(cents) + " cents"
+}
+
+fn emit(id: Int, cents: Int) -> Unit uses {io} {
+  io.print(receipt(id, cents))
+}
+
+test "free order" {
+  assert(receipt(7, 0) == "order 7: 0 cents")
+}
+test "print a paid receipt" {
+  assert(receipt(12, 340) == "order 12: 340 cents");
+  emit(12, 340)
+}

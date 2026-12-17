@@ -1,0 +1,19 @@
+type Parcel = { grams: Int, express: Bool }
+
+fn postage(p: Parcel) -> Int
+  requires p.grams > 0
+  ensures result >= 300
+{
+  let blocks = (p.grams - 1) / 500;
+  let surcharge = if p.express { 250 } else { 0 };
+  300 + blocks * 100 + surcharge
+}
+
+test "base price includes first half kilo" {
+  assert(postage(Parcel { grams: 1, express: false }) == 300);
+  assert(postage(Parcel { grams: 500, express: false }) == 300)
+}
+test "round extra weight up before express fee" {
+  assert(postage(Parcel { grams: 501, express: true }) == 650);
+  assert(postage(Parcel { grams: 1001, express: false }) == 500)
+}
