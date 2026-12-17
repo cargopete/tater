@@ -23,6 +23,7 @@ cranelift-jit = { version = "0.138", optional = true }
 cranelift-module = { version = "0.138", optional = true }
 cranelift-native = { version = "0.138", optional = true }
 crossbeam-deque = { version = "0.8", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [[bin]]
 name = "tato"

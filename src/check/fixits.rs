@@ -684,7 +684,14 @@ impl Checker<'_> {
         }
         if t.args.is_empty() {
             let mut inner = vec!["Int", "Text", "Bool"];
-            inner.extend(names.keys().map(String::as_str).filter(|n| self.records.contains_key(*n) || self.sums.contains_key(*n)).take(4));
+            inner.extend(
+                names
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|n| self.records.contains_key(*n) || self.sums.contains_key(*n))
+                    .filter(|n| !crate::http::types().iter().any(|it| matches!(it, Item::Type(t) if t.name == *n)))
+                    .take(4),
+            );
             let second = if want == 2 { ", Text" } else { "" };
             let fix = |n: &str| Fix::suggested(format!("write `{}<{}{}>`", t.name, n, second), vec![Edit::insert(t.span.end, format!("<{}{}>", n, second))]);
             return inner.into_iter().map(fix).collect();

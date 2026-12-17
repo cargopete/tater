@@ -11,8 +11,21 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const HOST_NS: &[&str] = &["io", "net", "http", "time", "list", "text"];
+const HOST: &[&str] = &[
+    "io.print",
+    "net.post",
+    "http.request",
+    "http.get",
+    "http.post",
+    "http.post_json",
+    "time.now",
+    "list.len",
+    "list.get",
+    "list.push",
+    "text.from_int",
+    "text.len",
+];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -175,7 +188,7 @@ impl<'a> Checker<'a> {
         for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
             type_names.insert(b.to_string(), Span::default());
         }
-        for it in items {
+        for it in crate::http::types().iter().chain(items) {
             let (n, s) = match it {
                 Item::Type(t) => (&t.name, t.name_span),
                 Item::Machine(m) => (&m.name, m.name_span),
@@ -192,7 +205,7 @@ impl<'a> Checker<'a> {
             variant_spans.insert(b.to_string(), Span::default());
         }
         // 2. resolve type bodies
-        for it in items {
+        for it in crate::http::types().iter().chain(items) {
             match it {
                 Item::Type(t) => match &t.body {
                     TypeBody::Record(fs) => {
@@ -282,12 +295,14 @@ impl<'a> Checker<'a> {
                     }
                     let calls = self.check_fn(f);
                     let mut callees = vec![];
-                    let mut host = BTreeSet::new();
+                    let mut host = BTreeMap::new();
                     for c in &calls {
                         if c.user {
                             callees.push(c.callee.clone());
                         } else {
-                            host.extend(c.effects.iter().cloned());
+                            for effect in &c.effects {
+                                host.entry(effect.clone()).or_insert_with(|| c.callee.clone());
+                            }
                         }
                     }
                     let declared: BTreeSet<String> = f.declared_effects().into_iter().collect();
@@ -1042,6 +1057,15 @@ impl<'a> Checker<'a> {
         let (want, ret, effect): (Vec<Ty>, Ty, Option<&str>) = match full.as_str() {
             "io.print" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
             "net.post" => (vec![Ty::Text, Ty::Unknown], Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)), Some("net")),
+            "http.request" | "http.get" | "http.post" | "http.post_json" => {
+                let params = match member {
+                    "request" => vec![Ty::Named("HttpRequest".into())],
+                    "get" => vec![Ty::Text],
+                    "post" => vec![Ty::Text, Ty::Text],
+                    _ => vec![Ty::Text, Ty::Unknown],
+                };
+                (params, Ty::Result(Box::new(Ty::Named("HttpResponse".into())), Box::new(Ty::Named("HttpError".into()))), Some("net"))
+            }
             "time.now" => (vec![], Ty::Int, Some("time")),
             "list.len" => (vec![Ty::List(u())], Ty::Int, None),
             "list.get" | "list.push" => {
@@ -1176,11 +1200,11 @@ impl<'a> Checker<'a> {
 /// Names in scope, innermost last.
 type Env = Vec<(String, Ty)>;
 
-type Graph = BTreeMap<String, (Vec<String>, BTreeSet<String>, BTreeSet<String>)>;
+type Graph = BTreeMap<String, (Vec<String>, BTreeMap<String, String>, BTreeSet<String>)>;
 
 /// eff(f) = declared(f) ∪ host(f) ∪ ⋃ eff(callee), to a fixpoint.
 fn transitive_effects(graph: &Graph) -> BTreeMap<String, BTreeSet<String>> {
-    let mut eff: BTreeMap<String, BTreeSet<String>> = graph.iter().map(|(k, (_, h, d))| (k.clone(), h.union(d).cloned().collect())).collect();
+    let mut eff: BTreeMap<String, BTreeSet<String>> = graph.iter().map(|(k, (_, h, d))| (k.clone(), h.keys().chain(d).cloned().collect())).collect();
     loop {
         let mut changed = false;
         for (k, (callees, _, _)) in graph {
@@ -1203,19 +1227,14 @@ fn transitive_effects(graph: &Graph) -> BTreeMap<String, BTreeSet<String>> {
 
 /// Explains where effect `e` of `f` comes from, e.g. "via `a` -> `b` -> `net.post`".
 fn effect_chain(graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>, f: &str, e: &str) -> String {
-    let host_fn = |e: &str| match e {
-        "io" => "io.print",
-        "net" => "net.post",
-        _ => "time.now",
-    };
     let mut chain: Vec<String> = vec![];
     let mut cur = f.to_string();
     let mut seen = BTreeSet::new();
     loop {
         seen.insert(cur.clone());
         let (callees, host, _) = &graph[&cur];
-        if host.contains(e) {
-            chain.push(format!("`{}`", host_fn(e)));
+        if let Some(binding) = host.get(e) {
+            chain.push(format!("`{}`", binding));
             break;
         }
         match callees.iter().find(|c| !seen.contains(*c) && eff.get(*c).is_some_and(|s| s.contains(e))) {
@@ -1228,7 +1247,7 @@ fn effect_chain(graph: &Graph, eff: &BTreeMap<String, BTreeSet<String>>, f: &str
     }
     if chain.is_empty() {
         "declared in its `uses` clause".to_string()
-    } else if chain.len() == 1 && chain[0] == format!("`{}`", host_fn(e)) {
+    } else if chain.len() == 1 && graph[f].1.contains_key(e) {
         format!("directly, via {}", chain[0])
     } else {
         format!("transitively, via {}", chain.join(" -> "))
