@@ -24,6 +24,9 @@ interpreter, in one Rust crate (deps: `serde`, `serde_json`).
 Inspired by the ideas of Lauren Tan, in particular that the language you
 choose is a form of agent harness. tato is an independent project, with no affiliation.
 
+Agents: run `tato guide` before writing your first program. It works offline and matches
+the installed compiler; `tato guide <topic>` prints one section.
+
 ## Quickstart
 
 macOS or Linux, on arm64 or x86_64:
