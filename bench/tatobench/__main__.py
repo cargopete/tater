@@ -6,7 +6,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import authoring, compile_suite, host, report, spawn, startup
+from . import authoring, compile_suite, host, report, spawn, startup, tokens
 from .toolchains import LANGS, MissingTool, Tools
 
 SUITES = ("compile", "startup", "spawn", "authoring")
@@ -78,6 +78,9 @@ def main() -> int:
     p.add_argument("--lang", nargs="+", choices=LANGS)
     p.add_argument("command", nargs="+", help="after `--`: a command that reads a prompt on stdin and prints the reply")
     p.set_defaults(do=record)
+
+    p = commands.add_parser("tokens", help="count tokens of the reference solutions, per task and language; needs no tools")
+    p.set_defaults(do=lambda a: print(tokens.render(tokens.measure()), end=""))
 
     p = commands.add_parser("report", help="render a results file as markdown again")
     p.add_argument("file", type=Path)

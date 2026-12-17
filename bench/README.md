@@ -37,6 +37,20 @@ tools, no compiler output, no retry. The reply is compiled as written, then comp
 tests appended. Every task has a reference solution in all four languages that has to pass the same gate,
 so a failure belongs to the program and not to the task.
 
+## Tokens per program
+
+```sh
+.venv/bin/python -m tatobench tokens   # needs no tools; install `tiktoken` in the venv to add real vocabularies
+```
+
+Counts tokens in the reference solution of every task, per language, with `pieces` (a dependency-free lower bound, GPT-style
+pre-tokenizer) and, when `tiktoken` imports, `o200k_base` and `cl100k_base`. No Claude count: that tokenizer is not public.
+[Latest run](results/2026-12-17-tokens.md), 40 tasks, `o200k_base`: tato 13,300 tokens, Python 6,294, TypeScript 7,418, Rust 7,463.
+tato is cheaper than Python on 1 task of 40, than TypeScript on 4, than Rust on 3. **The target (fewer tokens than all three) is not met.**
+The cost is program length, not punctuation: there is no sort, loop or indexing, so solutions are recursive with an index
+parameter and `list.get` plus `match`. That is a library gap, not a syntax one, so no syntax was changed for tokens.
+These are the reference solutions written by this project, not model output, and one author's style.
+
 ## Read this before quoting a number
 
 - **This compares front ends.** No checker here generates code, and tato's has less to do than the others: no
