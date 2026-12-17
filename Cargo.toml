@@ -67,3 +67,7 @@ required-features = ["jit"]
 name = "tots"
 harness = false
 required-features = ["jit", "tots"]
+
+[[bench]]
+name = "compile"
+harness = false
