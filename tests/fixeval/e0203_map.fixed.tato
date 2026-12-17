@@ -1,2 +1,1 @@
-fn size(m: List<Entry>) -> Int { 0 }
-type Entry = { key: Text, value: Int }
+fn size(m: Map<Text, Int>) -> Int { 0 }

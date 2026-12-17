@@ -2,9 +2,10 @@
 
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
-use std::collections::HashMap;
+pub(crate) mod collections;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Value {
     Int(i64),
     Bool(bool),
@@ -13,6 +14,8 @@ pub enum Value {
     Record(String, Vec<(String, Value)>),
     Variant(String, Vec<Value>),
     List(Vec<Value>),
+    Map(BTreeMap<Value, Value>),
+    Set(BTreeSet<Value>),
 }
 
 impl std::fmt::Display for Value {
@@ -34,6 +37,8 @@ impl std::fmt::Display for Value {
                     write!(f, "{}({})", n, parts.join(", "))
                 }
             }
+            Value::Map(m) => write!(f, "Map {{ {} }}", m.iter().map(|(k, v)| format!("{}: {}", k.debug(), v.debug())).collect::<Vec<_>>().join(", ")),
+            Value::Set(s) => write!(f, "Set {{ {} }}", s.iter().map(Value::debug).collect::<Vec<_>>().join(", ")),
             Value::List(items) => {
                 let parts: Vec<String> = items.iter().map(|v| v.debug()).collect();
                 write!(f, "[{}]", parts.join(", "))
@@ -418,6 +423,7 @@ impl<'a> Interp<'a> {
                     _ => return Err(fail("E0406", e.span, "bad list.push")),
                 }
             }
+            ("map" | "set" | "list", _) => return collections::call(e.span, ns, member, vals),
             ("text", "from_int") => Value::Text(vals[0].to_string()),
             ("text", "len") => match &vals[0] {
                 Value::Text(s) => Value::Int(s.chars().count() as i64),

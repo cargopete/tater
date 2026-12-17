@@ -1,1 +1,1 @@
-fn size(m: Map<Text, Int>) -> Int { 0 }
+fn size(m: Dict<Text, Int>) -> Int { 0 }

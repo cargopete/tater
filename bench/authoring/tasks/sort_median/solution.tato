@@ -1,25 +1,7 @@
-fn insert_from(sorted: List<Int>, x: Int, i: Int, placed: Bool, done: List<Int>) -> List<Int> {
-  match list.get(sorted, i) {
-    Some(y) => if !placed && x < y {
-      insert_from(sorted, x, i, true, list.push(done, x))
-    } else {
-      insert_from(sorted, x, i + 1, placed, list.push(done, y))
-    },
-    None => if placed { done } else { list.push(done, x) }
-  }
-}
-
-fn sort_from(xs: List<Int>, i: Int, done: List<Int>) -> List<Int> {
-  match list.get(xs, i) {
-    Some(x) => sort_from(xs, i + 1, insert_from(done, x, 0, false, [])),
-    None => done
-  }
-}
-
-fn sorted_ints(xs: List<Int>) -> List<Int> {
-  sort_from(xs, 0, [])
+fn ascending(xs: List<Int>) -> List<Int> {
+  list.sort(xs)
 }
 
 fn median(xs: List<Int>) -> Option<Int> {
-  list.get(sorted_ints(xs), (list.len(xs) - 1) / 2)
+  list.get(ascending(xs), (list.len(xs) - 1) / 2)
 }

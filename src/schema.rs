@@ -42,6 +42,17 @@ impl<'a> Types<'a> {
             "Bool" => json!({"type": "boolean"}),
             "Text" => json!({"type": "string"}),
             "Unit" => json!({"type": "null"}),
+            "Map" => {
+                let mut schema = json!({"type":"object","additionalProperties":self.schema(&t.args[1],defs)});
+                if t.args[0].name == "Int" {
+                    schema["propertyNames"] = json!({"pattern":"^(0|-?[1-9][0-9]*)$"});
+                }
+                schema
+            }
+            "Set" => json!({"type":"array","uniqueItems":true,"items":self.schema(&t.args[0],defs)}),
+            "Pair" => {
+                json!({"type":"object","properties":{"key":self.schema(&t.args[0],defs),"value":self.schema(&t.args[1],defs)},"required":["key","value"],"additionalProperties":false})
+            }
             "List" => json!({"type": "array", "items": self.schema(&t.args[0], defs)}),
             "Option" => json!({"anyOf": [self.schema(&t.args[0], defs), {"type": "null"}]}),
             "Result" => json!({"oneOf": [tagged("Ok", self.schema(&t.args[0], defs)), tagged("Err", self.schema(&t.args[1], defs))]}),
@@ -143,6 +154,38 @@ impl<'a> Types<'a> {
             "Text" => j.as_str().map(|s| Value::Text(s.to_string())).map_or_else(|| bad("Text"), Ok),
             "Unit" if j.is_null() => Ok(Value::Unit),
             "Unit" => bad("null"),
+            "Map" => {
+                let Some(obj) = j.as_object() else { return bad("a map object") };
+                let mut m = BTreeMap::new();
+                for (k, v) in obj {
+                    let key = if t.args[0].name == "Int" {
+                        let i =
+                            k.parse::<i64>().ok().filter(|i| i.to_string() == *k).ok_or_else(|| format!("at `{path}.{k}`: expected a canonical Int key"))?;
+                        Value::Int(i)
+                    } else {
+                        Value::Text(k.clone())
+                    };
+                    m.insert(key, self.decode(&t.args[1], v, &format!("{path}.{k}"))?);
+                }
+                Ok(Value::Map(m))
+            }
+            "Pair" => match (j.as_object(), j.get("key"), j.get("value")) {
+                (Some(obj), Some(k), Some(v)) if obj.len() == 2 => Ok(crate::interp::collections::pair(
+                    self.decode(&t.args[0], k, &format!("{path}.key"))?,
+                    self.decode(&t.args[1], v, &format!("{path}.value"))?,
+                )),
+                _ => bad("a pair with key and value"),
+            },
+            "Set" => {
+                let Some(xs) = j.as_array() else { return bad("an array") };
+                let mut set = std::collections::BTreeSet::new();
+                for (i, x) in xs.iter().enumerate() {
+                    if !set.insert(self.decode(&t.args[0], x, &format!("{path}[{i}]"))?) {
+                        return Err(format!("at `{path}[{i}]`: duplicate set element"));
+                    }
+                }
+                Ok(Value::Set(set))
+            }
             "List" => match j.as_array() {
                 Some(xs) => {
                     xs.iter().enumerate().map(|(i, x)| self.decode(&t.args[0], x, &format!("{}[{}]", path, i))).collect::<Result<_, _>>().map(Value::List)
@@ -221,6 +264,8 @@ pub fn encode(v: &Value) -> Json {
         Value::Bool(b) => json!(b),
         Value::Text(s) => json!(s),
         Value::Unit => Json::Null,
+        Value::Map(m) => Json::Object(m.iter().map(|(k, v)| (k.to_string(), encode(v))).collect()),
+        Value::Set(s) => Json::Array(s.iter().map(encode).collect()),
         Value::List(xs) => Json::Array(xs.iter().map(encode).collect()),
         Value::Record(_, fs) => Json::Object(fs.iter().map(|(k, v)| (k.clone(), encode(v))).collect()),
         Value::Variant(n, args) => match (n.as_str(), args.as_slice()) {

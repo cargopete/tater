@@ -75,6 +75,9 @@ fn written(t: &Ty) -> String {
             Ty::Unknown | Ty::Never => Ty::Int,
             Ty::Option(t) => Ty::Option(Box::new(fill(t))),
             Ty::List(t) => Ty::List(Box::new(fill(t))),
+            Ty::Set(t) => Ty::Set(Box::new(fill(t))),
+            Ty::Pair(k, v) => Ty::Pair(Box::new(fill(k)), Box::new(fill(v))),
+            Ty::Map(k, v) => Ty::Map(Box::new(fill(k)), Box::new(fill(v))),
             Ty::Result(a, b) => Ty::Result(Box::new(fill(a)), Box::new(if **b == Ty::Unknown { Ty::Text } else { fill(b) })),
             t => t.clone(),
         }
@@ -654,19 +657,14 @@ impl Checker<'_> {
             v.push(Fix::suggested(format!("write `{}`", a), vec![Edit::replace(name, format!("{}{}", a, args))]));
         }
         v.extend(renames(name, self.near(&t.name, names.keys().map(String::as_str))));
-        if let ([a, b], Some((list, item, first, second))) = (
-            t.args.as_slice(),
-            match t.name.to_ascii_lowercase().as_str() {
-                "map" | "dict" | "dictionary" | "hashmap" | "btreemap" | "hash" | "table" => Some((true, "Entry", "key", "value")),
-                "pair" | "tuple" | "tuple2" => Some((false, "Pair", "first", "second")),
+        if t.args.len() == 2 {
+            let builtin = match t.name.to_ascii_lowercase().as_str() {
+                "map" | "dict" | "dictionary" | "hashmap" | "btreemap" | "hash" | "table" => Some("Map"),
+                "pair" | "tuple" | "tuple2" => Some("Pair"),
                 _ => None,
-            },
-        ) {
-            if !names.contains_key(item) && !self.variant_of.contains_key(item) {
-                let (whole, new) = (self.slice(t.span), if list { format!("List<{}>", item) } else { item.to_string() });
-                let mut edits: Vec<Edit> = self.src.match_indices(whole).map(|(i, _)| Edit::replace(Span::new(i, i + whole.len()), new.clone())).collect();
-                edits.push(self.append(format!("type {} = {{ {}: {}, {}: {} }}", item, first, self.slice(a.span), second, self.slice(b.span))));
-                v.push(Fix::suggested(if list { "make it a list of records: there are no maps" } else { "make it a record" }, edits));
+            };
+            if let Some(n) = builtin {
+                v.insert(0, Fix::suggested(format!("write `{n}`"), vec![Edit::replace(name, n)]));
             }
         }
         // `T` and `Any` have no counterpart, but the nearest thing to a fresh type is a fresh type.
@@ -689,7 +687,7 @@ impl Checker<'_> {
             let fix = |n: &str| Fix::suggested(format!("write `{}<{}{}>`", t.name, n, second), vec![Edit::insert(t.span.end, format!("<{}{}>", n, second))]);
             return inner.into_iter().map(fix).collect();
         }
-        vec![Fix::suggested("add `Text` as the error type", vec![Edit::insert(t.span.end - 1, ", Text")])]
+        vec![Fix::suggested("add `Text` as the second type", vec![Edit::insert(t.span.end - 1, ", Text")])]
     }
     /// `Name { .. }`, where `Name` is not a record.
     pub(super) fn not_a_record(&self, e: &Expr, n: &str, fields: &[(String, Expr)], ts: &[Ty]) -> Vec<Fix> {

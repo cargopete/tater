@@ -1,6 +1,7 @@
 //! Static checker: types (E02xx), effects (E03xx), contracts (E04xx),
 //! machines (E05xx) and rules (E06xx).
 
+mod collections;
 mod fixits;
 
 use crate::ast::*;
@@ -11,8 +12,54 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "map", "set", "text"];
+const HOST: &[&str] = &[
+    "io.print",
+    "net.post",
+    "time.now",
+    "list.len",
+    "list.get",
+    "list.push",
+    "text.from_int",
+    "text.len",
+    "list.concat",
+    "list.slice",
+    "list.set",
+    "list.reverse",
+    "list.sort",
+    "list.sort_by_key",
+    "list.contains",
+    "list.index_of",
+    "list.unique",
+    "list.take",
+    "list.drop",
+    "list.flatten",
+    "list.zip",
+    "list.enumerate",
+    "list.range",
+    "list.sum",
+    "list.min",
+    "list.max",
+    "map.empty",
+    "map.get",
+    "map.put",
+    "map.remove",
+    "map.has",
+    "map.keys",
+    "map.values",
+    "map.len",
+    "map.from_list",
+    "map.to_list",
+    "map.merge",
+    "set.empty",
+    "set.add",
+    "set.remove",
+    "set.has",
+    "set.union",
+    "set.intersect",
+    "set.difference",
+    "set.to_list",
+];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -29,6 +76,9 @@ pub enum Ty {
     Option(Box<Ty>),
     Result(Box<Ty>, Box<Ty>),
     List(Box<Ty>),
+    Set(Box<Ty>),
+    Map(Box<Ty>, Box<Ty>),
+    Pair(Box<Ty>, Box<Ty>),
     /// Inference hole from `None`, `Ok(_)`, `Err(_)`, `[]`, or an earlier error.
     Unknown,
     /// Type of `todo()`: never returns.
@@ -45,6 +95,9 @@ impl std::fmt::Display for Ty {
             Ty::Named(n) => write!(f, "{}", n),
             Ty::Option(t) => write!(f, "Option<{}>", t),
             Ty::Result(a, b) => write!(f, "Result<{}, {}>", a, b),
+            Ty::Set(t) => write!(f, "Set<{}>", t),
+            Ty::Map(k, v) => write!(f, "Map<{}, {}>", k, v),
+            Ty::Pair(k, v) => write!(f, "Pair<{}, {}>", k, v),
             Ty::List(t) => write!(f, "List<{}>", t),
             Ty::Unknown => write!(f, "_"),
             Ty::Never => write!(f, "Never"),
@@ -55,8 +108,10 @@ impl std::fmt::Display for Ty {
 pub fn compat(a: &Ty, b: &Ty) -> bool {
     match (a, b) {
         (Ty::Unknown, _) | (_, Ty::Unknown) | (Ty::Never, _) | (_, Ty::Never) => true,
-        (Ty::Option(x), Ty::Option(y)) | (Ty::List(x), Ty::List(y)) => compat(x, y),
+        (Ty::Set(x), Ty::Set(y)) | (Ty::Option(x), Ty::Option(y)) | (Ty::List(x), Ty::List(y)) => compat(x, y),
         (Ty::Result(a1, b1), Ty::Result(a2, b2)) => compat(a1, a2) && compat(b1, b2),
+        (Ty::Pair(a1, b1), Ty::Pair(a2, b2)) => compat(a1, a2) && compat(b1, b2),
+        (Ty::Map(a1, b1), Ty::Map(a2, b2)) => compat(a1, a2) && compat(b1, b2),
         _ => a == b,
     }
 }
@@ -67,7 +122,10 @@ fn join(a: &Ty, b: &Ty) -> Ty {
         (Ty::Unknown, x) | (x, Ty::Unknown) | (Ty::Never, x) | (x, Ty::Never) => x.clone(),
         (Ty::Option(x), Ty::Option(y)) => Ty::Option(Box::new(join(x, y))),
         (Ty::List(x), Ty::List(y)) => Ty::List(Box::new(join(x, y))),
+        (Ty::Set(x), Ty::Set(y)) => Ty::Set(Box::new(join(x, y))),
         (Ty::Result(a1, b1), Ty::Result(a2, b2)) => Ty::Result(Box::new(join(a1, a2)), Box::new(join(b1, b2))),
+        (Ty::Pair(a1, b1), Ty::Pair(a2, b2)) => Ty::Pair(Box::new(join(a1, a2)), Box::new(join(b1, b2))),
+        (Ty::Map(a1, b1), Ty::Map(a2, b2)) => Ty::Map(Box::new(join(a1, a2)), Box::new(join(b1, b2))),
         _ => a.clone(),
     }
 }
@@ -172,7 +230,7 @@ impl<'a> Checker<'a> {
     fn run(&mut self, items: &'a [Item]) {
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
-        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
+        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List", "Set", "Map", "Pair"] {
             type_names.insert(b.to_string(), Span::default());
         }
         for it in items {
@@ -362,11 +420,29 @@ impl<'a> Checker<'a> {
                 }
                 Ty::Option(Box::new(self.resolve(&t.args[0], names)))
             }
-            "List" => {
+            "List" | "Set" => {
                 if !arity(1, self) {
                     return Ty::Unknown;
                 }
-                Ty::List(Box::new(self.resolve(&t.args[0], names)))
+                let el = Box::new(self.resolve(&t.args[0], names));
+                if t.name == "Set" {
+                    Ty::Set(el)
+                } else {
+                    Ty::List(el)
+                }
+            }
+            "Map" | "Pair" => {
+                if !arity(2, self) {
+                    return Ty::Unknown;
+                }
+                let k = self.resolve(&t.args[0], names);
+                let v = Box::new(self.resolve(&t.args[1], names));
+                if t.name == "Pair" {
+                    Ty::Pair(Box::new(k), v)
+                } else {
+                    self.map_key(&k, t.args[0].span, Fix::suggested("use a Text key", vec![Edit::replace(t.args[0].span, "Text")]));
+                    Ty::Map(Box::new(k), v)
+                }
             }
             "Result" => {
                 if !arity(2, self) {
@@ -543,8 +619,8 @@ impl<'a> Checker<'a> {
     fn nested_option(&self, t: &Ty, seen: &mut BTreeSet<String>) -> Option<Ty> {
         match t {
             Ty::Option(inner) if matches!(**inner, Ty::Option(_) | Ty::Unit) => Some(t.clone()),
-            Ty::Option(x) | Ty::List(x) => self.nested_option(x, seen),
-            Ty::Result(a, b) => self.nested_option(a, seen).or_else(|| self.nested_option(b, seen)),
+            Ty::Set(x) | Ty::Option(x) | Ty::List(x) => self.nested_option(x, seen),
+            Ty::Map(a, b) | Ty::Pair(a, b) | Ty::Result(a, b) => self.nested_option(a, seen).or_else(|| self.nested_option(b, seen)),
             Ty::Named(n) if seen.insert(n.clone()) => {
                 let fields = self.records.get(n).into_iter().flatten().map(|(_, t)| t);
                 let payloads = self.sums.get(n).into_iter().flatten().flat_map(|(_, ts)| ts);
@@ -730,6 +806,8 @@ impl<'a> Checker<'a> {
                 }
                 let bt = self.expr(base, env, cx);
                 match &bt {
+                    Ty::Pair(k, _) if name == "key" => (**k).clone(),
+                    Ty::Pair(_, v) if name == "value" => (**v).clone(),
                     Ty::Named(r) if self.records.contains_key(r) => match self.records[r].iter().find(|(k, _)| k == name) {
                         Some((_, t)) => t.clone(),
                         None => {
@@ -1063,6 +1141,7 @@ impl<'a> Checker<'a> {
                 }
                 return Ty::List(Box::new(el));
             }
+            name if HOST.contains(&name) && matches!(ns, "list" | "map" | "set") => return self.collection(e, callee, name, args, env, cx),
             "text.from_int" => (vec![Ty::Int], Ty::Text, None),
             "text.len" => (vec![Ty::Text], Ty::Int, None),
             _ => {
