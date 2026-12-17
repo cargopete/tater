@@ -39,6 +39,51 @@ pub fn check_json(file: &str, src: &str) -> String {
     diag::render_json(&d, file, src)
 }
 
+/// One NDJSON line per `todo()`: the type expected there, the names in scope, the effects allowed and the contracts.
+pub fn render_holes_json(holes: &[check::Hole], file: &str, src: &str) -> String {
+    let lm = diag::LineMap::new(src);
+    let mut out = String::new();
+    for h in holes {
+        let scope: Vec<_> = h.scope.iter().map(|(n, t)| serde_json::json!({"name": n, "type": t})).collect();
+        let hole = serde_json::json!({
+            "file": file,
+            "span": lm.jspan(h.span),
+            "fn": h.owner,
+            "expected": h.expected,
+            "scope": scope,
+            "effects": h.effects,
+            "requires": h.requires,
+            "ensures": h.ensures,
+        });
+        out.push_str(&serde_json::json!({ "hole": hole }).to_string());
+        out.push('\n');
+    }
+    out
+}
+
+/// The same for a person: one block per `todo()`.
+pub fn render_holes_human(holes: &[check::Hole], file: &str, src: &str) -> String {
+    let lm = diag::LineMap::new(src);
+    let mut out = String::new();
+    for h in holes {
+        let (line, col) = lm.line_col(h.span.start);
+        let place = h.owner.as_ref().map_or("a test".to_string(), |f| format!("fn `{}`", f));
+        out.push_str(&format!("hole {}:{}:{} in {}\n", file, line, col, place));
+        out.push_str(&format!("  expected: {}\n", h.expected.as_deref().unwrap_or("unknown")));
+        let scope: Vec<String> = h.scope.iter().map(|(n, t)| format!("{}: {}", n, t)).collect();
+        out.push_str(&format!("  in scope: {}\n", if scope.is_empty() { "nothing".to_string() } else { scope.join(", ") }));
+        let effects = if h.effects.is_empty() { "none".to_string() } else { h.effects.join(", ") };
+        out.push_str(&format!("  effects:  {}\n", effects));
+        for r in &h.requires {
+            out.push_str(&format!("  requires: {}\n", r));
+        }
+        for r in &h.ensures {
+            out.push_str(&format!("  ensures:  {}\n", r));
+        }
+    }
+    out
+}
+
 /// Applies safe fixes until none remain. Returns the new source and how many edits that took.
 pub fn fix_source(src: &str) -> (String, usize) {
     let (out, log) = fix::fix(src, Applicability::Safe);

@@ -8,7 +8,7 @@ const USAGE: &str = "tato v0.1: an agent-first language
 usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
-  tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
+  tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules; reports each `todo()` hole
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
@@ -119,12 +119,19 @@ fn main() -> ExitCode {
 
     match *cmd {
         "check" => {
+            let holes = items.as_ref().map(|i| tato::check::holes(&src, i)).unwrap_or_default();
             if json {
-                print!("{}", render_json(&diags, &file, &src));
+                let out = render_json(&diags, &file, &src);
+                let at = out.trim_end().rfind('\n').map_or(0, |i| i + 1);
+                print!("{}{}{}", &out[..at], tato::render_holes_json(&holes, &file, &src), &out[at..]);
             } else if diags.is_empty() {
-                println!("ok: {} checks clean ({} items)", file, items.as_ref().map(|i| i.len()).unwrap_or(0));
+                let n = holes.len();
+                let note = if n == 0 { String::new() } else { format!(", {} hole(s)", n) };
+                println!("ok: {} checks clean ({} items{})", file, items.as_ref().map(|i| i.len()).unwrap_or(0), note);
+                print!("{}", tato::render_holes_human(&holes, &file, &src));
             } else {
                 report(&diags);
+                print!("{}", tato::render_holes_human(&holes, &file, &src));
             }
             if diags.is_empty() {
                 ExitCode::SUCCESS

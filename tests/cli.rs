@@ -184,3 +184,50 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn check_reports_each_todo_as_a_hole_and_still_exits_0() {
+    let p = tmp_copy("tests/golden/shop.tato", "holes");
+    let ps = p.to_str().unwrap();
+    std::fs::write(
+        &p,
+        "type Shape = Circle(Int) | Dot\n\nfn area(s: Shape, k: Int) -> Int\n  uses { io }\n  requires k > 0\n  ensures result >= 0\n{\n  let z: Text = todo();\n  match s {\n    Circle(r) => todo(),\n    Dot => 0\n  }\n}\n\nfn main() -> Result<Unit, Text> { Ok(()) }\n",
+    )
+    .unwrap();
+    let (c, out, _) = tato(&["check", ps, "--json"]);
+    assert_eq!(c, 0, "holes are reported, not errors");
+    let l: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(l.len(), 3);
+    assert_eq!(l[2]["summary"]["ok"], true);
+    let (a, b) = (&l[0]["hole"], &l[1]["hole"]);
+    assert_eq!((&a["fn"], &a["expected"], &a["span"]["start"]["line"]), (&"area".into(), &"Text".into(), &8.into()));
+    assert_eq!(a["scope"], serde_json::json!([{"name": "s", "type": "Shape"}, {"name": "k", "type": "Int"}]));
+    assert_eq!(
+        (&a["effects"], &a["requires"], &a["ensures"]),
+        (&serde_json::json!(["io"]), &serde_json::json!(["k > 0"]), &serde_json::json!(["result >= 0"]))
+    );
+    assert_eq!(b["expected"], "Int");
+    assert_eq!(b["scope"][3], serde_json::json!({"name": "r", "type": "Int"}));
+    let (c, out, _) = tato(&["check", ps]);
+    assert_eq!(c, 0);
+    assert!(out.starts_with("ok: shop.tato checks clean (3 items, 2 hole(s))"), "{}", out);
+    assert!(out.contains("hole shop.tato:10:18 in fn `area`\n  expected: Int\n  in scope: s: Shape, k: Int, z: Text, r: Int\n"), "{}", out);
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+}
+
+#[test]
+fn the_e0204_fix_leaves_one_hole_per_inserted_arm() {
+    let p = tmp_copy("tests/golden/non_exhaustive.tato", "holes-e0204");
+    let ps = p.to_str().unwrap();
+    let (_, out, _) = tato(&["check", ps, "--json"]);
+    let missing = out.lines().filter(|l| l.contains("\"code\":\"E0204\"")).count();
+    assert!(missing > 0);
+    tato(&["fix", ps, "--suggested"]);
+    let (c, out, _) = tato(&["check", ps, "--json"]);
+    assert_eq!(c, 0, "{}", out);
+    let holes = out.lines().filter(|l| l.starts_with("{\"hole\"")).count();
+    let arms = std::fs::read_to_string(&p).unwrap().matches("=> todo()").count();
+    assert_eq!(holes, arms);
+    assert!(holes >= missing);
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+}
