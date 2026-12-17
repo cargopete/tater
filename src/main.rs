@@ -18,6 +18,9 @@ usage:
   tato fix <file>                apply every `safe` fix in place, until none is left
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
       [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
+  tato rename <file> <old> <new> rename a function, type, machine, field (Type.field), variant or state
+                                 (Type.Variant) and every use of it; nothing else that shares the name
+      [--dry-run] [--force]      print a diff instead of writing; allow a rename that moves a fn into or out of a rule
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
@@ -172,7 +175,7 @@ fn main() -> ExitCode {
             }
             exit
         }
-        "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
+        "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" | "rename" if !diags.is_empty() => {
             // An MCP client reads stdout as protocol, `--json` or not.
             if mcp {
                 for d in &diags {
@@ -182,6 +185,32 @@ fn main() -> ExitCode {
                 report(&diags);
             }
             ExitCode::from(1)
+        }
+        "rename" => {
+            let (Some(old), Some(new), 4) = (pos.get(2), pos.get(3), pos.len()) else {
+                eprintln!("usage: tato rename <file> <old> <new> [--dry-run] [--force]");
+                return ExitCode::from(2);
+            };
+            match tato::rename::rename(&src, items.as_ref().unwrap(), old, new, has("--force")) {
+                Ok(r) => {
+                    let what = format!("{} to `{}`", r.target.describe(), new);
+                    if has("--dry-run") {
+                        print!("{}", tato::line_diff_as(&file, &src, &r.src, "renamed"));
+                        println!("{} edit(s) would rename {} in {}", r.edits, what, file);
+                    } else {
+                        if let Err(e) = std::fs::write(path, &r.src) {
+                            eprintln!("cannot write {}: {}", arg, e);
+                            return ExitCode::from(2);
+                        }
+                        println!("renamed {} ({} edit(s) in {})", what, r.edits, file);
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("not renamed: {}", e);
+                    ExitCode::from(1)
+                }
+            }
         }
         "mcp" => match tato::mcp::serve(&file, &src, &items.unwrap(), std::io::stdin().lock(), std::io::stdout().lock(), std::io::stderr()) {
             Ok(()) => ExitCode::SUCCESS,

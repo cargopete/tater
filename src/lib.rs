@@ -13,6 +13,7 @@ pub mod lexer;
 pub mod mcp;
 pub mod parser;
 mod recover;
+pub mod rename;
 mod repair;
 pub mod schema;
 #[cfg(feature = "tots")]
@@ -47,6 +48,11 @@ pub fn fix_source(src: &str) -> (String, usize) {
 
 /// Minimal line diff (LCS) for `tato fix --dry-run`.
 pub fn line_diff(file: &str, a: &str, b: &str) -> String {
+    line_diff_as(file, a, b, "fixed")
+}
+
+/// The same diff, with `what` in the `+++` line.
+pub fn line_diff_as(file: &str, a: &str, b: &str, what: &str) -> String {
     let x: Vec<&str> = a.lines().collect();
     let y: Vec<&str> = b.lines().collect();
     let (n, m) = (x.len(), y.len());
@@ -56,7 +62,7 @@ pub fn line_diff(file: &str, a: &str, b: &str) -> String {
             l[i][j] = if x[i] == y[j] { l[i + 1][j + 1] + 1 } else { l[i + 1][j].max(l[i][j + 1]) };
         }
     }
-    let mut out = format!("--- {}\n+++ {} (fixed)\n", file, file);
+    let mut out = format!("--- {}\n+++ {} ({})\n", file, file, what);
     let (mut i, mut j) = (0, 0);
     while i < n || j < m {
         if i < n && j < m && x[i] == y[j] {

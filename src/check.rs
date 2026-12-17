@@ -15,7 +15,7 @@ pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
 const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
 
 /// Names that no fn can have.
-fn reserved(name: &str) -> bool {
+pub fn reserved(name: &str) -> bool {
     ["assert", "is_err", "is_ok", "todo"].contains(&name) || HOST_NS.contains(&name)
 }
 
@@ -109,9 +109,31 @@ struct FnCx<'a> {
     calls: Vec<CallSite>,
 }
 
+/// What a name in the source stands for, once the checker has resolved it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RefKind {
+    Fn,
+    /// A type or a machine.
+    Type,
+    /// A field of the named record type.
+    Field(String),
+    /// A variant or a machine state.
+    Ctor,
+}
+
+/// A use of a name that the checker resolved: where the name is written, and what it stands for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ref {
+    pub kind: RefKind,
+    pub name: String,
+    /// Exactly the name's bytes.
+    pub span: Span,
+}
+
 pub struct Checker<'a> {
     src: &'a str,
     pub diags: Vec<Diag>,
+    refs: Vec<Ref>,
     records: HashMap<String, Vec<(String, Ty)>>,
     sums: HashMap<String, Vec<(String, Vec<Ty>)>>,
     /// The type of each variant, and what the variant takes.
@@ -139,9 +161,20 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
 
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    let (d, work, _) = check_refs(src, items);
+    (d, work)
+}
+
+/// Every use of a function, type, field, variant or state that the checker resolved, in the order it met them.
+pub fn references(src: &str, items: &[Item]) -> Vec<Ref> {
+    check_refs(src, items).2
+}
+
+fn check_refs(src: &str, items: &[Item]) -> (Vec<Diag>, usize, Vec<Ref>) {
     let mut c = Checker {
         src,
         diags: vec![],
+        refs: vec![],
         records: HashMap::new(),
         sums: HashMap::new(),
         variant_of: HashMap::new(),
@@ -160,13 +193,22 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
     c.run(items);
     let mut d = c.diags;
     crate::diag::sort_diags(&mut d);
-    (d, c.work.get())
+    (d, c.work.get(), c.refs)
 }
 
 impl<'a> Checker<'a> {
     /// Every error comes with its fixes, best first; see `fixits`.
     fn err(&mut self, code: &'static str, span: Span, msg: impl Into<String>, fixes: Vec<Fix>) {
         self.diags.push(Diag::error(code, span, msg, fixes));
+    }
+
+    /// Notes a resolved use. `at` is where the name starts, or where it ends if `end`.
+    fn note_ref(&mut self, kind: RefKind, name: &str, at: usize, end: bool) {
+        let start = if end { at - name.len() } else { at };
+        let r = Ref { kind, name: name.to_string(), span: Span::new(start, start + name.len()) };
+        if !self.refs.contains(&r) {
+            self.refs.push(r);
+        }
     }
 
     fn run(&mut self, items: &'a [Item]) {
@@ -375,6 +417,7 @@ impl<'a> Checker<'a> {
                 Ty::Result(Box::new(self.resolve(&t.args[0], names)), Box::new(self.resolve(&t.args[1], names)))
             }
             n if names.contains_key(n) => {
+                self.note_ref(RefKind::Type, n, t.span.start, false);
                 if !arity(0, self) {
                     return Ty::Unknown;
                 }
@@ -682,9 +725,13 @@ impl<'a> Checker<'a> {
                 };
                 // A misspelt field is also a missing one, and one fix is right for both.
                 let mut renames = vec![];
+                self.note_ref(RefKind::Type, n, e.span.start, false);
                 for (i, (fname, fe)) in fields.iter().enumerate() {
                     let t = self.expr(fe, env, cx);
                     let at = self.field_name(fname, fe);
+                    if decl.iter().any(|(k, _)| k == fname) {
+                        self.note_ref(RefKind::Field(n.clone()), fname, at.start, false);
+                    }
                     if fields[..i].iter().any(|(f, _)| f == fname) {
                         let fixes = self.drop_field(fields, i).into_iter().collect();
                         self.err("E0206", at, format!("record literal `{}` gives field `{}` more than once", n, fname), fixes);
@@ -714,6 +761,10 @@ impl<'a> Checker<'a> {
             ExprKind::Field(base, name) => {
                 if let ExprKind::Upper(tn) = &base.kind {
                     if self.sums.contains_key(tn) {
+                        self.note_ref(RefKind::Type, tn, base.span.start, false);
+                        if self.sums[tn].iter().any(|(v, _)| v == name) {
+                            self.note_ref(RefKind::Ctor, name, e.span.end, true);
+                        }
                         return match self.sums[tn].iter().find(|(v, _)| v == name) {
                             Some((_, fs)) if fs.is_empty() => Ty::Named(tn.clone()),
                             Some((_, fs)) => {
@@ -731,7 +782,11 @@ impl<'a> Checker<'a> {
                 let bt = self.expr(base, env, cx);
                 match &bt {
                     Ty::Named(r) if self.records.contains_key(r) => match self.records[r].iter().find(|(k, _)| k == name) {
-                        Some((_, t)) => t.clone(),
+                        Some((_, t)) => {
+                            let t = t.clone();
+                            self.note_ref(RefKind::Field(r.clone()), name, e.span.end, true);
+                            t
+                        }
                         None => {
                             let at = Span::new(e.span.end - name.len(), e.span.end);
                             self.err("E0206", at, format!("record `{}` has no field `{}`", r, name), self.no_field(e, base, &bt, name, cx));
@@ -897,6 +952,7 @@ impl<'a> Checker<'a> {
             }
             _ => match self.variant_of.get(n).cloned() {
                 Some((t, fields)) => {
+                    self.note_ref(RefKind::Ctor, n, span.start, false);
                     if !fields.is_empty() {
                         self.err("E0205", span, format!("variant `{}` takes {} argument(s)", n, fields.len()), self.missing_args(span, fields.len()));
                     }
@@ -956,6 +1012,7 @@ impl<'a> Checker<'a> {
                     let (params, ret) = (sig.params.clone(), sig.ret.clone());
                     let names: Vec<String> = self.fns[n].params.iter().map(|p| p.name.clone()).collect();
                     self.args(e, callee, n, args, &params, &names, env, cx);
+                    self.note_ref(RefKind::Fn, n, callee.span.start, false);
                     let effects = self.fns[n].declared_effects();
                     cx.calls.push(CallSite { callee: n.clone(), user: true, effects, span: e.span });
                     ret
@@ -978,6 +1035,9 @@ impl<'a> Checker<'a> {
             },
             ExprKind::Field(base, member) => {
                 if let ExprKind::Upper(tn) = &base.kind {
+                    if self.sums.contains_key(tn) {
+                        self.note_ref(RefKind::Type, tn, base.span.start, false);
+                    }
                     if let Some(m) = self.machines.get(tn).copied() {
                         if member.chars().next().is_some_and(|c| c.is_ascii_lowercase()) {
                             if !m.trans.iter().any(|t| t.event == *member) {
@@ -1031,6 +1091,10 @@ impl<'a> Checker<'a> {
             self.err("E0202", callee.span, format!("unknown variant `{}`", n), fixes);
             return Ty::Unknown;
         };
+        match &callee.kind {
+            ExprKind::Field(..) => self.note_ref(RefKind::Ctor, n, callee.span.end, true),
+            _ => self.note_ref(RefKind::Ctor, n, callee.span.start, false),
+        }
         self.args(e, callee, n, args, &fields, &[], env, cx);
         Ty::Named(t)
     }
@@ -1102,6 +1166,7 @@ impl<'a> Checker<'a> {
                 Pattern::Wild(_) => wild = true,
                 Pattern::Ctor(name, binds, ps) => match variants.as_ref().and_then(|vs| vs.iter().find(|(v, _)| v == name)) {
                     Some((_, fields)) => {
+                        self.note_ref(RefKind::Ctor, name, ps.start, false);
                         covered.insert(name.clone());
                         if fields.len() != binds.len() {
                             let msg = format!("pattern `{}` must bind {} value(s), found {}", name, fields.len(), binds.len());
