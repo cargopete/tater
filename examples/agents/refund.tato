@@ -1,0 +1,18 @@
+/// Quote the refundable balance in cents within 30 days.
+tool refund(paid: Int, returned: Int, days: Int) -> Result<Int, Text>
+  requires paid >= 0
+  requires returned >= 0
+  requires days >= 0
+{
+  if days > 30 { Err("expired") }
+  else if returned >= paid { Err("exhausted") }
+  else { Ok(paid - returned) }
+}
+
+test "partial refund on last day" {
+  assert(refund(900, 200, 30) == Ok(700))
+}
+test "refuse expired or exhausted claims" {
+  assert(refund(900, 0, 31) == Err("expired"));
+  assert(refund(900, 900, 1) == Err("exhausted"))
+}

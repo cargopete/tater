@@ -1,0 +1,20 @@
+machine Review {
+  states Draft, Pending, Published, Withdrawn
+  initial Draft
+  final Published, Withdrawn
+  on submit: Draft -> Pending
+  on revise: Pending -> Draft
+  on approve: Pending -> Published
+  on withdraw: Pending -> Withdrawn
+  never Withdrawn ~> Published
+}
+
+test "revise and resubmit" {
+  let pending = Review.submit(Review.Draft)?;
+  let draft = Review.revise(pending)?;
+  assert(Review.approve(Review.submit(draft)?) == Ok(Review.Published))
+}
+test "withdrawal blocks approval" {
+  let closed = Review.withdraw(Review.Pending)?;
+  assert(is_err(Review.approve(closed)))
+}

@@ -1,0 +1,18 @@
+type Incident = Outage(Int) | Security | Question
+
+fn route(issue: Incident) -> Text {
+  match issue {
+    Outage(users) => if users >= 100 { "page" } else { "queue" },
+    Security => "page",
+    Question => "support"
+  }
+}
+
+test "page at the outage threshold" {
+  assert(route(Outage(99)) == "queue");
+  assert(route(Outage(100)) == "page")
+}
+test "security bypasses support" {
+  assert(route(Security) == "page");
+  assert(route(Question) == "support")
+}
