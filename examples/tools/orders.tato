@@ -27,7 +27,10 @@ tool lookup_order(id: Int) -> Result<Order, Text>
   requires id > 0
 {
   if id == 1001 {
-    Ok(Order { id: 1001, customer: "ada@example.com", lines: [Line { sku: "KETTLE-2L", qty: 1 }, Line { sku: "MUG", qty: 4 }], status: Delivered, note: None })
+    let packed = Shipment.pack(Shipment.Placed)?;
+    let shipped = Shipment.ship(packed)?;
+    let delivered = Shipment.deliver(shipped)?;
+    Ok(Order { id: 1001, customer: "ada@example.com", lines: [Line { sku: "KETTLE-2L", qty: 1 }, Line { sku: "MUG", qty: 4 }], status: delivered, note: None })
   } else {
     Err("no order " + text.from_int(id))
   }

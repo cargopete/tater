@@ -23,14 +23,16 @@ use diag::{Applicability, Diag};
 
 /// Parse + check. Returns the AST (if it parsed) and sorted diagnostics, each with its fixes best first.
 pub fn check_source(src: &str) -> (Option<Vec<ast::Item>>, Vec<Diag>) {
-    match parser::parse(src) {
+    let (items, mut diagnostics) = match parser::parse(src) {
         Err(_) => (None, recover::diagnose(src, None)),
         Ok(items) => {
             let found = check::check(src, &items);
             let d = if found.is_empty() { found } else { recover::diagnose(src, Some(found)) };
             (Some(items), d)
         }
-    }
+    };
+    fix::classify(src, items.as_deref(), &mut diagnostics);
+    (items, diagnostics)
 }
 
 /// `tato check --json` output for a source string.

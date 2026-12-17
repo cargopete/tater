@@ -19,6 +19,8 @@ examples/demos/sabotage/run.sh
     82 got away: 35 changed the trace, 47 changed nothing this scenario shows
 ```
 
+After the Roadmap 3 checker changes, `--fast` still catches 376 of 458 edits (205 at compile time).
+
 The counts have come out the same on every run, on an 18-core Mac and in a Linux container with two cores. The time has not: 7 to 13 s on the Mac, 49 s on the two cores. A build that takes far longer than a healthy one counts as hung, so a very slow machine could still move that line.
 
 ## The edits

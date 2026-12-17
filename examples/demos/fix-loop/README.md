@@ -56,3 +56,5 @@ Before that batch there were eight trial runs, which are not included: two of th
 ## The faults
 
 `faults.txt` holds them. The [sabotage](../sabotage/) demo picked them: the first eight, in seeded order, that tato can detect, at most one per function. Faults tato cannot detect are left out, because a tot that only hears from tato would never learn of them. To pick others, run `examples/demos/sabotage/run.sh --pick 8 --seed 7`, put the list it ends with into `faults.txt`, and record with `--live --save`.
+
+The replay harness explicitly grants `io,net,time` for its recorded repairs, and prints that grant. Plain `tato fix` does not grant capabilities.

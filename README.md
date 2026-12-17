@@ -57,14 +57,14 @@ error[E0301] effect-not-declared: fn `greet` calls `io.print`, which uses `io`, 
    |
 25 |   io.print(think_reply(name));
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = fix (safe): declare the effect on `greet`
+   = fix (grant): declare the effect on `greet`
    = see: tato explain E0301
 
 1 error(s) in main.tato
 
-$ tato fix main.tato
-main.tato:25:3 E0301 (safe): declare the effect on `greet`
-applied 1 safe edit(s) to main.tato
+$ tato fix main.tato --grant io
+main.tato:25:3 E0301 (grant): declare the effect on `greet`
+applied 1 edit(s) to main.tato
 ```
 
 ## Showcase: Raft in tato (`examples/raft/`)
@@ -230,7 +230,7 @@ missing arms with `todo()` bodies.
 
 **Effects** are `io`, `net`, `time`. A function's effects (its host calls plus its
 callees' declared effects) must be a subset of its `uses {...}`. A violation is E0301
-with a `safe` fix that edits the signature (downgraded to `suggested` when a `forbid` rule bans that effect for the function, since declaring it would only trade E0301 for E0601).
+with a `grant` fix that requires explicit `--grant` permission (changed to `suggested` when a `forbid` rule bans that effect for the function, since declaring it would only trade E0301 for E0601).
 
 **Built-ins and host bindings.**
 
@@ -309,16 +309,18 @@ message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.p
 `--json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,
 then code), then a summary line. Lines/cols are 1-based, `byte` is 0-based, `end` is
 exclusive. Each diagnostic has a stable `code`, a `slug`, notes, and fixes with
-`applicability` `safe` (apply without review; `tato fix` does) or `suggested` (review first).
+`applicability` `safe` (plain `tato fix`), `suggested` (`--suggested`),
+`grant` (named effects authorised with `--grant`), or `review` (manual signature edits).
 An edit puts `insert` in place of `span`, and `delete` says what stands there now, if
 anything. All the errors in a file come at once, syntax errors included.
 
 ```json
-{"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tato","span":{...},"notes":[...],"fixes":[{"title":"declare the effect on `checkout`","applicability":"safe","edits":[{"span":{...},"insert":" uses {net}"}]}],"explain":"tato explain E0301"}
+{"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tato","span":{...},"notes":[...],"fixes":[{"title":"declare the effect on `checkout`","applicability":"grant","effects":["net"],"edits":[{"span":{...},"insert":" uses {net}"}]}],"explain":"tato explain E0301"}
 {"summary":{"errors":1,"warnings":0,"ok":false}}
 ```
 
-**Every compile error carries a fix**, best first, as edits to apply together. The compiler
+**Every compile error carries guidance**, with mechanical fixes offered as edits to apply together.
+Forged states, unused Results and unmatched rules require a programmer decision and carry no automatic edits. The compiler
 has tried it: errors are mended one at a time in a copy, the copy is checked again, and the
 fix that leaves the fewest errors is the one offered. So the fixes also fit together, and
 making the first one of every diagnostic at once is usually enough. Where a program cannot
@@ -402,3 +404,8 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+Effect-granting diagnostic fixes are labelled `grant`; JSON includes an `effects`
+array. `tato fix file.tato --grant io,net` explicitly permits those effects.
+Plain `tato fix` does not grant capabilities. `--suggested` also leaves fixes
+labelled `review` alone, including changes to parameter and return types.

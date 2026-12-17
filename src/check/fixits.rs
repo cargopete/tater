@@ -999,7 +999,11 @@ impl Checker<'_> {
         self.work.set(self.work.get() + 64 * lacking.len());
         let what = if effects.len() == 1 { "effect" } else { "effects" };
         let whom = if lacking.len() == 1 { "" } else { " and its callers" };
-        Fix::safe(format!("declare the {} on `{}`{}", what, f.name, whom), lacking.iter().map(|(g, e)| self.declare(g, e)).collect())
+        Fix {
+            applicability: crate::diag::Applicability::Grant,
+            effects: effects.iter().map(|e| e.to_string()).collect(),
+            ..Fix::safe(format!("declare the {} on `{}`{}", what, f.name, whom), lacking.iter().map(|(g, e)| self.declare(g, e)).collect())
+        }
     }
     pub(super) fn unknown_effect(&self, u: &Uses, i: usize) -> Vec<Fix> {
         let (name, span) = (&u.effects[i].0, u.effects[i].1);

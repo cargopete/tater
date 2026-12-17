@@ -216,7 +216,7 @@ fn with_leader(n: Node, role: Role, next: List<Int>, matched: List<Int>) -> Node
 fn entry_state(n: Node, i: Int) -> EntryState
   requires i >= 1
 {
-  if i <= n.applied { EntryState.Applied } else if i <= n.commit { EntryState.Committed } else { EntryState.Appended }
+  if i <= n.applied || i <= n.commit { match EntryState.commit(EntryState.Appended) { Ok(committed) => if i <= n.applied { match EntryState.apply(committed) { Ok(applied) => applied, Err(_) => { assert(false); committed } } } else { committed }, Err(_) => { assert(false); EntryState.Appended } } } else { EntryState.Appended }
 }
 
 fn fmt_node(id: Int) -> Text { "n" + num(id) }

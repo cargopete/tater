@@ -115,16 +115,17 @@ fn raft_broken_demo_json_matches_golden() {
     assert!(out.contains("`never Committed ~> Truncated` is violated by the path Committed --overwrite--> Truncated"));
 }
 
-/// `tato fix` applies only the one mechanical fix; the machine, rule and match violations need a human.
+/// Explicit grants apply the capability fix; the machine, rule and match violations need a human.
 #[test]
 fn raft_broken_demo_fix_round_trip() {
     let src = read(BROKEN);
-    let (fixed, n) = fix_source(&src);
-    assert_eq!(n, 1);
+    assert_eq!(fix_source(&src).1, 0);
+    let (fixed, applied) = tato::fix::fix_granted(&src, tato::diag::Applicability::Safe, &["io", "net"]);
+    assert_eq!(applied.len(), 1);
     assert!(fixed.contains("fn trace(line: Text) -> Unit uses {io} {"));
     assert!(!fixed.contains("uses {time}"), "the rule-blocked fix must not be applied");
     assert_eq!(codes(&fixed), vec!["E0505", "E0505", "E0601", "E0301", "E0204"]);
-    let (c, out) = tato(&["fix", "--dry-run", BROKEN]);
+    let (c, out) = tato(&["fix", "--grant", "io", "--dry-run", BROKEN]);
     assert_eq!(c, 1);
-    assert!(out.ends_with("1 safe edit(s) would be applied\n"));
+    assert!(out.ends_with("1 edit(s) would be applied\n"));
 }

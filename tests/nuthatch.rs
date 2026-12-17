@@ -90,22 +90,23 @@ fn broken_demo_json_matches_golden() {
     assert_eq!(codes(&read(BROKEN)), vec!["E0601", "E0301", "E0301", "E0204"]);
 }
 
-/// `tato fix` applies only the one mechanical fix; the rule violation and the missing arm need a human.
+/// Explicit grants apply the capability fix; the rule violation and the missing arm need a human.
 #[test]
 fn broken_demo_fix_round_trip() {
     let src = read(BROKEN);
-    let (fixed, n) = fix_source(&src);
-    assert_eq!(n, 1);
+    assert_eq!(fix_source(&src).1, 0);
+    let (fixed, applied) = tato::fix::fix_granted(&src, tato::diag::Applicability::Safe, &["io", "net"]);
+    assert_eq!(applied.len(), 1);
     assert!(fixed.contains("uses {io, net} {"));
     assert_eq!(codes(&fixed), vec!["E0601", "E0301", "E0204"]);
 }
 
-/// E0301's fix is `safe` unless a `forbid` rule bans that effect for the fn, then it is `suggested`.
+/// Effect declarations need a grant; a rule-blocked call instead suggests removal.
 #[test]
 fn effect_fix_downgraded_when_a_rule_forbids_it() {
     let base = "fn p() -> Unit uses {io} { io.print(1) }\nfn apply_x() -> Unit { p() }\n";
     let d = check_source(base).1;
-    assert_eq!(d[0].fixes[0].applicability, tato::diag::Applicability::Safe);
+    assert_eq!(d[0].fixes[0].applicability, tato::diag::Applicability::Grant);
     let ruled = format!("rule \"pure\": forbid effect io in \"apply_*\"\n{}", base);
     let d = check_source(&ruled).1;
     let e = d.iter().find(|d| d.code == "E0301").unwrap();
@@ -113,5 +114,5 @@ fn effect_fix_downgraded_when_a_rule_forbids_it() {
     assert!(e.notes.iter().any(|n| n.0.contains("would violate rule \"pure\"")));
     let other = format!("rule \"pure\": forbid effect net in \"apply_*\"\n{}", base);
     let d = check_source(&other).1;
-    assert_eq!(d[0].fixes[0].applicability, tato::diag::Applicability::Safe);
+    assert_eq!(d[0].fixes[0].applicability, tato::diag::Applicability::Grant);
 }

@@ -16,6 +16,7 @@ usage:
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file>                apply every `safe` fix in place, until none is left
+      [--grant io,net]           explicitly grant named effects
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
       [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
@@ -32,7 +33,9 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
-    let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
+    let grants = args.windows(2).find(|a| a[0] == "--grant").map(|a| a[1].as_str()).unwrap_or("");
+    let pos: Vec<&str> =
+        args.iter().enumerate().filter(|(i, a)| !a.starts_with("--") && (*i == 0 || args[*i - 1] != "--grant")).map(|(_, s)| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
     let (Some(cmd), Some(arg)) = (pos.first(), pos.get(1)) else {
         eprintln!("{}", USAGE);
@@ -134,7 +137,7 @@ fn main() -> ExitCode {
         }
         "fix" => {
             let level = if has("--suggested") { Applicability::Suggested } else { Applicability::Safe };
-            let (fixed, log) = tato::fix::fix(&src, level);
+            let (fixed, log) = tato::fix::fix_granted(&src, level, &grants.split(',').collect::<Vec<_>>());
             let dry = has("--dry-run");
             if !dry && !log.is_empty() {
                 if let Err(e) = std::fs::write(path, &fixed) {
@@ -160,13 +163,22 @@ fn main() -> ExitCode {
                 println!("{}:{}:{} {} ({}): {}", file, a.line, a.col, a.code, a.applicability.as_str(), a.title);
             }
             let n: usize = log.iter().map(|a| a.edits).sum();
-            let kind = if level == Applicability::Safe { "safe edit(s)" } else { "safe or suggested edit(s)" };
+            let kind = if !grants.is_empty() {
+                "edit(s)"
+            } else if level == Applicability::Safe {
+                "safe edit(s)"
+            } else {
+                "safe or suggested edit(s)"
+            };
             if dry {
                 println!("{} {} would be applied", n, kind);
             } else {
                 println!("applied {} {} to {}", n, kind, file);
             }
             if !left.is_empty() {
+                for effect in left.iter().flat_map(|d| &d.fixes).flat_map(|f| &f.effects).collect::<std::collections::BTreeSet<_>>() {
+                    eprintln!("grant `{}` explicitly with `--grant {}`", effect, effect);
+                }
                 let next = if level == Applicability::Safe { "try `--suggested`, or change them by hand" } else { "change them by hand" };
                 eprintln!("{} diagnostic(s) remain; {} (run `tato check`)", left.len(), next);
             }

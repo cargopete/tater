@@ -18,7 +18,7 @@ says so:
 
 ```sh
 tato check main.tato    # error[E0301] effect-not-declared
-tato fix main.tato      # applied 1 safe edit(s) to main.tato
+tato fix main.tato --grant io # applied 1 edit(s) to main.tato
 ```
 
 Now let a finished tot go back to work. Add this line to `machine Tot`, above the `never`:

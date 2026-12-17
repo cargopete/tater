@@ -162,8 +162,8 @@ fn repo_readme_quickstart_tells_the_truth() {
     let original = fs::read_to_string(&main).unwrap();
     fs::write(&main, original.replacen("-> Result<Tot, Text> uses {io} {", "-> Result<Tot, Text> {", 1)).unwrap();
     let (_, _, check) = tato(&project, &["check", "main.tato"]);
-    let (_, fix, _) = tato(&project, &["fix", "main.tato"]);
-    let transcript = format!("```\n$ tato check main.tato\n{check}\n$ tato fix main.tato\n{fix}```\n");
+    let (_, fix, _) = tato(&project, &["fix", "main.tato", "--grant", "io"]);
+    let transcript = format!("```\n$ tato check main.tato\n{check}\n$ tato fix main.tato --grant io\n{fix}```\n");
     assert!(quickstart.contains(&transcript), "the README should show:\n{transcript}");
     fs::remove_dir_all(dir).unwrap();
 }

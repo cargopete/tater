@@ -271,9 +271,10 @@ fn main() {
     println!("\n{}", paint(BOLD, "start"));
     let mut g = gate(&dir, &src);
     show_gate(&g, args.fast);
-    let (mechanical, n) = tato::fix_source(&src);
+    let (mechanical, applied) = tato::fix::fix_granted(&src, tato::diag::Applicability::Safe, &["io", "net", "time"]);
+    let n = applied.len();
     if n > 0 {
-        println!("  {} {:<11} {:>6}  {} repaired by the compiler itself", paint(GREEN, "ok"), "tato fix", "", n);
+        println!("  {} {:<11} {:>6}  {} repaired by the compiler itself", paint(GREEN, "ok"), "tato fix --grant io,net,time", "", n);
         src = mechanical;
         g = gate(&dir, &src);
         pause(args.fast, 500);

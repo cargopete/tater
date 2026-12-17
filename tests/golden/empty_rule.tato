@@ -1,0 +1,2 @@
+rule "pricing pure": forbid effect net in "price_*"
+fn renamed() -> Int { 1 }

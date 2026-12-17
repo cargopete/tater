@@ -331,13 +331,19 @@ fn process_reorg(w: World, depth: Int) -> World {
   };
   match stepped {
     Ok(ix) => add_alert(with_indexer(w, ix, w.block - depth), ReorgDetected(depth)),
-    Err(msg) => add_alert(with_indexer(w, Indexer.Halted, w.block), Rejected(msg))
+    Err(msg) => match Indexer.halt(w.indexer) {
+      Ok(halted) => add_alert(with_indexer(w, halted, w.block), Rejected(msg)),
+      Err(_) => add_alert(w, Rejected(msg))
+    }
   }
 }
 
 fn process_head(w: World, block: Int) -> World {
   match w.indexer {
-    Syncing => with_indexer(w, Indexer.Live, block),
+    Syncing => match Indexer.caught_up(w.indexer) {
+      Ok(live) => with_indexer(w, live, block),
+      Err(msg) => add_alert(w, Rejected(msg))
+    },
     Live => with_indexer(w, w.indexer, block),
     Reorging => with_indexer(w, w.indexer, block),
     Halted => add_alert(w, Rejected("head " + text.from_int(block) + " ignored: indexer halted"))

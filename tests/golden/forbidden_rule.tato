@@ -10,7 +10,7 @@ fn lookup() -> Result<Unit, Text> uses {net} {
 }
 
 fn price_quote(x: Int) -> Int uses {net} {
-  lookup();
+  assert(is_ok(lookup()));
   x
 }
 
