@@ -1,0 +1,2 @@
+~ fn price_total: requires removed: qty > 0  [widens]
+~ fn price_total: requires added: qty >= 0  [narrows]

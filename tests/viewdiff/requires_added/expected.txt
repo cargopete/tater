@@ -1,0 +1,1 @@
+~ fn price_total: requires added: qty < 100  [narrows]

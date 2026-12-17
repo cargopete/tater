@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "narrows",
+      "detail": "ensures added: result.cents >= 0",
+      "item": "fn price_total"
+    }
+  ],
+  "widens": false
+}

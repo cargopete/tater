@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "added",
+      "class": "neutral",
+      "detail": "",
+      "item": "fn extra"
+    }
+  ],
+  "widens": false
+}

@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "narrows",
+      "detail": "never added: Shipped ~> Draft",
+      "item": "machine Order"
+    }
+  ],
+  "widens": false
+}

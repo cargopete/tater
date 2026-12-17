@@ -1,0 +1,23 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "neutral",
+      "detail": "state added: Refunded",
+      "item": "machine Order"
+    },
+    {
+      "change": "changed",
+      "class": "neutral",
+      "detail": "final added: Refunded",
+      "item": "machine Order"
+    },
+    {
+      "change": "changed",
+      "class": "widens",
+      "detail": "transition added: refund: Paid -> Refunded",
+      "item": "machine Order"
+    }
+  ],
+  "widens": true
+}

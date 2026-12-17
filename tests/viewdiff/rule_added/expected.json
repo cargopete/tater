@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "added",
+      "class": "narrows",
+      "detail": "",
+      "item": "rule \"no io in quotes\""
+    }
+  ],
+  "widens": false
+}

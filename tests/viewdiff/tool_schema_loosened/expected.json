@@ -1,0 +1,17 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "neutral",
+      "detail": "signature (id: Int, note: Option<Text>) -> Result<Int, Text> => (note: Option<Text>) -> Result<Int, Text>",
+      "item": "tool lookup"
+    },
+    {
+      "change": "changed",
+      "class": "widens",
+      "detail": "input schema changed",
+      "item": "tool lookup"
+    }
+  ],
+  "widens": true
+}

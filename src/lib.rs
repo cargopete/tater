@@ -18,6 +18,7 @@ pub mod schema;
 #[cfg(feature = "tots")]
 pub mod tots;
 pub mod view;
+pub mod viewdiff;
 
 use diag::{Applicability, Diag};
 

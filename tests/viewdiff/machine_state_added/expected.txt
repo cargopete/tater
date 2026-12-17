@@ -1,0 +1,3 @@
+~ machine Order: state added: Refunded  [neutral]
+~ machine Order: final added: Refunded  [neutral]
+~ machine Order: transition added: refund: Paid -> Refunded  [widens]

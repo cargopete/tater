@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "removed",
+      "class": "neutral",
+      "detail": "",
+      "item": "fn quote"
+    }
+  ],
+  "widens": false
+}
