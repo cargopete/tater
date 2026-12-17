@@ -1,0 +1,5 @@
+fn charge(cents: Int) -> Result<Unit, Text> uses {net} { net.post("https://pay.example/charge", cents) }
+
+test "a charge goes through" with { time: at(5) } {
+  assert(is_ok(charge(100)))
+}

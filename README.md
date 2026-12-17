@@ -211,6 +211,24 @@ test "paid orders ship, cancelled orders do not" {
 
 (The `//` comments above are for this README only; tato itself rejects `//` with E0104.)
 
+**Tests and effects.** A test cannot read the real clock or reach the network: one that
+reaches `time` or `net`, directly or through the functions it calls, must say what the
+effect does, or it is an E0303 with the call chain. The code under test does not change.
+
+```tato
+test "an expired token is refused" with { time: at(1700000000) } {
+  time.advance(60);                         // move the test clock forward
+  assert(time.now() == 1700000060)
+}
+test "a failed charge leaves the order unpaid" with { net: replies([Err("timeout")]) } {
+  assert(is_err(checkout(Order.Draft, Money { cents: 5 }, 1)))
+}
+```
+
+`net.post` returns the scripted replies in order; a test that makes one call too many
+fails with E0408 naming the call. `io` needs no handler. User-declared effects are not
+handled yet.
+
 **Types.** `Int` (i64, overflow is a runtime error), `Bool`, `Text`, `Unit`, records,
 sum types, machines, and built-in `Option<T>`, `Result<T, E>`, `List<T>`. No `any`, no
 `null`, no user generics, no implicit conversions. Signatures are fully annotated;
@@ -243,6 +261,7 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `io.print(v)` | any value `-> Unit` | `io` |
 | `net.post(url, body)` | `(Text, any) -> Result<Unit, Text>`; **stub**: prints what it would post | `net` |
 | `time.now()` | `-> Int` (Unix seconds) | `time` |
+| `time.advance(n)` | `Int -> Unit`; moves a test's clock forward, `test` bodies only | `time` |
 | `list.len(l)` | `List<T> -> Int` | |
 | `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
@@ -324,7 +343,7 @@ fix that leaves the fewest errors is the one offered. So the fixes also fit toge
 making the first one of every diagnostic at once is usually enough. Where a program cannot
 be mended without knowing what it was for, the fix leaves a `todo()` hole. A violated
 `never` or `rule` is the spec, so no fix touches it: it is the code that has to give. The
-five runtime codes (E0403 to E0407) have no mechanical fix, and their pages say why.
+six runtime codes (E0403 to E0408) have no mechanical fix, and their pages say why.
 
 **Fix round-trip guarantee:** applying a `safe` fix removes its diagnostic and adds no other.
 The compiler checks that before it calls a fix `safe`, and `cargo test` checks it again on

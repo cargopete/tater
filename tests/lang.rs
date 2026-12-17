@@ -390,3 +390,70 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+const SHOP: &str = r#"
+fn expired(deadline: Int) -> Bool uses {time} { time.now() > deadline }
+fn charge(cents: Int) -> Result<Unit, Text> uses {net} { net.post("https://pay.example/charge", cents) }
+fn pay(order: Int) -> Result<Unit, Text> uses {net} { charge(order)?; charge(order) }
+"#;
+
+fn outcomes(tests: &str) -> Vec<Result<(), tato::diag::Diag>> {
+    let src = format!("{}{}", SHOP, tests);
+    let (items, diags) = check_source(&src);
+    assert!(diags.is_empty(), "{:?}", diags);
+    run_tests(&src, &items.unwrap()).into_iter().map(|o| o.result).collect()
+}
+
+fn codes_of(tests: &str) -> Vec<(&'static str, String)> {
+    check_source(&format!("{}{}", SHOP, tests)).1.into_iter().map(|d| (d.code, d.message)).collect()
+}
+
+#[test]
+fn a_test_sets_the_clock_and_moves_it() {
+    let r = outcomes(
+        "test \"fixed\" with { time: at(1700000000) } { assert(time.now() == 1700000000) }\n\
+         test \"moves\" with { time: at(100) } { time.advance(50); assert(time.now() == 150); assert(expired(149)); assert(!expired(150)) }\n\
+         test \"backwards\" with { time: at(100) } { time.advance(-1); () }\n",
+    );
+    assert!(r[0].is_ok() && r[1].is_ok(), "{:?}", r);
+    assert_eq!(r[2].as_ref().unwrap_err().code, "E0406");
+}
+
+#[test]
+fn net_replies_come_in_order_and_running_out_names_the_call() {
+    let r = outcomes(
+        "test \"timeout\" with { net: replies([Err(\"timeout\")]) } { assert(is_err(charge(5))) }\n\
+         test \"in order\" with { net: replies([Ok(()), Err(\"declined\")]) } { assert(pay(1) == Err(\"declined\")) }\n\
+         test \"too few\" with { net: replies([Ok(())]) } { assert(is_ok(pay(7))) }\n",
+    );
+    assert!(r[0].is_ok() && r[1].is_ok(), "{:?}", r);
+    let d = r[2].as_ref().unwrap_err();
+    assert_eq!(d.code, "E0408");
+    assert!(d.message.contains("call 2 to `net.post(\"https://pay.example/charge\", 7)`") && d.message.contains("1 reply"), "{}", d.message);
+}
+
+#[test]
+fn a_test_that_reaches_an_effect_needs_a_handler() {
+    let c = codes_of("test \"t\" { assert(!expired(5)) }\ntest \"u\" with { time: at(1) } { assert(is_ok(pay(1))) }\n");
+    assert_eq!(c.len(), 2, "{:?}", c);
+    assert_eq!(c[0].0, "E0303");
+    assert!(c[0].1.contains("`time` (transitively, via `expired` -> `time.now`)"), "{}", c[0].1);
+    assert!(c[1].1.contains("`net` (transitively, via `pay` -> `charge` -> `net.post`)"), "{}", c[1].1);
+    assert!(codes_of("test \"t\" { assert(time.now() > 0) }")[0].1.contains("directly, via `time.now`"));
+    // io needs no handler, and a pure test needs none.
+    assert!(codes_of("test \"t\" { io.print(\"x\"); assert(true) }").is_empty());
+}
+
+#[test]
+fn bad_handlers_are_errors() {
+    for t in [
+        "test \"t\" with { time: 5 } { () }",
+        "test \"t\" with { time: at(\"x\") } { () }",
+        "test \"t\" with { net: replies([1]) } { () }",
+        "test \"t\" with { time: at(1), time: at(2) } { time.now() }",
+        "test \"t\" with { io: at(1) } { () }",
+        "test \"t\" with { time: at(time.now()) } { () }",
+    ] {
+        assert!(codes_of(t).iter().any(|c| c.0 == "E0304"), "{}: {:?}", t, codes_of(t));
+    }
+}

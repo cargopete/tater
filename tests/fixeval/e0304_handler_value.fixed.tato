@@ -1,0 +1,3 @@
+test "a clock" with { time: at(0) } {
+  assert(time.now() == 5)
+}

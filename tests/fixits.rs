@@ -10,7 +10,7 @@ use tato::fix::{apply, fix, once};
 use tato::{check_source, explain};
 
 /// Errors that only exist at run time. There is no text to correct, only a value or a decision that was wrong.
-const NO_FIX: [&str; 6] = ["E0403", "E0404", "E0405", "E0406", "E0407", "E0703"];
+const NO_FIX: [&str; 7] = ["E0403", "E0404", "E0405", "E0406", "E0407", "E0408", "E0703"];
 
 fn broken() -> Vec<(String, String)> {
     programs("tests/fixeval").into_iter().filter(|(p, _)| !p.ends_with(".fixed.tato")).collect()

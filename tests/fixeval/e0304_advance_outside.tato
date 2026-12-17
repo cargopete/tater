@@ -1,0 +1,1 @@
+fn skip() -> Unit uses {time} { time.advance(5) }

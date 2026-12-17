@@ -83,6 +83,10 @@ pub struct Interp<'a> {
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
     depth: usize,
+    /// The test's clock, when `with { time: at(..) }` replaced the real one.
+    clock: Option<i64>,
+    /// The test's scripted `net.post` replies still to come, and how many calls have been made.
+    replies: Option<(std::collections::VecDeque<Value>, usize, usize)>,
 }
 
 /// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
@@ -113,7 +117,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0, clock: None, replies: None }
     }
 
     fn emit(&mut self, line: String) {
@@ -168,6 +172,25 @@ impl<'a> Interp<'a> {
 
     fn run_test_inner(&mut self, t: &Test) -> Result<(), Diag> {
         let mut env = vec![];
+        for h in &t.with {
+            let ExprKind::Call(_, args) = &h.value.kind else { continue };
+            let handled = match (h.effect.as_str(), self.eval(&args[0], &mut env)) {
+                ("time", Ok(Value::Int(at))) => {
+                    self.clock = Some(at);
+                    Ok(())
+                }
+                ("net", Ok(Value::List(items))) => {
+                    let n = items.len();
+                    self.replies = Some((items.into(), 0, n));
+                    Ok(())
+                }
+                (_, Ok(_)) => Err(Ctrl::Fail(Diag::new("E0304", h.span, "bad test handler"))),
+                (_, Err(e)) => Err(e),
+            };
+            if let Err(Ctrl::Fail(d)) = handled {
+                return Err(d);
+            }
+        }
         match self.eval(&t.body, &mut env) {
             Ok(_) => Ok(()),
             Err(Ctrl::Fail(d)) => Err(d),
@@ -389,10 +412,39 @@ impl<'a> Interp<'a> {
                 self.emit(vals[0].to_string());
                 Value::Unit
             }
+            ("net", "post") if self.replies.is_some() => {
+                let (queue, calls, scripted) = self.replies.as_mut().unwrap();
+                *calls += 1;
+                let (n, scripted) = (*calls, *scripted);
+                match queue.pop_front() {
+                    Some(v) => v,
+                    None => {
+                        let msg = format!(
+                            "call {} to `net.post({}, {})` has no scripted reply; this test's `net` handler has {}",
+                            n,
+                            vals[0].debug(),
+                            vals[1].debug(),
+                            if scripted == 1 { "1 reply".to_string() } else { format!("{} replies", scripted) }
+                        );
+                        return Err(fail("E0408", e.span, msg));
+                    }
+                }
+            }
             ("net", "post") => {
                 self.emit(format!("[net.post stub] would POST {} to {}", vals[1].debug(), vals[0]));
                 Value::Variant("Ok".into(), vec![Value::Unit])
             }
+            ("time", "now") if self.clock.is_some() => Value::Int(self.clock.unwrap()),
+            ("time", "advance") => match (&mut self.clock, &vals[0]) {
+                (Some(c), Value::Int(n)) if *n >= 0 => {
+                    *c = c.checked_add(*n).ok_or_else(|| fail("E0406", e.span, "integer overflow"))?;
+                    Value::Unit
+                }
+                (Some(_), _) => {
+                    return Err(fail("E0406", e.span, "`time.advance` moves the clock forward, so it takes a number of seconds that is not negative"))
+                }
+                (None, _) => return Err(fail("E0406", e.span, "`time.advance` needs the test to have a `time` handler")),
+            },
             ("time", "now") => {
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
                 Value::Int(secs as i64)

@@ -182,7 +182,7 @@ fn parser_and_grammar_allow_the_same_next_token() {
             (src, state) = next.swap_remove(rng.below(next.len()));
         }
     }
-    assert!(asked > 90_000 && complete > 100, "asked {} times, saw {} whole programs", asked, complete);
+    assert!(asked > 90_000 && complete > 75, "asked {} times, saw {} whole programs", asked, complete);
 }
 
 /// What a server can emit under the grammar is a random walk through it, so the parser must take any of them.

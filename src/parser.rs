@@ -292,12 +292,34 @@ impl Parser<'_> {
     fn test(&mut self) -> PResult<Test> {
         let s = self.expect_kw("test")?;
         let name = self.string()?;
+        let name_span = self.prev_span();
+        let mut with = vec![];
+        if self.is_kw("with") {
+            self.bump();
+            self.expect_p("{")?;
+            loop {
+                let (effect, effect_span) = self.ident()?;
+                self.expect_p(":")?;
+                let value = self.expr(false)?;
+                let span = effect_span.to(value.span);
+                with.push(Handler { effect, effect_span, value, span });
+                if self.is_p(",") {
+                    self.bump();
+                    if self.is_p("}") {
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+            self.expect_p("}")?;
+        }
         if !self.is_p("{") {
             return self.err(Want::Body("to start the test body"));
         }
         let body = self.block()?;
         let span = s.to(body.span);
-        Ok(Test { name, body, span })
+        Ok(Test { name, name_span, with, body, span })
     }
 
     fn block(&mut self) -> PResult<Expr> {
