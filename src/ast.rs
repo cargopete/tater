@@ -68,6 +68,8 @@ pub struct FnDecl {
     pub ensures: Vec<Expr>,
     pub body: Expr,
     pub doc: Vec<String>,
+    /// Declared inside an `extern rust` block: implemented in Rust, checked when building.
+    pub external: bool,
 }
 
 impl FnDecl {
@@ -120,9 +122,22 @@ pub struct Test {
 }
 
 #[derive(Clone, Debug)]
+pub struct ExternBlock {
+    /// The Rust source file, relative to the `.tato` file.
+    pub source: String,
+    pub source_span: Span,
+    /// Crate name and version requirement pairs.
+    pub crates: Vec<(String, String, Span)>,
+    pub fns: Vec<FnDecl>,
+    pub span: Span,
+    pub doc: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
 pub enum Item {
     Type(TypeDecl),
     Fn(FnDecl),
+    Extern(ExternBlock),
     Machine(Machine),
     Rule(Rule),
     Test(Test),

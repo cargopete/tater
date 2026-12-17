@@ -168,6 +168,29 @@ Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `
 either way. [docs/jit-and-tots.md](docs/jit-and-tots.md) says what it covers, what it costs and what
 is missing, and the same for the runtime for tots that is being built next to it.
 
+## Calling Rust: `extern rust`
+
+An `extern rust` block names a Rust source file and the Rust functions it provides:
+
+```
+extern rust "impl.rs" {
+  fn add(a: Int, b: Int) -> Int
+  fn describe(n: Int) -> Text uses {io}
+}
+```
+
+`tato build <file> -o <bin>` generates a Rust crate that includes `impl.rs`, links the tato runtime and compiles a
+native binary; `tato run` reuses the cached build. See `examples/extern-rust-block/`.
+
+Rust types mirror tato types: `Int` is `i64`, `Bool` is `bool`, `Text` is `String`, `Unit` is `()`, `List<T>` is
+`Vec<T>`, `Option<T>` is `Option<T>`, `Result<T, E>` is `Result<T, E>`, records are structs and sums are enums.
+A Rust signature that disagrees with its tato declaration fails the build with a diagnostic on the declaration, and a
+missing Rust toolchain names the missing `cargo`/`rustc`.
+
+Effects declared on an `extern fn` are checked by the tato checker like any other signature. The Rust side is native
+code and is not inspected, so it cannot add undeclared effects to the tato signature: what the Rust body does is a
+promise the declaration makes, and callers must declare the same effects transitively.
+
 ## Language tour
 
 ```tato

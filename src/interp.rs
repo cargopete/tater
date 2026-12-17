@@ -107,6 +107,11 @@ impl<'a> Interp<'a> {
                 Item::Fn(f) => {
                     fns.insert(f.name.clone(), f);
                 }
+                Item::Extern(e) => {
+                    for f in &e.fns {
+                        fns.insert(f.name.clone(), f);
+                    }
+                }
                 Item::Machine(m) => {
                     machines.insert(m.name.clone(), m);
                 }
@@ -182,6 +187,13 @@ impl<'a> Interp<'a> {
     fn call_fn(&mut self, f: &'a FnDecl, args: Vec<Value>, call_span: Span) -> R {
         if let Some(r) = self.native.and_then(|n| n.call(&f.name, &args, self.depth, call_span)) {
             return r.map_err(Ctrl::Fail);
+        }
+        if f.external {
+            return Err(fail(
+                "E0406",
+                call_span,
+                format!("extern fn `{}` has no native implementation; run it with `tato run` or build a binary with `tato build`", f.name),
+            ));
         }
         if self.depth > MAX_DEPTH {
             return Err(fail("E0406", call_span, too_deep()));

@@ -22,6 +22,7 @@ usage:
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
+  tato build <file> [-o <bin>]   compile the program (and its `extern rust` blocks) to a native binary
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -30,6 +31,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("build") {
+        return build_cmd(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -232,6 +236,19 @@ fn main() -> ExitCode {
         }
         "run" => {
             let items = items.unwrap();
+            if tato::extern_rust::has_extern(&items) {
+                let bin = match tato::extern_rust::build_cached(path, &src, &items) {
+                    Ok(b) => b,
+                    Err(e) => return ExitCode::from(tato::extern_rust::report(path, &src, e)),
+                };
+                return match std::process::Command::new(&bin).status() {
+                    Ok(s) => ExitCode::from(s.code().unwrap_or(1) as u8),
+                    Err(e) => {
+                        eprintln!("cannot run {}: {}", bin.display(), e);
+                        ExitCode::from(1)
+                    }
+                };
+            }
             let native = if has("--jit") { compile(&src, &items) } else { None };
             let mut it = tato::interp::Interp::new(&src, &items);
             it.echo = true;
@@ -288,6 +305,72 @@ fn main() -> ExitCode {
             eprintln!("unknown command `{}`\n\n{}", cmd, USAGE);
             ExitCode::from(2)
         }
+    }
+}
+
+fn build_cmd(args: &[String]) -> ExitCode {
+    let mut out: Option<String> = None;
+    let mut file_arg: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" => {
+                i += 1;
+                let Some(v) = args.get(i) else {
+                    eprintln!("`tato build -o` needs an output path");
+                    return ExitCode::from(2);
+                };
+                out = Some(v.clone());
+            }
+            a if a.starts_with('-') => {
+                eprintln!("unknown option `{}` for `tato build`", a);
+                return ExitCode::from(2);
+            }
+            a => {
+                if file_arg.is_some() {
+                    eprintln!("`tato build` takes one file or directory\n\n{}", USAGE);
+                    return ExitCode::from(2);
+                }
+                file_arg = Some(a.to_string());
+            }
+        }
+        i += 1;
+    }
+    let Some(arg) = file_arg else {
+        eprintln!("usage: tato build <file> [-o <bin>]\n\n{}", USAGE);
+        return ExitCode::from(2);
+    };
+    let mut path = std::path::PathBuf::from(&arg);
+    if path.is_dir() {
+        path = path.join("main.tato");
+    }
+    let src = match std::fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("cannot read {}: {}", path.display(), e);
+            return ExitCode::from(2);
+        }
+    };
+    let (items, diags) = tato::check_source(&src);
+    if !diags.is_empty() {
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("main.tato");
+        for d in &diags {
+            eprintln!("{}", render_human(d, name, &src));
+        }
+        eprintln!("{} error(s) in {}", diags.len(), name);
+        return ExitCode::from(1);
+    }
+    let items = items.unwrap();
+    let out_path = out.map(std::path::PathBuf::from).unwrap_or_else(|| {
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("a.out");
+        std::path::PathBuf::from(stem)
+    });
+    match tato::extern_rust::build_to(&path, &src, &items, &out_path) {
+        Ok(p) => {
+            println!("built {}", p.display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => ExitCode::from(tato::extern_rust::report(&path, &src, e)),
     }
 }
 

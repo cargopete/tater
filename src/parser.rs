@@ -73,9 +73,12 @@ impl Parser<'_> {
         }
     }
     fn string(&mut self) -> PResult<String> {
+        Ok(self.string_spanned()?.0)
+    }
+    fn string_spanned(&mut self) -> PResult<(String, Span)> {
         if let Tok::Str(s) = self.peek().clone() {
-            self.bump();
-            Ok(s)
+            let span = self.bump().span;
+            Ok((s, span))
         } else {
             self.err(Want::Text)
         }
@@ -99,6 +102,7 @@ impl Parser<'_> {
             let item = match self.peek() {
                 Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
                 Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
+                Tok::Kw("extern") => Item::Extern(self.extern_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
@@ -225,7 +229,64 @@ impl Parser<'_> {
             return self.err(Want::Body("to start the function body"));
         }
         let body = self.block()?;
-        Ok(FnDecl { tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
+        Ok(FnDecl { tool, name, name_span, params, ret, uses, requires, ensures, body, doc, external: false })
+    }
+
+    /// `extern rust "impl.rs" { crate "name" "version" fn f(x: Int) -> Int uses {io} ... }`
+    fn extern_decl(&mut self, doc: Vec<String>) -> PResult<ExternBlock> {
+        let start = self.expect_kw("extern")?;
+        self.expect_kw("rust")?;
+        let (source, source_span) = self.string_spanned()?;
+        self.expect_p("{")?;
+        let mut crates = vec![];
+        let mut fns = vec![];
+        while !self.is_p("}") {
+            if self.is_kw("crate") {
+                let cs = self.bump().span;
+                let name = self.string()?;
+                let ver = self.string()?;
+                let end = self.prev_span();
+                crates.push((name, ver, cs.to(end)));
+            } else if self.is_kw("fn") {
+                let fs = self.bump().span;
+                let (name, name_span) = self.ident()?;
+                self.expect_p("(")?;
+                let mut params = vec![];
+                if !self.is_p(")") {
+                    params.push(self.field()?);
+                    while self.is_p(",") {
+                        self.bump();
+                        params.push(self.field()?);
+                    }
+                }
+                self.expect_p(")")?;
+                self.expect_p("->")?;
+                let ret = self.ty()?;
+                let mut uses = None;
+                if self.is_kw("uses") {
+                    let s = self.bump().span;
+                    self.expect_p("{")?;
+                    let mut effects = vec![];
+                    if !self.is_p("}") {
+                        effects.push(self.ident()?);
+                        while self.is_p(",") {
+                            self.bump();
+                            effects.push(self.ident()?);
+                        }
+                    }
+                    let e = self.expect_p("}")?;
+                    uses = Some(Uses { effects, span: s.to(e) });
+                }
+                let end = uses.as_ref().map_or(ret.span, |u| u.span);
+                let span = fs.to(end);
+                let body = Expr { kind: ExprKind::Unit, span };
+                fns.push(FnDecl { tool: false, name, name_span, params, ret, uses, requires: vec![], ensures: vec![], body, doc: vec![], external: true });
+            } else {
+                return self.err(Want::Punct("}"));
+            }
+        }
+        let close = self.expect_p("}")?;
+        Ok(ExternBlock { source, source_span, crates, fns, span: start.to(close), doc })
     }
 
     fn ulist(&mut self) -> PResult<Vec<(String, Span)>> {

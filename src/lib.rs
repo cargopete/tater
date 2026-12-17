@@ -4,6 +4,7 @@ pub mod ast;
 pub mod check;
 pub mod diag;
 pub mod explain;
+pub mod extern_rust;
 pub mod fix;
 pub mod grammar;
 pub mod interp;
