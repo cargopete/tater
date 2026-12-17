@@ -280,7 +280,7 @@ fn sixteen_parameters() {
     assert!(failed(1).contains("p13 = false, p14 = Up, p15 = 1000; result = 32"), "{}", failed(1));
 }
 
-/// Interpreted and native frames draw on one budget, and a self tail call still counts as a call.
+/// Interpreted and native frames draw on one budget; tail calls reuse their frame.
 #[test]
 fn recursion_limit_is_exact() {
     let mut src = String::from(
@@ -290,9 +290,8 @@ fn recursion_limit_is_exact() {
          fn ping(n: Int) -> Int { if n == 0 { 0 } else { pong(n - 1) } }\n\
          fn pong(n: Int) -> Int { if n == 0 { 1 } else { ping(n - 1) } }\n\
          fn in_contract(n: Int) -> Int requires loop(n, 0) == n ensures count(n) == n { n }\n\
-         fn forever(n: Int) -> Int { forever(n) }\n\
          fn mixed(k: Int, n: Int) -> Int uses {io} { if k == 0 { io.print(n); count(n) + loop(n, 0) } else { mixed(k - 1, n) } }\n\
-         test \"forever\" { assert(forever(1) == 0) }\n",
+",
     );
     for n in 9_998..=10_002 {
         for f in ["count({n}) == {n}", "loop({n}, 0) == {n}", "ping({n}) >= 0", "in_contract({n}) == {n}"] {
@@ -304,9 +303,20 @@ fn recursion_limit_is_exact() {
     let (seen, _) = agree(&src);
     let ok = |n: &str| seen.tests.iter().find(|(t, _)| t == n).unwrap().1.is_ok();
     assert!(ok("count(10000) == 10000") && !ok("count(10001) == 10001"));
-    assert!(ok("loop(10000, 0) == 10000") && !ok("loop(10001, 0) == 10001"));
-    assert!(ok("mixed 9999") && !ok("mixed 10000"));
-    assert!(!ok("forever"));
+    assert!(ok("loop(10000, 0) == 10000") && ok("loop(10001, 0) == 10001"));
+    assert!(ok("mixed 9999") && ok("mixed 10000"));
+}
+
+#[test]
+fn million_tail_calls() {
+    let (seen, jit) = agree(
+        "fn loop(n: Int, acc: Int) -> Int { if n == 0 { acc } else { loop(n - 1, acc + n) } }\n\
+         fn ping(n: Int) -> Int { if n == 0 { 0 } else { pong(n - 1) } }\n\
+         fn pong(n: Int) -> Int { if n == 0 { 1 } else { ping(n - 1) } }\n\
+         fn main() -> Int { loop(1000000, 0) + ping(1000000) }",
+    );
+    assert_eq!(seen.main, Ok(Value::Int(500000500000)));
+    assert!(jit.function("loop").is_some());
 }
 
 #[test]

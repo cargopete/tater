@@ -3,16 +3,17 @@
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Int(i64),
     Bool(bool),
-    Text(String),
+    Text(Arc<String>),
     Unit,
-    Record(String, Vec<(String, Value)>),
+    Record(Arc<String>, Arc<Vec<(String, Value)>>),
     Variant(String, Vec<Value>),
-    List(Vec<Value>),
+    List(im::Vector<Value>),
 }
 
 impl std::fmt::Display for Value {
@@ -56,6 +57,7 @@ pub enum Ctrl {
     /// `?` hit an `Err`: unwind to the enclosing function or test.
     Propagate(Value),
     Fail(Diag),
+    Tail(String, Vec<Value>, Span),
 }
 
 type R = Result<Value, Ctrl>;
@@ -85,7 +87,7 @@ pub struct Interp<'a> {
     depth: usize,
 }
 
-/// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
+/// Non-tail recursion still needs a large stack up to the depth limit. Untouched pages cost nothing.
 pub(crate) const STACK: usize = 1 << 30;
 
 fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
@@ -148,6 +150,7 @@ impl<'a> Interp<'a> {
             }
             Ok(v) => Ok(v),
             Err(Ctrl::Fail(d)) => Err(d),
+            Err(Ctrl::Tail(..)) => unreachable!("tail call escaped function"),
             Err(Ctrl::Propagate(v)) => Err(Diag::new("E0406", f.name_span, format!("`main` returned Err({})", v.debug()))),
         }
     }
@@ -158,6 +161,7 @@ impl<'a> Interp<'a> {
         big_stack(|| match self.call_fn(f, args, f.name_span) {
             Ok(v) => Ok(v),
             Err(Ctrl::Fail(d)) => Err(d),
+            Err(Ctrl::Tail(..)) => unreachable!("tail call escaped function"),
             Err(Ctrl::Propagate(v)) => Ok(Value::Variant("Err".into(), vec![v])),
         })
     }
@@ -171,6 +175,7 @@ impl<'a> Interp<'a> {
         match self.eval(&t.body, &mut env) {
             Ok(_) => Ok(()),
             Err(Ctrl::Fail(d)) => Err(d),
+            Err(Ctrl::Tail(..)) => unreachable!("tail call escaped function"),
             Err(Ctrl::Propagate(v)) => Err(Diag::new("E0407", t.span, format!("test \"{}\" hit `?` on Err({})", t.name, v.debug()))),
         }
     }
@@ -179,47 +184,60 @@ impl<'a> Interp<'a> {
         &self.src[s.start..s.end]
     }
 
-    fn call_fn(&mut self, f: &'a FnDecl, args: Vec<Value>, call_span: Span) -> R {
-        if let Some(r) = self.native.and_then(|n| n.call(&f.name, &args, self.depth, call_span)) {
-            return r.map_err(Ctrl::Fail);
-        }
-        if self.depth > MAX_DEPTH {
-            return Err(fail("E0406", call_span, too_deep()));
-        }
-        let mut env: Vec<(String, Value)> = f.params.iter().map(|p| p.name.clone()).zip(args).collect();
-        let shown: Vec<String> = env.iter().map(|(k, v)| format!("{} = {}", k, v.debug())).collect();
-        for r in &f.requires {
-            if self.eval(r, &mut env)? != Value::Bool(true) {
-                let d = Diag::new("E0403", r.span, format!("contract `requires {}` of `{}` failed", self.text(r.span), f.name))
-                    .note(format!("called here with {}", shown.join(", ")), call_span);
-                return Err(Ctrl::Fail(d));
+    fn call_fn(&mut self, mut f: &'a FnDecl, mut args: Vec<Value>, mut call_span: Span) -> R {
+        loop {
+            if let Some(r) = self.native.and_then(|n| n.call(&f.name, &args, self.depth, call_span)) {
+                return r.map_err(Ctrl::Fail);
             }
-        }
-        self.depth += 1;
-        let res = match self.eval(&f.body, &mut env) {
-            Ok(v) => Ok(v),
-            Err(Ctrl::Propagate(v)) => Ok(Value::Variant("Err".into(), vec![v])),
-            Err(e) => Err(e),
-        };
-        self.depth -= 1;
-        let res = res?;
-        if !f.ensures.is_empty() {
-            env.push(("result".into(), res.clone()));
-            for en in &f.ensures {
-                if self.eval(en, &mut env)? != Value::Bool(true) {
-                    let d = Diag::new("E0404", en.span, format!("contract `ensures {}` of `{}` failed", self.text(en.span), f.name))
-                        .note(format!("called here with {}; result = {}", shown.join(", "), res.debug()), call_span);
+            if self.depth > MAX_DEPTH {
+                return Err(fail("E0406", call_span, too_deep()));
+            }
+            let mut env: Vec<(String, Value)> = f.params.iter().map(|p| p.name.clone()).zip(args).collect();
+            let shown: Vec<String> =
+                if f.requires.is_empty() && f.ensures.is_empty() { vec![] } else { env.iter().map(|(k, v)| format!("{} = {}", k, v.debug())).collect() };
+            for r in &f.requires {
+                if self.eval(r, &mut env)? != Value::Bool(true) {
+                    let d = Diag::new("E0403", r.span, format!("contract `requires {}` of `{}` failed", self.text(r.span), f.name))
+                        .note(format!("called here with {}", shown.join(", ")), call_span);
                     return Err(Ctrl::Fail(d));
                 }
             }
+            self.depth += 1;
+            let res = match self.eval_position(&f.body, &mut env, f.ensures.is_empty()) {
+                Ok(v) => Ok(v),
+                Err(Ctrl::Propagate(v)) => Ok(Value::Variant("Err".into(), vec![v])),
+                Err(e) => Err(e),
+            };
+            self.depth -= 1;
+            if let Err(Ctrl::Tail(name, next_args, span)) = res {
+                f = self.fns[&name];
+                args = next_args;
+                call_span = span;
+                continue;
+            }
+            let res = res?;
+            if !f.ensures.is_empty() {
+                env.push(("result".into(), res.clone()));
+                for en in &f.ensures {
+                    if self.eval(en, &mut env)? != Value::Bool(true) {
+                        let d = Diag::new("E0404", en.span, format!("contract `ensures {}` of `{}` failed", self.text(en.span), f.name))
+                            .note(format!("called here with {}; result = {}", shown.join(", "), res.debug()), call_span);
+                        return Err(Ctrl::Fail(d));
+                    }
+                }
+            }
+            return Ok(res);
         }
-        Ok(res)
     }
 
     fn eval(&mut self, e: &Expr, env: &mut Vec<(String, Value)>) -> R {
+        self.eval_position(e, env, false)
+    }
+
+    fn eval_position(&mut self, e: &Expr, env: &mut Vec<(String, Value)>, tail: bool) -> R {
         Ok(match &e.kind {
             ExprKind::Int(i) => Value::Int(*i),
-            ExprKind::Str(s) => Value::Text(s.clone()),
+            ExprKind::Str(s) => Value::Text(s.clone().into()),
             ExprKind::Bool(b) => Value::Bool(*b),
             ExprKind::Unit => Value::Unit,
             ExprKind::Var(n) => {
@@ -232,14 +250,14 @@ impl<'a> Interp<'a> {
                     vs.push((k.clone(), self.eval(fe, env)?));
                 }
                 vs.sort_by(|a, b| a.0.cmp(&b.0));
-                Value::Record(n.clone(), vs)
+                Value::Record(n.clone().into(), Arc::new(vs))
             }
             ExprKind::Field(base, name) => {
                 if let ExprKind::Upper(_) = &base.kind {
                     return Ok(Value::Variant(name.clone(), vec![]));
                 }
                 match self.eval(base, env)? {
-                    Value::Record(_, fs) => fs.into_iter().find(|(k, _)| k == name).map(|(_, v)| v).ok_or_else(|| fail("E0406", e.span, "no such field"))?,
+                    Value::Record(_, fs) => fs.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()).ok_or_else(|| fail("E0406", e.span, "no such field"))?,
                     _ => return Err(fail("E0406", e.span, "field access on a non-record")),
                 }
             }
@@ -266,12 +284,12 @@ impl<'a> Interp<'a> {
             }
             ExprKind::If(c, t, f) => {
                 if self.eval(c, env)? == Value::Bool(true) {
-                    self.eval(t, env)?
+                    self.eval_position(t, env, tail)?
                 } else {
-                    self.eval(f, env)?
+                    self.eval_position(f, env, tail)?
                 }
             }
-            ExprKind::Block(stmts, tail) => {
+            ExprKind::Block(stmts, last) => {
                 let mark = env.len();
                 for s in stmts {
                     match s {
@@ -284,7 +302,7 @@ impl<'a> Interp<'a> {
                         }
                     }
                 }
-                let v = self.eval(tail, env);
+                let v = self.eval_position(last, env, tail);
                 env.truncate(mark);
                 v?
             }
@@ -293,13 +311,13 @@ impl<'a> Interp<'a> {
                 for it in items {
                     vs.push(self.eval(it, env)?);
                 }
-                Value::List(vs)
+                Value::List(vs.into_iter().collect())
             }
             ExprKind::Match(scrut, arms) => {
                 let v = self.eval(scrut, env)?;
                 for arm in arms {
                     match (&arm.pat, &v) {
-                        (Pattern::Wild(_), _) => return self.eval(&arm.body, env),
+                        (Pattern::Wild(_), _) => return self.eval_position(&arm.body, env, tail),
                         (Pattern::Ctor(n, binds, _), Value::Variant(vn, args)) if n == vn => {
                             let mark = env.len();
                             for (b, a) in binds.iter().zip(args.iter()) {
@@ -307,7 +325,7 @@ impl<'a> Interp<'a> {
                                     env.push((b.clone(), a.clone()));
                                 }
                             }
-                            let r = self.eval(&arm.body, env);
+                            let r = self.eval_position(&arm.body, env, tail);
                             env.truncate(mark);
                             return r;
                         }
@@ -316,7 +334,17 @@ impl<'a> Interp<'a> {
                 }
                 return Err(fail("E0406", e.span, format!("no match arm for {}", v)));
             }
-            ExprKind::Call(callee, args) => return self.call(e, callee, args, env),
+            ExprKind::Call(callee, args) => {
+                if tail {
+                    if let ExprKind::Var(name) = &callee.kind {
+                        if self.fns.contains_key(name) {
+                            let vals = args.iter().map(|a| self.eval(a, env)).collect::<Result<Vec<_>, _>>()?;
+                            return Err(Ctrl::Tail(name.clone(), vals, e.span));
+                        }
+                    }
+                }
+                return self.call(e, callee, args, env);
+            }
         })
     }
 
@@ -329,7 +357,7 @@ impl<'a> Interp<'a> {
             (Mul, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_mul(b).ok_or_else(ov)?),
             (Div, Value::Int(_), Value::Int(0)) => return Err(fail("E0406", span, "division by zero")),
             (Div, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_div(b).ok_or_else(ov)?),
-            (Add, Value::Text(a), Value::Text(b)) => Value::Text(a + &b),
+            (Add, Value::Text(a), Value::Text(b)) => Value::Text(((*a).clone() + &b).into()),
             (Lt, Value::Int(a), Value::Int(b)) => Value::Bool(a < b),
             (Le, Value::Int(a), Value::Int(b)) => Value::Bool(a <= b),
             (Gt, Value::Int(a), Value::Int(b)) => Value::Bool(a > b),
@@ -370,7 +398,7 @@ impl<'a> Interp<'a> {
                             let Value::Variant(state, _) = &vals[0] else { return Err(fail("E0406", e.span, "bad machine state")) };
                             return Ok(match m.trans.iter().find(|t| t.event == *member && t.from.0 == *state) {
                                 Some(t) => Value::Variant("Ok".into(), vec![Value::Variant(t.to.0.clone(), vec![])]),
-                                None => Value::Variant("Err".into(), vec![Value::Text(format!("{}: no transition `{}` from `{}`", tn, member, state))]),
+                                None => Value::Variant("Err".into(), vec![Value::Text(format!("{}: no transition `{}` from `{}`", tn, member, state).into())]),
                             });
                         }
                     }
@@ -412,18 +440,48 @@ impl<'a> Interp<'a> {
                 let x = vals.pop().unwrap();
                 match vals.pop() {
                     Some(Value::List(mut v)) => {
-                        v.push(x);
+                        v.push_back(x);
                         Value::List(v)
                     }
                     _ => return Err(fail("E0406", e.span, "bad list.push")),
                 }
             }
-            ("text", "from_int") => Value::Text(vals[0].to_string()),
+            ("text", "from_int") => Value::Text(vals[0].to_string().into()),
             ("text", "len") => match &vals[0] {
                 Value::Text(s) => Value::Int(s.chars().count() as i64),
                 _ => return Err(fail("E0406", e.span, "bad text.len")),
             },
             _ => return Err(fail("E0406", e.span, format!("unknown host binding {}.{}", ns, member))),
         })
+    }
+}
+
+#[cfg(test)]
+mod value_tests {
+    use super::*;
+
+    #[test]
+    fn immutable_values_share_storage() {
+        let text = Value::Text(Arc::new("shared".into()));
+        let Value::Text(copy) = text.clone() else { unreachable!() };
+        let Value::Text(original) = text else { unreachable!() };
+        assert!(Arc::ptr_eq(&original, &copy));
+
+        let record = Value::Record(Arc::new("Row".into()), Arc::new(vec![("value".into(), Value::Int(7))]));
+        let Value::Record(copy_name, copy_fields) = record.clone() else { unreachable!() };
+        let Value::Record(name, fields) = record else { unreachable!() };
+        assert!(Arc::ptr_eq(&name, &copy_name));
+        assert!(Arc::ptr_eq(&fields, &copy_fields));
+    }
+
+    #[test]
+    fn persistent_list_preserves_aliases() {
+        let original: im::Vector<_> = (0..1000).map(Value::Int).collect();
+        let mut extended = original.clone();
+        extended.push_back(Value::Int(1000));
+        assert_eq!(original.len(), 1000);
+        assert_eq!(extended.len(), 1001);
+        assert_eq!(original.back(), Some(&Value::Int(999)));
+        assert_eq!(extended.back(), Some(&Value::Int(1000)));
     }
 }

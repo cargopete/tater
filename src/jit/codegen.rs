@@ -383,8 +383,9 @@ impl Gen<'_> {
                 }
                 self.expr(tail)?
             }
-            Kind::Call { func, args, site } => {
-                let mut vals = vec![self.ctx, self.depth];
+            Kind::Call { func, args, site, tail } => {
+                let depth = if *tail { self.b.ins().iadd_imm_s(self.depth, -1) } else { self.depth };
+                let mut vals = vec![self.ctx, depth];
                 for a in args {
                     let v = self.expr(a)?;
                     vals.push(self.widen(a.ty, v));
@@ -407,7 +408,8 @@ impl Gen<'_> {
                     vals.push(self.expr(a)?.into());
                 }
                 let site = self.b.ins().iconst(I64, self.me | *site as i64);
-                vals.splice(0..0, [self.depth.into(), site.into()]);
+                let depth = self.b.ins().iadd_imm_s(self.depth, -1);
+                vals.splice(0..0, [depth.into(), site.into()]);
                 self.b.ins().jump(self.head, &vals);
                 return Err(Diverged);
             }

@@ -128,6 +128,7 @@ pub enum Kind {
     },
     Block(Vec<Stmt>, Box<Expr>),
     Call {
+        tail: bool,
         func: usize,
         args: Vec<Expr>,
         site: SiteId,

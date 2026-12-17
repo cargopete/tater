@@ -140,7 +140,7 @@ impl<'a> Types<'a> {
         match t.name.as_str() {
             "Int" => j.as_i64().map(Value::Int).map_or_else(|| bad("Int (a whole number that fits in 64 bits)"), Ok),
             "Bool" => j.as_bool().map(Value::Bool).map_or_else(|| bad("Bool"), Ok),
-            "Text" => j.as_str().map(|s| Value::Text(s.to_string())).map_or_else(|| bad("Text"), Ok),
+            "Text" => j.as_str().map(|s| Value::Text(s.to_string().into())).map_or_else(|| bad("Text"), Ok),
             "Unit" if j.is_null() => Ok(Value::Unit),
             "Unit" => bad("null"),
             "List" => match j.as_array() {
@@ -180,7 +180,7 @@ impl<'a> Types<'a> {
                         vs.push((f.name.clone(), v));
                     }
                     vs.sort_by(|a, b| a.0.cmp(&b.0));
-                    Ok(Value::Record(name.to_string(), vs))
+                    Ok(Value::Record(name.to_string().into(), std::sync::Arc::new(vs)))
                 }
                 TypeBody::Sum(vs) => {
                     let (tag, payload) = match (j.as_str(), single_key(j)) {
@@ -219,7 +219,7 @@ pub fn encode(v: &Value) -> Json {
     match v {
         Value::Int(i) => json!(i),
         Value::Bool(b) => json!(b),
-        Value::Text(s) => json!(s),
+        Value::Text(s) => json!(s.as_str()),
         Value::Unit => Json::Null,
         Value::List(xs) => Json::Array(xs.iter().map(encode).collect()),
         Value::Record(_, fs) => Json::Object(fs.iter().map(|(k, v)| (k.clone(), encode(v))).collect()),
