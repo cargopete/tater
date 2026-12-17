@@ -247,6 +247,35 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
+| `text.slice(t, start, end)` | `(Text, Int, Int) -> Text` | |
+| `text.find(t, part)` | `(Text, Text) -> Option<Int>` | |
+| `text.contains(t, part)`, `text.starts_with(t, part)`, `text.ends_with(t, part)` | `(Text, Text) -> Bool` | |
+| `text.split(t, sep)` | `(Text, Text) -> List<Text>` | |
+| `text.join(parts, sep)` | `(List<Text>, Text) -> Text` | |
+| `text.trim(t)`, `text.trim_start(t)`, `text.trim_end(t)` | `Text -> Text` | |
+| `text.upper(t)`, `text.lower(t)` | `Text -> Text` | |
+| `text.replace(t, old, new)` | `(Text, Text, Text) -> Text` | |
+| `text.repeat(t, count)` | `(Text, Int) -> Text` | |
+| `text.pad_start(t, width, fill)`, `text.pad_end(t, width, fill)` | `(Text, Int, Text) -> Text` | |
+| `text.chars(t)` | `Text -> List<Text>` | |
+| `text.from_chars(parts)` | `List<Text> -> Text` | |
+| `text.bytes(t)` | `Text -> List<Int>` | |
+| `text.to_int(t)` | `Text -> Option<Int>` | |
+
+All `text` functions are pure. Run `tato doc --std` to see the signatures.
+
+- Lengths, widths and zero-based indices count Unicode scalar values. Slices
+  include the start and exclude the end. Both bounds clamp to the string,
+  and reversed bounds give `""`. For example, `text.slice("здравей", 0, 3)` gives `"здр"`.
+- Search is literal and case-sensitive. `find` returns the first index or `None`.
+  Split keeps empty fields and replace changes all non-overlapping matches.
+  An empty pattern matches at every scalar boundary, including both ends.
+- Trimming removes Unicode whitespace. Case conversion uses Unicode mappings.
+  Negative repeat counts give `""`. Padding cycles through the fill to reach
+  the requested width. Empty fill and widths below the current length leave the input unchanged.
+- `chars` returns one string per scalar. `from_chars` concatenates the parts,
+  and `bytes` returns UTF-8 bytes. `to_int` accepts ASCII decimal digits with
+  an optional sign and returns `None` for whitespace, invalid input or overflow.
 
 Lists are processed by recursion over an index with `list.get`; see
 `examples/events.tato`, which replays a list of events through the `Order` machine.

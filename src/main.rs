@@ -7,6 +7,7 @@ const USAGE: &str = "tato v0.1: an agent-first language
 
 usage:
   tato --version                 print the version
+  tato doc --std                 list standard library bindings
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
   tato run <file> [--jit]        check, then run `main` with contracts enabled
@@ -29,6 +30,20 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+    if args == ["doc", "--std"] {
+        println!(
+            "io.print(any) -> Unit uses {{io}}
+net.post(Text, any) -> Result<Unit, Text> uses {{net}}
+time.now() -> Int uses {{time}}
+list.len(List<T>) -> Int
+list.get(List<T>, Int) -> Option<T>
+list.push(List<T>, T) -> List<T>"
+        );
+        for signature in tato::check::text_signatures() {
+            println!("{signature}");
+        }
         return ExitCode::SUCCESS;
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();

@@ -418,12 +418,82 @@ impl<'a> Interp<'a> {
                     _ => return Err(fail("E0406", e.span, "bad list.push")),
                 }
             }
-            ("text", "from_int") => Value::Text(vals[0].to_string()),
-            ("text", "len") => match &vals[0] {
-                Value::Text(s) => Value::Int(s.chars().count() as i64),
-                _ => return Err(fail("E0406", e.span, "bad text.len")),
-            },
+            ("text", _) => return text_call(member, &vals, e.span),
             _ => return Err(fail("E0406", e.span, format!("unknown host binding {}.{}", ns, member))),
         })
     }
+}
+
+fn text_call(member: &str, args: &[Value], span: Span) -> R {
+    use Value::{Bool, Int, List, Text, Variant};
+    let count = |n: &i64| usize::try_from((*n).max(0)).unwrap_or(usize::MAX);
+    let option = |n: Option<i64>| match n {
+        Some(i) => Variant("Some".into(), vec![Int(i)]),
+        None => Variant("None".into(), vec![]),
+    };
+    let bad = || fail("E0406", span, format!("bad text.{member}"));
+    let too_large = || fail("E0406", span, format!("text.{member} result too large"));
+    Ok(match (member, args) {
+        ("from_int", [Int(n)]) => Text(n.to_string()),
+        ("len", [Text(s)]) => Int(s.chars().count() as i64),
+        ("slice", [Text(s), Int(start), Int(end)]) => {
+            let start = count(start);
+            Text(s.chars().skip(start).take(count(end).saturating_sub(start)).collect())
+        }
+        ("find", [Text(s), Text(part)]) => option(s.find(part).map(|i| s[..i].chars().count() as i64)),
+        ("split", [Text(s), Text(sep)]) => List(s.split(sep).map(|part| Text(part.into())).collect()),
+        ("to_int", [Text(s)]) => option(s.parse().ok()),
+        ("contains", [Text(s), Text(part)]) => Bool(s.contains(part)),
+        ("starts_with", [Text(s), Text(part)]) => Bool(s.starts_with(part)),
+        ("ends_with", [Text(s), Text(part)]) => Bool(s.ends_with(part)),
+        ("trim", [Text(s)]) => Text(s.trim().into()),
+        ("trim_start", [Text(s)]) => Text(s.trim_start().into()),
+        ("trim_end", [Text(s)]) => Text(s.trim_end().into()),
+        ("replace", [Text(s), Text(old), Text(new)]) => Text(s.replace(old, new)),
+        ("join", [List(parts), Text(_)]) | ("from_chars", [List(parts)]) => {
+            let sep = match args.get(1) {
+                Some(Text(sep)) => sep.as_str(),
+                _ => "",
+            };
+            let mut out = String::new();
+            for (i, part) in parts.iter().enumerate() {
+                let Text(part) = part else { return Err(bad()) };
+                if i > 0 {
+                    out.push_str(sep);
+                }
+                out.push_str(part);
+            }
+            Text(out)
+        }
+        ("upper", [Text(s)]) => Text(s.to_uppercase()),
+        ("lower", [Text(s)]) => Text(s.to_lowercase()),
+        ("repeat", [Text(s), Int(n)]) => {
+            let times = if s.is_empty() { 0 } else { count(n) };
+            let mut out = String::new();
+            out.try_reserve_exact(s.len().checked_mul(times).ok_or_else(too_large)?).map_err(|_| too_large())?;
+            for _ in 0..times {
+                out.push_str(s);
+            }
+            Text(out)
+        }
+        ("pad_start" | "pad_end", [Text(s), Int(width), Text(fill)]) => {
+            let missing = count(width).saturating_sub(s.chars().count());
+            if missing == 0 || fill.is_empty() {
+                return Ok(Text(s.clone()));
+            }
+            let mut out = String::new();
+            out.try_reserve_exact(missing.checked_add(s.len()).ok_or_else(too_large)?).map_err(|_| too_large())?;
+            if member == "pad_end" {
+                out.push_str(s);
+            }
+            out.extend(fill.chars().cycle().take(missing));
+            if member == "pad_start" {
+                out.push_str(s);
+            }
+            Text(out)
+        }
+        ("chars", [Text(s)]) => List(s.chars().map(|c| Text(c.to_string())).collect()),
+        ("bytes", [Text(s)]) => List(s.bytes().map(|b| Int(b.into())).collect()),
+        _ => return Err(bad()),
+    })
 }

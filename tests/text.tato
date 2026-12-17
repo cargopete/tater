@@ -1,0 +1,94 @@
+test "scalar indices and clamped half-open bounds" {
+  assert(text.slice("abc", 1, 3) == "bc");
+  assert(text.slice("", 0, 3) == "");
+  assert(text.slice("здравей", 0, 3) == "здр");
+  assert(text.slice("a🙂б", -2, 9) == "a🙂б");
+  assert(text.slice("a🙂б", 1, 2) == "🙂");
+  assert(text.slice("abc", 2, 1) == "");
+  assert(text.slice("abc", 9, 10) == "");
+  assert(text.find("banana", "an") == Some(1));
+  assert(text.find("", "a") == None);
+  assert(text.find("🙂здр", "др") == Some(2));
+  assert(text.find("abc", "") == Some(0))
+}
+
+test "literal search" {
+  assert(text.contains("abc", "b"));
+  assert(text.contains("", ""));
+  assert(!text.contains("здр", "дд"));
+  assert(text.starts_with("abc", "ab"));
+  assert(!text.starts_with("", "a"));
+  assert(text.starts_with("здр", "зд"));
+  assert(!text.ends_with("abc", "b"));
+  assert(text.ends_with("", ""));
+  assert(text.ends_with("здр", "др"))
+}
+
+test "split and join preserve empty fields" {
+  assert(text.split("a,,b,", ",") == ["a", "", "b", ""]);
+  assert(text.split("", ",") == [""]);
+  assert(text.split("а🙂б", "🙂") == ["а", "б"]);
+  assert(text.split("аб", "") == ["", "а", "б", ""]);
+  assert(text.join(["a", "b"], ",") == "a,b");
+  assert(text.join([], ",") == "");
+  assert(text.join(["а", "", "б"], "🙂") == "а🙂🙂б")
+}
+
+test "Unicode whitespace" {
+  assert(text.trim(" a ") == "a");
+  assert(text.trim("") == "");
+  assert(text.trim("　я　") == "я");
+  assert(text.trim_start(" a ") == "a ");
+  assert(text.trim_start("") == "");
+  assert(text.trim_start("　я　") == "я　");
+  assert(text.trim_end(" a ") == " a");
+  assert(text.trim_end("") == "");
+  assert(text.trim_end("　я　") == "　я")
+}
+
+test "case and replacement" {
+  assert(text.upper("abc") == "ABC");
+  assert(text.upper("") == "");
+  assert(text.upper("ßя") == "SSЯ");
+  assert(text.lower("ABC") == "abc");
+  assert(text.lower("") == "");
+  assert(text.lower("ЗДР") == "здр");
+  assert(text.replace("banana", "an", "!") == "b!!a");
+  assert(text.replace("", "a", "b") == "");
+  assert(text.replace("аб", "", "🙂") == "🙂а🙂б🙂")
+}
+
+test "repeat and pad by scalar width" {
+  assert(text.repeat("ab", 2) == "abab");
+  assert(text.repeat("", 3) == "");
+  assert(text.repeat("я", 2) == "яя");
+  assert(text.repeat("a", -1) == "");
+  assert(text.pad_start("a", 3, "0") == "00a");
+  assert(text.pad_start("", 2, "a") == "aa");
+  assert(text.pad_start("я", 4, "🙂б") == "🙂б🙂я");
+  assert(text.pad_start("abc", 2, "0") == "abc");
+  assert(text.pad_end("a", 3, "0") == "a00");
+  assert(text.pad_end("", 2, "a") == "aa");
+  assert(text.pad_end("я", 4, "🙂б") == "я🙂б🙂");
+  assert(text.pad_end("a", 4, "") == "a")
+}
+
+test "scalars and UTF-8 bytes" {
+  assert(text.chars("ab") == ["a", "b"]);
+  assert(text.chars("") == []);
+  assert(text.chars("я🙂") == ["я", "🙂"]);
+  assert(text.from_chars(["a", "b"]) == "ab");
+  assert(text.from_chars([]) == "");
+  assert(text.from_chars(text.chars("здравей")) == "здравей");
+  assert(text.bytes("ab") == [97, 98]);
+  assert(text.bytes("") == []);
+  assert(text.bytes("я") == [209, 143])
+}
+
+test "parse signed decimal Int" {
+  assert(text.to_int("-42") == Some(-42));
+  assert(text.to_int("") == None);
+  assert(text.to_int("я") == None);
+  assert(text.to_int(" 1") == None);
+  assert(text.to_int("9223372036854775808") == None)
+}
