@@ -159,6 +159,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
+| `tato guard <policy> -- <cmd>` | A policy gate in front of another MCP server: forwards or refuses each `tools/call` |
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
@@ -304,6 +305,46 @@ revisions that open with `initialize`.
 whose name matches the glob (`*`, `?`) has effect E directly or transitively; the
 message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.post\``.
 
+### Put a policy in front of an agent's MCP tools (guard)
+
+`tato guard <policy.tato> -- <upstream command>` is an MCP server that sits between an agent and
+another MCP server and forwards or refuses each `tools/call`. The policy is a tato file
+(`examples/guard/release.tato`):
+
+```sh
+tato guard examples/guard/release.tato [--log decisions.jsonl] -- some-mcp-server --its-args
+```
+
+- A `machine` is the session protocol. A tool named like one of its events is that event: it is
+  refused unless the machine has a transition for it out of the current state, and the machine moves
+  only when the upstream accepted the call. With `never TestsFailed ~> Deployed` and no way from
+  `TestsFailed` to `Deployed`, `deploy` after `tests_failed` is refused and the upstream never sees it.
+- A `tool` of the same name as an upstream tool is its argument limit. The arguments are decoded into
+  its parameters (an unknown or mistyped argument is refused) and it runs with contracts on, so
+  `requires cents <= 50000` refuses a refund of 50001. If it returns `Err(text)`, that is a refusal too.
+- Everything the policy does not name is forwarded unchanged, including `initialize` and `tools/list`.
+
+A refusal is a result with `isError: true` and a `structuredContent.reason` of `kind` `transition`,
+`contract`, `input` or `policy`. Each decision is one JSON line, on stderr or in `--log <path>`:
+
+```json
+{"tool":"deploy","state":{"Release":"TestsFailed"},"decision":"refuse","reason":{"kind":"transition","message":"...","contract":"never TestsFailed ~> Deployed"}}
+{"tool":"refund","state":{"Release":"Fresh"},"decision":"refuse","reason":{"kind":"contract","message":"...","contract":"contract `requires cents <= 50000` of `refund` failed"}}
+```
+
+The policy is checked once, at start, and is not served if it has errors. The guard handles one
+message at a time, so a request the upstream makes of the client (sampling, say) is not supported.
+Which upstream a tool may touch, as an effect checked by a `rule`, waits for user-declared effects
+(#86).
+
+**Sabotage run** (`cargo test --test guard -- --nocapture`): the six legal call sequences in
+`tests/guard.rs` are edited in every way a fixed set of edits can manage (drop a call, double one,
+swap neighbours, replace or insert a call that is early, repeated or over the limit, or has a
+wrong, missing or extra argument). That gives 374 distinct sequences that break the policy, judged
+by a model of it written separately in Rust. Measured: the guard stopped 374 of 374, and none got
+through. It refuses the same calls as the model in every one, and refuses none of the legal
+sequences. This measures one small policy against edits of one kind; it is not a rate for policies in general.
+
 ## Diagnostics
 
 `--json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,
@@ -394,6 +435,7 @@ src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
 src/mcp.rs     `tato mcp serve`: the tools over MCP stdio
+src/guard.rs   `tato guard`: the policy gate for another MCP server
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)

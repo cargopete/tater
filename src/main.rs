@@ -22,6 +22,9 @@ usage:
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
+  tato guard <policy> [--log <path>] -- <command> [args]
+                                 an MCP server in front of another one: forwards each `tools/call` the policy
+                                 allows, refuses the rest; one JSON line per decision on stderr, or in <path>
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -30,6 +33,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("guard") {
+        return guard(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -340,4 +346,71 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+/// `tato guard <policy> [--log <path>] -- <command> [args]`
+fn guard(args: &[String]) -> ExitCode {
+    const USAGE: &str = "usage: tato guard <policy> [--log <path>] -- <command> [args]";
+    let Some(dash) = args.iter().position(|a| a == "--") else {
+        eprintln!("{}", USAGE);
+        return ExitCode::from(2);
+    };
+    let (before, command) = (&args[..dash], &args[dash + 1..]);
+    let (policy, log) = match before {
+        [p] => (p, None),
+        [p, flag, path] if flag == "--log" => (p, Some(path)),
+        _ => {
+            eprintln!("{}", USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    let Some((program, rest)) = command.split_first() else {
+        eprintln!("{}", USAGE);
+        return ExitCode::from(2);
+    };
+    let src = match std::fs::read_to_string(policy) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("cannot read {}: {}", policy, e);
+            return ExitCode::from(2);
+        }
+    };
+    let file = std::path::Path::new(policy).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| policy.clone());
+    let (items, diags) = tato::check_source(&src);
+    if !diags.is_empty() {
+        for d in &diags {
+            eprintln!("{}", render_human(d, &file, &src));
+        }
+        return ExitCode::from(1);
+    }
+    let log: Box<dyn std::io::Write> = match log {
+        None => Box::new(std::io::stderr()),
+        Some(path) => match std::fs::File::create(path) {
+            Ok(f) => Box::new(f),
+            Err(e) => {
+                eprintln!("cannot write {}: {}", path, e);
+                return ExitCode::from(2);
+            }
+        },
+    };
+    let mut child = match std::process::Command::new(program).args(rest).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("cannot start {}: {}", program, e);
+            return ExitCode::from(2);
+        }
+    };
+    let mut up = tato::guard::Upstream { input: std::io::BufReader::new(child.stdout.take().unwrap()), output: child.stdin.take().unwrap() };
+    let items = items.unwrap();
+    let mut guard = tato::guard::Guard::new(&file, &src, &items);
+    let result = tato::guard::run(&mut guard, std::io::stdin().lock(), std::io::stdout().lock(), &mut up, log);
+    drop(up);
+    let _ = child.wait();
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("guard: {}", e);
+            ExitCode::from(1)
+        }
+    }
 }

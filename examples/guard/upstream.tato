@@ -1,0 +1,11 @@
+/// Run the test suite and report a failure.
+tool tests_failed() -> Result<Text, Text> { Ok("3 failing") }
+
+/// Run the test suite and report a pass.
+tool tests_passed() -> Result<Text, Text> { Ok("all green") }
+
+/// Ship the build to production.
+tool deploy() -> Result<Text, Text> { Ok("deployed") }
+
+/// Refund an order, in cents.
+tool refund(order_id: Int, cents: Int) -> Result<Text, Text> { Ok("refunded " + text.from_int(cents)) }
