@@ -154,12 +154,19 @@ cargo test --all-features                             # the whole suite, with th
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
+| `tato diff <old> <new> [--json] [--deny looser]` | What changed in meaning, ignoring layout, order and docs, sorted into tighter, looser and changed. Each changed function lists its callers. `--deny looser` exits 1 if a guarantee went away |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
+
+`tato diff` calls it **looser** when a contract, `never`, rule or test was removed, an effect was added to a signature, or a machine gained a transition. An edited condition is only **changed**: whether it got weaker is a question for a prover. To make CI ask for a human before a guarantee goes away:
+
+```sh
+git show origin/main:app.tato > /tmp/old.tato && tato diff /tmp/old.tato app.tato --deny looser
+```
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 

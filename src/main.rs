@@ -14,6 +14,8 @@ usage:
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
+  tato diff <old> <new> [--json] [--deny looser]
+                                 what changed in meaning between two versions, and what got looser
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file>                apply every `safe` fix in place, until none is left
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
@@ -30,6 +32,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("diff") {
+        return diff_cmd(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -340,4 +345,66 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+/// `tato diff <old> <new> [--json] [--deny looser]`. Exit 1 when `--deny looser` and something got looser.
+fn diff_cmd(args: &[String]) -> ExitCode {
+    let usage = || {
+        eprintln!("usage: tato diff <old> <new> [--json] [--deny looser]\n\n{}", USAGE);
+        ExitCode::from(2)
+    };
+    let (mut files, mut json, mut deny) = (vec![], false, false);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let denied = match a.as_str() {
+            "--json" => {
+                json = true;
+                continue;
+            }
+            "--deny" => it.next().map(String::as_str),
+            s if s.starts_with("--deny=") => Some(&s["--deny=".len()..]),
+            s if s.starts_with("--") => return usage(),
+            _ => {
+                files.push(a.as_str());
+                continue;
+            }
+        };
+        if denied != Some("looser") {
+            eprintln!("`--deny` takes `looser`");
+            return ExitCode::from(2);
+        }
+        deny = true;
+    }
+    let [old, new] = files.as_slice() else { return usage() };
+    let mut parsed = vec![];
+    for f in [old, new] {
+        let src = match std::fs::read_to_string(f) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("cannot read {}: {}", f, e);
+                return ExitCode::from(2);
+            }
+        };
+        let (items, diags) = tato::check_source(&src);
+        if !diags.is_empty() {
+            let name = std::path::Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| f.to_string());
+            for d in &diags {
+                eprintln!("{}", render_human(d, &name, &src));
+            }
+            eprintln!("{} error(s) in {}; `tato diff` compares programs that check clean", diags.len(), name);
+            return ExitCode::from(1);
+        }
+        parsed.push(items.unwrap());
+    }
+    let d = tato::diff::diff(&parsed[0], &parsed[1]);
+    if json {
+        println!("{}", d.to_json());
+    } else {
+        print!("{}", d.render());
+    }
+    if deny && d.count(tato::diff::Kind::Looser) > 0 {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
 }
