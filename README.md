@@ -306,7 +306,17 @@ message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.p
 
 ## Diagnostics
 
-`--json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,
+Validate each NDJSON line against the v1 JSON Schema for its command (Draft 2020-12):
+
+- [check](docs/schema/check.schema.json) emits [diagnostics](docs/schema/diagnostic.schema.json) followed by a check summary.
+- [fix](docs/schema/fix.schema.json) emits applied fixes, then check output for the resulting source, even with `--dry-run`.
+- [test](docs/schema/test.schema.json) emits one result per test (including a diagnostic on failure), then a test summary. If checking fails, it emits check output instead.
+
+Register the schemas by their `$id` to resolve references offline. The version lives in
+the IDs. Within v1 we only add fields. Readers should ignore unknown fields. Removing
+a field or changing its type requires a new version.
+
+`tato check --json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,
 then code), then a summary line. Lines/cols are 1-based, `byte` is 0-based, `end` is
 exclusive. Each diagnostic has a stable `code`, a `slug`, notes, and fixes with
 `applicability` `safe` (apply without review; `tato fix` does) or `suggested` (review first).

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cargopete/tato/schema/v1/test.schema.json",
+  "title": "One line of tato test --json",
+  "oneOf": [
+    { "$ref": "check.schema.json" },
+    {
+      "type": "object",
+      "required": ["test", "status"],
+      "properties": {
+        "test": { "type": "string" },
+        "status": { "enum": ["pass", "fail"] },
+        "diagnostic": { "$ref": "diagnostic.schema.json" }
+      },
+      "if": { "properties": { "status": { "const": "fail" } } },
+      "then": { "required": ["diagnostic"] },
+      "else": { "not": { "required": ["diagnostic"] } }
+    },
+    {
+      "type": "object",
+      "required": ["summary"],
+      "properties": {
+        "summary": {
+          "type": "object",
+          "required": ["passed", "failed", "ok"],
+          "properties": {
+            "passed": { "type": "integer", "minimum": 0 },
+            "failed": { "type": "integer", "minimum": 0 },
+            "ok": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  ]
+}

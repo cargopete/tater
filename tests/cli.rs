@@ -184,3 +184,101 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+mod support;
+
+#[test]
+fn json_lines_match_v1_schemas() {
+    use serde_json::Value;
+
+    let schema = |name: &str| {
+        let path = root().join(format!("docs/schema/{name}.schema.json"));
+        let doc: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(doc["$id"], format!("https://github.com/cargopete/tato/schema/v1/{name}.schema.json"));
+        doc
+    };
+    let diagnostic = schema("diagnostic");
+    let check = schema("check");
+    let registry = jsonschema::Registry::new()
+        .add(diagnostic["$id"].as_str().unwrap(), diagnostic.clone())
+        .unwrap()
+        .add(check["$id"].as_str().unwrap(), check.clone())
+        .unwrap()
+        .prepare()
+        .unwrap();
+    let validator = |doc: &Value| jsonschema::options().with_registry(&registry).offline().build(doc).unwrap();
+    let diag = validator(&diagnostic);
+    let validate = |v: &jsonschema::Validator, path: &str, line: &str| {
+        let record: Value = serde_json::from_str(line).unwrap();
+        v.validate(&record).unwrap_or_else(|e| panic!("{path}: {e}: {line}"));
+    };
+
+    let checker = validator(&check);
+    for dir in ["tests/golden", "tests/fixeval"] {
+        let cases = support::programs(dir);
+        assert!(!cases.is_empty());
+        for (path, src) in cases {
+            let errors = tato::check_source(&src).1;
+            let output = tato::diag::render_json(&errors, &path, &src);
+            let mut lines = output.lines();
+            let summary = lines.next_back().unwrap();
+            validate(&checker, &path, summary);
+            assert_eq!(lines.clone().count(), errors.len(), "{path}");
+            for line in lines {
+                validate(&diag, &path, line);
+                validate(&checker, &path, line);
+            }
+        }
+    }
+
+    for (command, path, exit) in [
+        ("fix", "tests/golden/shop.tato", 0),
+        ("fix", "tests/golden/non_exhaustive.tato", 1),
+        ("test", "tests/runtime/contract_fail.tato", 1),
+        ("test", "tests/golden/shop.tato", 1),
+    ] {
+        let mut args = vec![command, path, "--json"];
+        if command == "fix" {
+            args.push("--dry-run");
+        }
+        let (code, out, err) = tato(&args);
+        assert_eq!(code, exit, "{path}: {err}");
+        assert!(out.lines().count() >= 2, "{path}");
+        let v = validator(&schema(command));
+        for line in out.lines() {
+            validate(&v, path, line);
+        }
+    }
+}
+
+#[test]
+fn v1_diagnostic_fields_are_required_and_typed() {
+    use serde_json::{json, Value};
+
+    let schema: Value = serde_json::from_str(include_str!("../docs/schema/diagnostic.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let mut sample: Value = serde_json::from_str(include_str!("golden/shop.json").lines().next().unwrap()).unwrap();
+    sample["future_field"] = json!(true);
+    validator.validate(&sample).unwrap();
+    for (path, fields) in [
+        ("", "code severity slug message file span notes fixes explain"),
+        ("/span", "start end"),
+        ("/span/start", "line col byte"),
+        ("/notes/0", "message span"),
+        ("/fixes/0", "title applicability edits"),
+        ("/fixes/0/edits/0", "span insert"),
+    ] {
+        for field in fields.split_whitespace() {
+            let mut changed = sample.clone();
+            changed.pointer_mut(path).unwrap().as_object_mut().unwrap().remove(field);
+            assert!(!validator.is_valid(&changed), "missing {path}/{field}");
+            changed.pointer_mut(path).unwrap()[field] = json!(false);
+            assert!(!validator.is_valid(&changed), "boolean {path}/{field}");
+        }
+    }
+    // Insertions omit delete, but replacements must describe deleted text as a string.
+    sample["fixes"][0]["edits"][0]["delete"] = json!("old");
+    validator.validate(&sample).unwrap();
+    sample["fixes"][0]["edits"][0]["delete"] = json!(42);
+    assert!(!validator.is_valid(&sample));
+}

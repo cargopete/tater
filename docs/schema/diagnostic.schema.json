@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cargopete/tato/schema/v1/diagnostic.schema.json",
+  "title": "tato diagnostic",
+  "type": "object",
+  "required": ["code", "severity", "slug", "message", "file", "span", "notes", "fixes", "explain"],
+  "properties": {
+    "code": { "type": "string" },
+    "severity": { "const": "error" },
+    "slug": { "type": "string" },
+    "message": { "type": "string" },
+    "file": { "type": "string" },
+    "span": { "$ref": "#/$defs/span" },
+    "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } },
+    "fixes": { "type": "array", "items": { "$ref": "#/$defs/fix" } },
+    "explain": { "type": "string" }
+  },
+  "$defs": {
+    "position": {
+      "type": "object",
+      "required": ["line", "col", "byte"],
+      "properties": {
+        "line": { "type": "integer", "minimum": 1 },
+        "col": { "type": "integer", "minimum": 1 },
+        "byte": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "span": {
+      "type": "object",
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "$ref": "#/$defs/position" },
+        "end": { "$ref": "#/$defs/position" }
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": ["message", "span"],
+      "properties": {
+        "message": { "type": "string" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "applicability": { "enum": ["safe", "suggested"] },
+    "fix": {
+      "type": "object",
+      "required": ["title", "applicability", "edits"],
+      "properties": {
+        "title": { "type": "string" },
+        "applicability": { "$ref": "#/$defs/applicability" },
+        "edits": { "type": "array", "items": { "$ref": "#/$defs/edit" } }
+      }
+    },
+    "edit": {
+      "type": "object",
+      "required": ["span", "insert"],
+      "properties": {
+        "span": { "$ref": "#/$defs/span" },
+        "delete": { "type": "string", "minLength": 1 },
+        "insert": { "type": "string" }
+      }
+    }
+  }
+}
