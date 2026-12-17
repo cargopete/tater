@@ -389,6 +389,7 @@ impl<'a> Interp<'a> {
                 self.emit(vals[0].to_string());
                 Value::Unit
             }
+            ("http", _) => crate::http::call(member, &vals),
             ("net", "post") => {
                 self.emit(format!("[net.post stub] would POST {} to {}", vals[1].debug(), vals[0]));
                 Value::Variant("Ok".into(), vec![Value::Unit])

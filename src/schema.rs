@@ -22,7 +22,7 @@ impl<'a> Types<'a> {
     pub fn new(items: &'a [Item]) -> Types<'a> {
         let mut decls = HashMap::new();
         let mut machines = HashMap::new();
-        for it in items {
+        for it in crate::http::types().iter().chain(items) {
             match it {
                 Item::Type(t) => {
                     decls.insert(t.name.as_str(), t);

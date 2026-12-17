@@ -242,6 +242,10 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `todo()` | never returns (runtime E0406) | |
 | `io.print(v)` | any value `-> Unit` | `io` |
 | `net.post(url, body)` | `(Text, any) -> Result<Unit, Text>`; **stub**: prints what it would post | `net` |
+| `http.get(url)` | `Text -> Result<HttpResponse, HttpError>` | `net` |
+| `http.post(url, body)` | `(Text, Text) -> Result<HttpResponse, HttpError>` | `net` |
+| `http.post_json(url, value)` | `(Text, any) -> Result<HttpResponse, HttpError>` | `net` |
+| `http.request(req)` | `HttpRequest -> Result<HttpResponse, HttpError>` | `net` |
 | `time.now()` | `-> Int` (Unix seconds) | `time` |
 | `list.len(l)` | `List<T> -> Int` | |
 | `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
@@ -250,6 +254,34 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 
 Lists are processed by recursion over an index with `list.get`; see
 `examples/events.tato`, which replays a list of events through the `Order` machine.
+
+**HTTP** sends real HTTP and HTTPS requests. The helpers use a 10,000 ms total
+timeout, follow up to 5 redirects and read at most 1,048,576 response body bytes.
+`post_json` uses the tool JSON encoding and sets `Content-Type: application/json`.
+Use the built-in records to set all options explicitly, for example:
+
+```tato
+fn update(url: Text) -> Result<Int, HttpError> uses {net} {
+  let response = http.request(HttpRequest {
+    method: "PUT", url: url,
+    headers: [HttpHeader { name: "Content-Type", value: "text/plain" }],
+    body: "ready", timeout_ms: 2000, max_redirects: 0, max_bytes: 4096
+  })?;
+  Ok(response.status)
+}
+```
+
+Use an absolute URL, an empty body (`""`) for GET and `[]` for no headers.
+The client manages Host, Content-Length and Transfer-Encoding. A zero redirect
+limit returns the first redirect. Set it to zero when sending sensitive custom
+headers. A positive limit returns an error if exceeded. The timeout must be
+positive and the byte limit nonnegative.
+
+`HttpResponse` has `status: Int`, `headers: List<HttpHeader>` (lowercase names,
+repeated entries preserved) and `body: Text`. Each header has `name: Text` and
+`value: Text`. HTTP errors such as 404 return `Ok`. Invalid requests, transport
+failures, timeouts, exceeded limits and invalid UTF-8 return `Err` with an
+`HttpError` record containing `message: Text`.
 
 **Machines** generate a sum type (states are its variants, `Order.Draft` or bare
 `Draft` in patterns) and one function per event. The checker rejects unreachable
