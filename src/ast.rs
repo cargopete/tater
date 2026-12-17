@@ -38,6 +38,15 @@ pub struct Variant {
 pub enum TypeBody {
     Record(Vec<Param>),
     Sum(Vec<Variant>),
+    /// `opaque type T = Base [where pred]`: its own type, built only by the checked constructor `T(base)`.
+    Opaque(Opaque),
+}
+
+#[derive(Clone, Debug)]
+pub struct Opaque {
+    pub base: TypeExpr,
+    /// The predicate over `self`, checked once in the constructor.
+    pub check: Option<Expr>,
 }
 
 #[derive(Clone, Debug)]

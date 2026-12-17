@@ -1,0 +1,35 @@
+/// An account number. Not an amount, though both are whole numbers.
+opaque type AccountId = Int
+
+/// An amount of money in cents, never negative.
+opaque type Cents = Int where self >= 0
+
+/// Describe a transfer. All three parameters are whole numbers underneath, so only their own types keep an amount out of an account slot.
+fn describe(from: AccountId, to: AccountId, amount: Cents) -> Text {
+  "move " + text.from_int(amount.value) + " cents from " + text.from_int(from.value) + " to " + text.from_int(to.value)
+}
+
+/// Build the arguments of a transfer, rejecting a negative amount once, at the boundary.
+tool transfer(from: AccountId, to: AccountId, amount: Cents) -> Result<Text, Text>
+  requires from != to
+{
+  Ok(describe(from, to, amount))
+}
+
+fn main() -> Result<Unit, Text> uses { io } {
+  let from = AccountId(7);
+  let to = AccountId(9);
+  let amount = Cents(2500)?;
+  io.print(describe(from, to, amount));
+  match Cents(0 - 5) {
+    Ok(_) => io.print("a negative amount got through"),
+    Err(why) => io.print(why)
+  };
+  Ok(())
+}
+
+test "an opaque value gives its base back with value" {
+  assert(AccountId(3).value == 3);
+  assert(is_ok(Cents(10)));
+  assert(is_err(Cents(0 - 1)))
+}

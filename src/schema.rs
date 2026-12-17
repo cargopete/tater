@@ -12,6 +12,8 @@ use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, HashMap};
 
 pub struct Types<'a> {
+    src: &'a str,
+    items: &'a [Item],
     decls: HashMap<&'a str, &'a TypeDecl>,
     machines: HashMap<&'a str, &'a Machine>,
 }
@@ -33,7 +35,26 @@ impl<'a> Types<'a> {
                 _ => {}
             }
         }
-        Types { decls, machines }
+        Types { src: "", items, decls, machines }
+    }
+
+    /// Needed to run a `where` while decoding: contract failures quote the source.
+    pub fn with_src(mut self, src: &'a str) -> Types<'a> {
+        self.src = src;
+        self
+    }
+
+    /// The checked constructor, at the JSON boundary: the same `where` as `T(x)` runs in a program.
+    fn construct(&self, name: &str, o: &Opaque, inner: Value) -> Result<Value, String> {
+        if o.check.is_none() {
+            return Ok(Value::Opaque(name.to_string(), Box::new(inner)));
+        }
+        match crate::interp::Interp::new(self.src, self.items).make_opaque(name, inner) {
+            Ok(Value::Variant(n, mut a)) if n == "Ok" => Ok(a.remove(0)),
+            Ok(Value::Variant(_, mut a)) => Err(a.remove(0).to_string()),
+            Ok(v) => Ok(v),
+            Err(d) => Err(d.message),
+        }
     }
 
     fn schema(&self, t: &TypeExpr, defs: &mut Defs) -> Json {
@@ -74,6 +95,7 @@ impl<'a> Types<'a> {
                     }
                     json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
                 }
+                TypeBody::Opaque(o) => self.schema(&o.base, defs),
                 TypeBody::Sum(vs) if vs.iter().all(|v| v.fields.is_empty()) => {
                     json!({"type": "string", "enum": vs.iter().map(|v| v.name.clone()).collect::<Vec<_>>()})
                 }
@@ -182,6 +204,10 @@ impl<'a> Types<'a> {
                     vs.sort_by(|a, b| a.0.cmp(&b.0));
                     Ok(Value::Record(name.to_string(), vs))
                 }
+                TypeBody::Opaque(o) => {
+                    let inner = self.decode(&o.base, j, path)?;
+                    self.construct(name, o, inner).map_err(|why| format!("at `{}`: {}", path, why))
+                }
                 TypeBody::Sum(vs) => {
                     let (tag, payload) = match (j.as_str(), single_key(j)) {
                         (Some(s), _) => (s, None),
@@ -222,6 +248,7 @@ pub fn encode(v: &Value) -> Json {
         Value::Text(s) => json!(s),
         Value::Unit => Json::Null,
         Value::List(xs) => Json::Array(xs.iter().map(encode).collect()),
+        Value::Opaque(_, x) => encode(x),
         Value::Record(_, fs) => Json::Object(fs.iter().map(|(k, v)| (k.clone(), encode(v))).collect()),
         Value::Variant(n, args) => match (n.as_str(), args.as_slice()) {
             ("None", []) => Json::Null,

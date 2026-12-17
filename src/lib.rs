@@ -126,11 +126,11 @@ pub struct ToolCall {
 /// Bad input is E0703; contract and runtime failures are the usual E04xx diagnostics.
 pub fn call_tool(src: &str, items: &[ast::Item], tool: &ast::FnDecl, input: &str) -> ToolCall {
     let mut it = interp::Interp::new(src, items);
-    let result = run_tool(&mut it, items, tool, input);
+    let result = run_tool(src, &mut it, items, tool, input);
     ToolCall { result, output: it.output }
 }
 
-fn run_tool(it: &mut interp::Interp, items: &[ast::Item], tool: &ast::FnDecl, input: &str) -> Result<ToolResult, Diag> {
+fn run_tool(src: &str, it: &mut interp::Interp, items: &[ast::Item], tool: &ast::FnDecl, input: &str) -> Result<ToolResult, Diag> {
     let invalid = |msg: String| Diag::new("E0703", tool.name_span, format!("invalid input for tool `{}` {}", tool.name, msg));
     let json: serde_json::Value = serde_json::from_str(input).map_err(|e| invalid(format!("at `$`: not valid JSON ({})", e)))?;
     let Some(obj) = json.as_object() else {
@@ -139,7 +139,7 @@ fn run_tool(it: &mut interp::Interp, items: &[ast::Item], tool: &ast::FnDecl, in
     if let Some(k) = obj.keys().find(|k| !tool.params.iter().any(|p| p.name == **k)) {
         return Err(invalid(format!("at `$`: `{}` takes no parameter `{}`", tool.name, k)));
     }
-    let types = schema::Types::new(items);
+    let types = schema::Types::new(items).with_src(src);
     let mut args = vec![];
     for p in &tool.params {
         let path = format!("$.{}", p.name);

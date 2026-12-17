@@ -97,7 +97,7 @@ impl Parser<'_> {
                 break;
             }
             let item = match self.peek() {
-                Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
+                Tok::Kw("type" | "opaque") => Item::Type(self.type_decl(doc)?),
                 Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
@@ -135,10 +135,23 @@ impl Parser<'_> {
     }
 
     fn type_decl(&mut self, doc: Vec<String>) -> PResult<TypeDecl> {
+        let opaque = self.is_kw("opaque");
+        if opaque {
+            self.bump();
+        }
         self.expect_kw("type")?;
         let (name, name_span) = self.uident()?;
         self.expect_p("=")?;
-        let body = if self.is_p("{") {
+        let body = if opaque {
+            let base = self.ty()?;
+            let check = if self.is_kw("where") {
+                self.bump();
+                Some(self.expr(true)?)
+            } else {
+                None
+            };
+            TypeBody::Opaque(Opaque { base, check })
+        } else if self.is_p("{") {
             self.bump();
             let mut fields = vec![self.field()?];
             while self.is_p(",") {

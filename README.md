@@ -251,6 +251,14 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 Lists are processed by recursion over an index with `list.get`; see
 `examples/events.tato`, which replays a list of events through the `Order` machine.
 
+**Opaque types** brand a primitive so two arguments that share a base cannot be swapped:
+`opaque type AccountId = Int`, or with a check, `opaque type Percent = Int where self >= 0 && self <= 100`.
+An opaque type is not interchangeable with its base or with another opaque type (E0201 names both).
+`Percent(n)` runs the `where` once and returns `Result<Percent, Text>` (without a `where`,
+`AccountId(n)` returns the type itself), and `p.value` gives the base value back. A `tool` parameter
+of an opaque type is decoded through the same constructor, so bad input fails at the boundary with its
+JSON path. The `where` is pure, like a contract. See `examples/transfer.tato`.
+
 **Machines** generate a sum type (states are its variants, `Order.Draft` or bare
 `Draft` in patterns) and one function per event. The checker rejects unreachable
 states (E0501), stuck non-final states (E0502), transitions out of final states (E0503),
