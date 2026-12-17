@@ -74,7 +74,8 @@ fn call_round_trips_a_record_between_tools() {
     assert_eq!(order["status"], "Delivered");
     assert_eq!(order["note"], Json::Null);
     let input = json!({"order": order, "lines": [{"sku": "MUG", "qty": 2}], "unit_cents": 900}).to_string();
-    let (c, out, _) = tato(&["call", ORDERS, "quote_refund", &input]);
+    let (c, out, err) = tato(&["call", ORDERS, "quote_refund", &input]);
+    assert!(err.is_empty(), "{}", err);
     assert_eq!((c, out.trim()), (0, r#"{"cents":1800,"order_id":1001}"#));
 }
 
@@ -95,9 +96,9 @@ fn call_err_and_contract_failures() {
 
 #[test]
 fn call_effect_output_stays_off_stdout() {
-    let (c, out, err) = tato(&["call", ORDERS, "add_note", r#"{"order_id": 1001, "note": "rang back"}"#]);
+    let (c, out, err) = tato(&["call", ORDERS, "add_note", r#"{"order_id": 1, "note": "hi"}"#]);
     assert_eq!((c, out.as_str()), (0, "null\n"));
-    assert!(err.contains("[net.post stub] would POST \"rang back\""));
+    assert!(err.contains("[net.post stub] would POST \"hi\""));
 }
 
 #[test]
@@ -111,9 +112,10 @@ fn call_rejects_bad_input_with_a_json_path() {
         (r#"{"id": "#, "not valid JSON"),
     ];
     for (input, want) in cases {
-        let (c, out, _) = tato(&["call", ORDERS, "lookup_order", input, "--json"]);
+        let (c, out, err) = tato(&["call", ORDERS, "lookup_order", input, "--json"]);
+        assert!(out.is_empty(), "{}", out);
         assert_eq!(c, 1, "{}", input);
-        let d: Json = serde_json::from_str(out.lines().next().unwrap()).unwrap();
+        let d: Json = serde_json::from_str(err.lines().next().unwrap()).unwrap();
         assert_eq!(d["code"], "E0703");
         assert!(d["message"].as_str().unwrap().contains(want), "{}: {}", input, d["message"]);
     }
@@ -257,4 +259,24 @@ fn tools_are_ordinary_functions_inside_tato() {
     let items = check_source(src).0.unwrap();
     assert!(tato::run_tests(src, &items)[0].result.is_ok());
     assert!(tato::view::render(src, &items, false).contains("tool double(x: Int) -> Int  [pure]"));
+}
+
+#[test]
+fn call_json_diagnostics_stay_off_stdout() {
+    for (file, tool, input, code) in [("tests/golden/type_mismatch.tato", "f", "{}", "E0201"), (ORDERS, "lookup_order", r#"{"id": 0}"#, "E0403")] {
+        let (c, out, err) = tato(&["call", file, tool, input, "--json"]);
+        assert_eq!(c, 1);
+        assert!(out.is_empty(), "{}", out);
+        let d: Json = serde_json::from_str(err.lines().next().unwrap()).unwrap();
+        assert_eq!(d["code"], code);
+    }
+}
+
+#[test]
+fn call_io_output_stays_off_stdout() {
+    let path = std::env::temp_dir().join(format!("tato-call-io-{}.tato", std::process::id()));
+    std::fs::write(&path, "/// Print a message.\ntool speak() -> Int uses {io} { io.print(\"hello\"); 42 }\n").unwrap();
+    let (c, out, err) = tato(&["call", path.to_str().unwrap(), "speak"]);
+    std::fs::remove_file(path).unwrap();
+    assert_eq!((c, out.as_str(), err.as_str()), (0, "42\n", "hello\n"));
 }

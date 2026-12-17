@@ -20,7 +20,8 @@ usage:
       [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
-  tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
+  tato call <file> <tool> [json] [--json]
+                                 decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
@@ -108,7 +109,11 @@ fn main() -> ExitCode {
 
     let report = |diags: &[tato::diag::Diag]| {
         if json {
-            print!("{}", render_json(diags, &file, &src));
+            if *cmd == "call" {
+                eprint!("{}", render_json(diags, &file, &src));
+            } else {
+                print!("{}", render_json(diags, &file, &src));
+            }
         } else {
             for d in diags {
                 eprintln!("{}", render_human(d, &file, &src));
@@ -222,7 +227,7 @@ fn main() -> ExitCode {
                 }
                 Err(d) => {
                     if json {
-                        print!("{}", render_json(&[d], &file, &src));
+                        eprint!("{}", render_json(&[d], &file, &src));
                     } else {
                         eprintln!("{}", render_human(&d, &file, &src));
                     }
