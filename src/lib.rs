@@ -15,6 +15,7 @@ pub mod parser;
 mod recover;
 mod repair;
 pub mod schema;
+pub mod stdlib;
 #[cfg(feature = "tots")]
 pub mod tots;
 pub mod view;

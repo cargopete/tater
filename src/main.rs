@@ -19,6 +19,7 @@ usage:
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
       [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
+  tato doc --std [--json]        list standard bindings, effects and examples
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
@@ -34,6 +35,14 @@ fn main() -> ExitCode {
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
+    if pos == ["doc"] && has("--std") && flags.iter().all(|f| matches!(*f, "--std" | "--json")) {
+        if has("--json") {
+            println!("{}", serde_json::to_string_pretty(&tato::stdlib::index()).unwrap());
+        } else {
+            print!("{}", tato::stdlib::markdown());
+        }
+        return ExitCode::SUCCESS;
+    }
     let (Some(cmd), Some(arg)) = (pos.first(), pos.get(1)) else {
         eprintln!("{}", USAGE);
         return ExitCode::from(2);

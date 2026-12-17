@@ -184,3 +184,46 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn standard_index_matches_checker_and_runs_examples() {
+    let (code, out, err) = tato(&["doc", "--std", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let index: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let schema = serde_json::from_str(include_str!("../docs/stdlib.schema.json")).unwrap();
+    jsonschema::validator_for(&schema).unwrap().validate(&index).unwrap();
+
+    let entries = index.as_array().unwrap();
+    let names: Vec<_> = entries.iter().map(|e| e["name"].as_str().unwrap()).collect();
+    assert_eq!(names, tato::stdlib::HOST);
+    let mut examples = String::new();
+    for entry in entries {
+        let name = entry["name"].as_str().unwrap();
+        let module = name.split_once('.').unwrap().0;
+        assert!(tato::check::HOST_NS.contains(&module));
+        let expected = match module {
+            "io" | "net" | "time" => serde_json::json!([module]),
+            _ => serde_json::json!([]),
+        };
+        assert_eq!(entry["effects"], expected, "{name}");
+        let example = entry["example"].as_str().unwrap();
+        assert!(example.contains(&format!("{name}(")), "{name}");
+        examples.push_str(&format!("test \"{name}\" {{ {example} }}\n"));
+    }
+    let path = root().join(format!("target/stdlib-{}.tato", std::process::id()));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, examples).unwrap();
+    let (code, out, err) = tato(&["test", path.to_str().unwrap()]);
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(code, 0, "{out}{err}");
+}
+
+#[test]
+fn standard_table_matches_readme() {
+    let (code, table, err) = tato(&["doc", "--std"]);
+    assert_eq!(code, 0, "{err}");
+    let readme = include_str!("../README.md");
+    let (_, rest) = readme.split_once("<!-- stdlib:start -->\n").unwrap();
+    let (published, _) = rest.split_once("<!-- stdlib:end -->").unwrap();
+    assert_eq!(published, table);
+}

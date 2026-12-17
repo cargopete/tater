@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+use crate::stdlib::HOST;
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -1038,45 +1038,34 @@ impl<'a> Checker<'a> {
     #[allow(clippy::too_many_arguments)]
     fn host_call(&mut self, e: &Expr, callee: &Expr, ns: &str, member: &str, args: &[Expr], env: &mut Env, cx: &mut FnCx) -> Ty {
         let full = format!("{}.{}", ns, member);
-        let u = || Box::new(Ty::Unknown);
-        let (want, ret, effect): (Vec<Ty>, Ty, Option<&str>) = match full.as_str() {
-            "io.print" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
-            "net.post" => (vec![Ty::Text, Ty::Unknown], Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)), Some("net")),
-            "time.now" => (vec![], Ty::Int, Some("time")),
-            "list.len" => (vec![Ty::List(u())], Ty::Int, None),
-            "list.get" | "list.push" => {
-                let want = [Ty::List(u()), if member == "get" { Ty::Int } else { Ty::Unknown }];
-                let ts = self.args(e, callee, &full, args, &want, &[], env, cx);
-                let el = match ts.first() {
-                    Some(Ty::List(t)) => (**t).clone(),
-                    _ => Ty::Unknown,
-                };
-                if member == "get" {
-                    return Ty::Option(Box::new(el));
-                }
-                if let Some(x) = ts.get(1) {
-                    if !compat(x, &el) {
-                        let msg = format!("`list.push` on `List<{}>` expects `{}`, found `{}`", el, el, x);
-                        self.err("E0201", args[1].span, msg, self.convert(&args[1], x, &el, cx, false));
-                    }
-                    return Ty::List(Box::new(join(&el, x)));
-                }
-                return Ty::List(Box::new(el));
-            }
-            "text.from_int" => (vec![Ty::Int], Ty::Text, None),
-            "text.len" => (vec![Ty::Text], Ty::Int, None),
-            _ => {
-                let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();
-                let msg = format!("unknown host binding `{}`; available: {}", full, HOST.join(", "));
-                self.err("E0202", callee.span, msg, self.unknown_host(ns, member, Call { e, callee: callee.span, args, ts: &ts }));
-                return Ty::Unknown;
-            }
+        let Some(binding) = crate::stdlib::lookup(&full) else {
+            let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();
+            let msg = format!("unknown host binding `{}`; available: {}", full, HOST.join(", "));
+            self.err("E0202", callee.span, msg, self.unknown_host(ns, member, Call { e, callee: callee.span, args, ts: &ts }));
+            return Ty::Unknown;
         };
-        self.args(e, callee, &full, args, &want, &[], env, cx);
-        if let Some(eff) = effect {
-            cx.calls.push(CallSite { callee: full, user: false, effects: vec![eff.to_string()], span: e.span });
+        let ts = self.args(e, callee, &full, args, &binding.args, &[], env, cx);
+        if !binding.effects.is_empty() {
+            cx.calls.push(CallSite { callee: full.clone(), user: false, effects: binding.effects.iter().map(|e| e.to_string()).collect(), span: e.span });
         }
-        ret
+        if matches!(full.as_str(), "list.get" | "list.push") {
+            let el = match ts.first() {
+                Some(Ty::List(t)) => (**t).clone(),
+                _ => Ty::Unknown,
+            };
+            if member == "get" {
+                return Ty::Option(Box::new(el));
+            }
+            if let Some(x) = ts.get(1) {
+                if !compat(x, &el) {
+                    let msg = format!("`list.push` on `List<{}>` expects `{}`, found `{}`", el, el, x);
+                    self.err("E0201", args[1].span, msg, self.convert(&args[1], x, &el, cx, false));
+                }
+                return Ty::List(Box::new(join(&el, x)));
+            }
+            return Ty::List(Box::new(el));
+        }
+        binding.ret
     }
 
     fn match_expr(&mut self, e: &Expr, scrut: &Expr, arms: &[Arm], env: &mut Env, cx: &mut FnCx) -> Ty {
