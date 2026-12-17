@@ -159,6 +159,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
+| `tato mcp compiler [root]` | Serve compiler tools over MCP in a workspace |
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
@@ -279,6 +280,20 @@ returning `Result`, `tato call` prints the `Ok` value and exits 0, or prints the
 Pure tools are annotated `readOnlyHint`. See `examples/tools/orders.tato`.
 
 ### Use the tools from an agent (MCP)
+
+Run `tato mcp compiler [root]` to work on source files over stdin and stdout. The root defaults
+to the current directory. Each call reads a fresh `.tato` file from `path`, relative to that root.
+Absolute paths and symlinks must resolve inside it. Results appear in `structuredContent` and as JSON text.
+
+- `check` returns the diagnostics and summary from `tato check --json`.
+- `fix` previews edits and reports diagnostics for the proposed source. Only `"apply": true` writes.
+  The server currently applies only safe duplicate repairs (E0207). Other suggestions, including
+  effect grants and type changes, remain available for inspection in the diagnostics.
+- `view` returns the rendered view. `test` returns test outcomes and a summary. Both return
+  diagnostics if the file fails to check.
+- `query` lists top-level declarations with byte spans. Pass `name` for an exact match.
+  `ast` returns the full parsed items. Both work on files with type errors.
+- `explain` takes a diagnostic `code` such as `E0301` instead of a file path.
 
 `tato mcp serve <file>` is an MCP server on stdin and stdout, with one tool per `tool` in the file.
 Add it to your client's `mcpServers` config (use absolute paths, and the full path to `tato` if the

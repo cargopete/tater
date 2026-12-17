@@ -2,7 +2,7 @@
 
 use crate::diag::Span;
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct TypeExpr {
     pub name: String,
     pub args: Vec<TypeExpr>,
@@ -20,27 +20,27 @@ impl std::fmt::Display for TypeExpr {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Param {
     pub name: String,
     pub ty: TypeExpr,
     pub span: Span,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Variant {
     pub name: String,
     pub fields: Vec<TypeExpr>,
     pub span: Span,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub enum TypeBody {
     Record(Vec<Param>),
     Sum(Vec<Variant>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct TypeDecl {
     pub name: String,
     pub name_span: Span,
@@ -48,14 +48,14 @@ pub struct TypeDecl {
     pub doc: Vec<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Uses {
     pub effects: Vec<(String, Span)>,
     /// span of `uses {...}`
     pub span: Span,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct FnDecl {
     /// Declared with `tool`: an `fn` that is also exported across the JSON boundary.
     pub tool: bool,
@@ -76,7 +76,7 @@ impl FnDecl {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Trans {
     pub event: String,
     pub from: (String, Span),
@@ -84,14 +84,14 @@ pub struct Trans {
     pub span: Span,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Never {
     pub from: (String, Span),
     pub to: (String, Span),
     pub span: Span,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Machine {
     pub name: String,
     pub name_span: Span,
@@ -103,7 +103,7 @@ pub struct Machine {
     pub doc: Vec<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Rule {
     pub name: String,
     pub effect: (String, Span),
@@ -112,14 +112,14 @@ pub struct Rule {
     pub doc: Vec<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Test {
     pub name: String,
     pub body: Expr,
     pub span: Span,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub enum Item {
     Type(TypeDecl),
     Fn(FnDecl),
@@ -128,7 +128,7 @@ pub enum Item {
     Test(Test),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BinOp {
     Add,
     Sub,
@@ -164,19 +164,19 @@ impl BinOp {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnOp {
     Not,
     Neg,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Expr {
     pub kind: ExprKind,
     pub span: Span,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub enum Pattern {
     Wild(Span),
     Ctor(String, Vec<String>, Span),
@@ -190,19 +190,19 @@ impl Pattern {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Arm {
     pub pat: Pattern,
     pub body: Expr,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub enum Stmt {
     Let(String, Option<TypeExpr>, Expr, Span),
     Expr(Expr),
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub enum ExprKind {
     Int(i64),
     Str(String),
