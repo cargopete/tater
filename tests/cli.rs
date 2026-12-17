@@ -184,3 +184,45 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn pin_contract_regression() {
+    let p = tmp_copy("tests/runtime/contract_fail.tato", "pin");
+    let path = p.to_str().unwrap();
+    assert_eq!(tato(&["test", path, "--pin"]).0, 1);
+    let pinned = std::fs::read_to_string(&p).unwrap();
+    assert!(pinned.contains("refund(Money { cents: 5 })"));
+    assert_eq!(pinned.matches("test \"pinned:").count(), 1);
+    assert_eq!(tato(&["test", path, "--pin"]).0, 1);
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), pinned);
+    let fixed = pinned.replace("cents: 0 - amount.cents", "cents: amount.cents");
+    std::fs::write(&p, fixed).unwrap();
+    let (_, out, _) = tato(&["test", path, "--json"]);
+    let pinned: serde_json::Value = out
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .find(|v| v["test"].as_str().is_some_and(|s| s.starts_with("pinned:")))
+        .unwrap();
+    assert_eq!(pinned["status"], "pass");
+}
+
+#[test]
+fn pin_run_round_trips_values() {
+    let p = tmp_copy("tests/runtime/contract_fail.tato", "pin-values");
+    let src = r#"
+type Box = { texts: List<Text> }
+type Choice = Yes(Box) | No
+fn broken(x: Choice) -> Int ensures result > 0 { 0 }
+fn main() -> Int { broken(Yes(Box { texts: ["a\"b", "c\\d"] })) }
+"#;
+    std::fs::write(&p, src).unwrap();
+    let path = p.to_str().unwrap();
+    let (c, _, err) = tato(&["run", path, "--pin"]);
+    assert_eq!(c, 1);
+    assert!(err.contains("E0404"), "{}", err);
+    assert_eq!(tato(&["test", path]).0, 1);
+    let pinned = std::fs::read_to_string(&p).unwrap();
+    assert!(pinned.contains("test \"pinned:"));
+    std::fs::write(&p, pinned.replace("{ 0 }", "{ 1 }")).unwrap();
+    assert_eq!(tato(&["test", path]).0, 0);
+}

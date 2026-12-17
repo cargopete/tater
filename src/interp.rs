@@ -186,6 +186,7 @@ impl<'a> Interp<'a> {
         if self.depth > MAX_DEPTH {
             return Err(fail("E0406", call_span, too_deep()));
         }
+        let captured = args.clone();
         let mut env: Vec<(String, Value)> = f.params.iter().map(|p| p.name.clone()).zip(args).collect();
         let shown: Vec<String> = env.iter().map(|(k, v)| format!("{} = {}", k, v.debug())).collect();
         for r in &f.requires {
@@ -207,8 +208,9 @@ impl<'a> Interp<'a> {
             env.push(("result".into(), res.clone()));
             for en in &f.ensures {
                 if self.eval(en, &mut env)? != Value::Bool(true) {
-                    let d = Diag::new("E0404", en.span, format!("contract `ensures {}` of `{}` failed", self.text(en.span), f.name))
+                    let mut d = Diag::new("E0404", en.span, format!("contract `ensures {}` of `{}` failed", self.text(en.span), f.name))
                         .note(format!("called here with {}; result = {}", shown.join(", "), res.debug()), call_span);
+                    d.pin = Some(Box::new((f.name.clone(), captured.clone())));
                     return Err(Ctrl::Fail(d));
                 }
             }

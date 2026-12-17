@@ -101,6 +101,7 @@ fn without_overlaps(mut edits: Vec<Edit>) -> Vec<Edit> {
 
 #[derive(Clone, Debug)]
 pub struct Diag {
+    pub pin: Option<Box<(String, Vec<crate::interp::Value>)>>,
     pub code: &'static str,
     pub message: String,
     pub span: Span,
@@ -111,12 +112,12 @@ pub struct Diag {
 impl Diag {
     /// A runtime failure. The compiler's own errors go through `error`, which asks for a fix.
     pub fn new(code: &'static str, span: Span, message: impl Into<String>) -> Diag {
-        Diag { code, message: message.into(), span, notes: vec![], fixes: vec![] }
+        Diag { pin: None, code, message: message.into(), span, notes: vec![], fixes: vec![] }
     }
     /// A compile error, with its fixes best first.
     pub fn error(code: &'static str, span: Span, message: impl Into<String>, fixes: Vec<Fix>) -> Diag {
         debug_assert!(!fixes.is_empty(), "{} has no fix", code);
-        Diag { code, message: message.into(), span, notes: vec![], fixes }
+        Diag { pin: None, code, message: message.into(), span, notes: vec![], fixes }
     }
     pub fn note(mut self, message: impl Into<String>, span: Span) -> Diag {
         self.notes.push((message.into(), span));

@@ -1,3 +1,4 @@
+mod pin;
 mod scaffold;
 
 use std::process::ExitCode;
@@ -9,8 +10,8 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
-  tato run <file> [--jit]        check, then run `main` with contracts enabled
-  tato test <file> [--json] [--jit]
+  tato run <file> [--jit] [--pin] check, then run `main` with contracts enabled
+  tato test <file> [--json] [--jit] [--pin]
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
@@ -232,7 +233,7 @@ fn main() -> ExitCode {
         }
         "run" => {
             let items = items.unwrap();
-            let native = if has("--jit") { compile(&src, &items) } else { None };
+            let native = if has("--jit") && !has("--pin") { compile(&src, &items) } else { None };
             let mut it = tato::interp::Interp::new(&src, &items);
             it.echo = true;
             it.native = native.as_deref();
@@ -245,14 +246,20 @@ fn main() -> ExitCode {
                 }
                 Err(d) => {
                     eprintln!("{}", render_human(&d, &file, &src));
+                    if has("--pin") {
+                        pin::append(path, &src, [&d]);
+                    }
                     ExitCode::from(1)
                 }
             }
         }
         "test" => {
             let items = items.unwrap();
-            let native = if has("--jit") { compile(&src, &items) } else { None };
+            let native = if has("--jit") && !has("--pin") { compile(&src, &items) } else { None };
             let results = tato::run_tests_with(&src, &items, native.as_deref());
+            if has("--pin") {
+                pin::append(path, &src, results.iter().filter_map(|r| r.result.as_ref().err()));
+            }
             let lm = LineMap::new(&src);
             let failed = results.iter().filter(|r| r.result.is_err()).count();
             let passed = results.len() - failed;
