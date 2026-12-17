@@ -1,0 +1,132 @@
+2:6 /// A key/value write: the command clients send to the replicated state machine.
+type Kv = { key: Text, val: Int }
+5:6 /// One replicated log entry (Raft §5.3): the term it was created in, and the command.
+type Entry = { term: Int, cmd: Kv }
+9:9 machine Role
+27:9 machine Ballot
+39:9 machine EntryState
+51:6 /// Persistent and volatile state of one Raft server (Figure 2). Ids are 1..size; `voted_for` 0 means nobody.
+/// `votes` is who voted for us this term; `next` and `matched` are leader state, indexed by peer id - 1.
+type Node = { id: Int, size: Int, role: Role, term: Int, voted_for: Int, ballot: Ballot, log: List<Entry>, commit: Int, applied: Int, kv: List<Kv>, votes: List<Int>, next: List<Int>, matched: List<Int> }
+54:6 /// RequestVote RPC arguments (Figure 2).
+type VoteReq = { term: Int, from: Int, to: Int, last_index: Int, last_term: Int }
+57:6 /// RequestVote RPC result.
+type VoteResp = { term: Int, from: Int, to: Int, granted: Bool }
+60:6 /// AppendEntries RPC arguments; an empty `entries` list is a heartbeat.
+type AppendReq = { term: Int, from: Int, to: Int, prev_index: Int, prev_term: Int, entries: List<Entry>, leader_commit: Int }
+63:6 /// AppendEntries RPC result; on success `match_index` is the last index known to match the leader.
+type AppendResp = { term: Int, from: Int, to: Int, success: Bool, match_index: Int }
+66:6 /// Everything on the wire.
+type Msg = RequestVote(VoteReq) | Vote(VoteResp) | AppendEntries(AppendReq) | AppendAck(AppendResp)
+69:6 /// What a pure handler returns: the new server state, messages to send, and notes for the trace.
+type Step = { node: Node, out: List<Msg>, notes: List<Text> }
+72:6 /// The simulated cluster: servers, the in-flight FIFO queue, partitioned server ids, the trace, and counters.
+type Cluster = { nodes: List<Node>, inbox: List<Msg>, down: List<Int>, trace: List<Text>, delivered: Int, dropped: Int }
+74:1 rule "consensus core never does io"
+75:1 rule "consensus core never touches the network"
+76:1 rule "consensus core never reads the clock"
+77:1 rule "the simulator logs as data"
+78:1 rule "the simulated network is in-memory"
+79:1 rule "the simulator is deterministic"
+81:4 fn num(Int) -> Text
+83:4 fn max(Int, Int) -> Int
+87:4 fn min(Int, Int) -> Int
+92:4 fn majority(Int) -> Int
+97:4 fn int_at(List<Int>, Int) -> Int
+106:4 fn has_int(List<Int>, Int, Int) -> Bool
+116:4 fn set_int(List<Int>, Int, Int, Int, List<Int>) -> List<Int>
+127:4 fn fill_int(Int, Int, List<Int>) -> List<Int>
+131:4 fn last_index(List<Entry>) -> Int
+134:4 fn term_at(List<Entry>, Int) -> Int
+147:4 fn last_term(List<Entry>) -> Int
+150:4 fn take(List<Entry>, Int, Int, List<Entry>) -> List<Entry>
+164:4 fn drop(List<Entry>, Int, List<Entry>) -> List<Entry>
+174:4 fn first_change(List<Entry>, List<Entry>, Int) -> Int
+184:4 fn kv_set(List<Kv>, Kv, Int, Bool, List<Kv>) -> List<Kv>
+193:4 fn new_node(Int, Int) -> Node
+199:4 fn with_term(Node, Role, Int, Int, Ballot, List<Int>) -> Node
+203:4 fn with_log(Node, List<Entry>, Int) -> Node
+207:4 fn with_applied(Node, Int, List<Kv>) -> Node
+211:4 fn with_leader(Node, Role, List<Int>, List<Int>) -> Node
+216:4 fn entry_state(Node, Int) -> EntryState
+222:4 fn fmt_node(Int) -> Text
+224:4 fn fmt_role(Role) -> Text
+233:4 fn fmt_entry(Entry) -> Text
+235:4 fn fmt_entries(List<Entry>, Int) -> Text
+244:4 fn fmt_log(List<Entry>) -> Text
+246:4 fn fmt_pairs(List<Kv>, Int) -> Text
+255:4 fn fmt_kv(List<Kv>) -> Text
+258:4 fn fmt_last(Int, Int) -> Text
+260:4 fn fmt_msg(Msg) -> Text
+269:4 fn msg_to(Msg) -> Int
+278:4 fn msg_from(Msg) -> Int
+288:4 fn term_monotone(Node, Result<Step, Text>) -> Bool
+296:4 fn votes_once(Node, Result<Step, Text>) -> Bool
+305:4 fn keeps_committed(Node, Result<Step, Text>) -> Bool
+313:4 fn leader_append_only(Node, Result<Step, Text>) -> Bool
+320:4 fn adopted(Result<Node, Text>, Int) -> Bool
+328:4 fn commits_own_term(Node, Result<Node, Text>) -> Bool
+336:4 fn raft_adopt_term(Node, Int) -> Result<Node, Text>
+345:4 fn raft_vote_requests(Node, Int, List<Msg>) -> List<Msg>
+359:4 fn raft_on_timeout(Node) -> Result<Step, Text>
+369:4 fn raft_vote_reply(Node, Int, Bool) -> Msg
+375:4 fn raft_on_request_vote(Node, VoteReq) -> Result<Step, Text>
+398:4 fn raft_append_for(Node, Int) -> Msg
+405:4 fn raft_appends(Node, Int, List<Msg>) -> List<Msg>
+419:4 fn raft_become_leader(Node) -> Result<Step, Text>
+429:4 fn raft_on_vote(Node, VoteResp) -> Result<Step, Text>
+446:4 fn raft_follow(Node, Int) -> Result<Node, Text>
+463:4 fn raft_merge(Node, List<Entry>, Int, List<Entry>, Int) -> Result<List<Entry>, Text>
+483:4 fn raft_commit_to(Node, Int) -> Result<Node, Text>
+495:4 fn raft_apply(Node) -> Result<Node, Text>
+510:4 fn raft_ack(Node, Int, Bool, Int) -> Msg
+515:4 fn raft_append_notes(Node, Node) -> List<Text>
+525:4 fn raft_on_append(Node, AppendReq) -> Result<Step, Text>
+547:4 fn raft_replicas(Node, Int, Int) -> Int
+559:4 fn raft_advance_commit(Node, Int) -> Result<Node, Text>
+575:4 fn entry_text(List<Entry>, Int) -> Text
+585:4 fn raft_commit_notes(Node, Node) -> List<Text>
+600:4 fn raft_on_append_ack(Node, AppendResp) -> Result<Step, Text>
+625:4 fn raft_heartbeat(Node) -> Result<Step, Text>
+634:4 fn raft_propose(Node, Kv) -> Result<Step, Text>
+648:4 fn raft_handle(Node, Msg) -> Result<Step, Text>
+662:4 fn election_safe(Node, Node) -> Bool
+668:4 fn logs_match(Node, Node, Int) -> Bool
+679:4 fn leader_complete(Node, Node) -> Bool
+684:4 fn machines_agree(Node, Node) -> Bool
+689:4 fn pair_safe(Node, Node) -> Bool
+693:4 fn pairs_safe(List<Node>, Int, Int) -> Bool
+706:4 fn cluster_safe(Result<Cluster, Text>) -> Bool
+713:4 fn new_nodes(Int, Int, List<Node>) -> List<Node>
+717:4 fn replace_node(List<Node>, Node, Int, List<Node>) -> List<Node>
+727:4 fn push_msgs(List<Msg>, List<Msg>, Int) -> List<Msg>
+736:4 fn push_texts(List<Text>, List<Text>, Text, Int) -> List<Text>
+745:4 fn tail_msgs(List<Msg>, Int, List<Msg>) -> List<Msg>
+754:4 fn sim_new(Int) -> Cluster
+760:4 fn sim_node(Cluster, Int) -> Result<Node, Text>
+767:4 fn sim_say(Cluster, Text) -> Cluster
+772:4 fn sim_absorb(Cluster, Step) -> Cluster
+777:4 fn sim_deliver(Cluster, Msg) -> Result<Cluster, Text>
+791:4 fn sim_drain(Cluster) -> Result<Cluster, Text>
+802:4 fn sim_timeout(Cluster, Int) -> Result<Cluster, Text>
+810:4 fn sim_write(Cluster, Int, Text, Int) -> Result<Cluster, Text>
+818:4 fn sim_heartbeat(Cluster, Int) -> Result<Cluster, Text>
+825:4 fn fmt_ids(List<Int>, Int) -> Text
+835:4 fn sim_partition(Cluster, List<Int>) -> Cluster
+840:4 fn sim_heal(Cluster) -> Cluster
+844:4 fn fmt_status(Node) -> Text
+848:4 fn status_lines(List<Node>, Int, List<Text>) -> List<Text>
+858:4 fn sim_status(Cluster) -> Cluster
+864:4 fn sim_scenario() -> Result<Cluster, Text>
+883:4 fn print_lines(List<Text>, Int) -> Unit
+896:4 fn main() -> Result<Unit, Text>
+903:1 test "n1 wins the first election and everyone follows term 1" [test]
+912:1 test "leaders never time out and removed servers never come back" [test]
+919:1 test "a server votes at most once per term" [test]
+930:1 test "election restriction: a candidate with a stale log is refused" [test]
+938:1 test "a follower truncates a conflicting uncommitted suffix" [test]
+949:1 test "committed entries are never truncated" [test]
+956:1 test "a log mismatch makes the leader back up next and retry" [test]
+965:1 test "figure 8: an old-term entry is only committed indirectly" [test]
+977:1 test "the safety checks catch a split brain" [test]
+985:1 test "the partition scenario converges on one log, one commit, one kv" [test]

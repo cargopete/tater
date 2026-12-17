@@ -131,6 +131,8 @@ pub struct Checker<'a> {
     words: OnceCell<HashSet<&'a str>>,
     free: RefCell<HashMap<String, String>>,
     work: Cell<usize>,
+    pub query_types: Vec<(Span, Ty)>,
+    pub query_calls: Vec<(String, Span)>,
 }
 
 pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
@@ -139,6 +141,13 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
 
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    let c = indexed(src, items);
+    let mut d = c.diags;
+    crate::diag::sort_diags(&mut d);
+    (d, c.work.get())
+}
+
+pub fn indexed<'a>(src: &'a str, items: &'a [Item]) -> Checker<'a> {
     let mut c = Checker {
         src,
         diags: vec![],
@@ -156,11 +165,11 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         words: OnceCell::new(),
         free: RefCell::default(),
         work: Cell::new(0),
+        query_types: vec![],
+        query_calls: vec![],
     };
     c.run(items);
-    let mut d = c.diags;
-    crate::diag::sort_diags(&mut d);
-    (d, c.work.get())
+    c
 }
 
 impl<'a> Checker<'a> {
@@ -660,6 +669,12 @@ impl<'a> Checker<'a> {
     }
 
     fn expr(&mut self, e: &Expr, env: &mut Env, cx: &mut FnCx) -> Ty {
+        let ty = self.expr_inner(e, env, cx);
+        self.query_types.push((e.span, ty.clone()));
+        ty
+    }
+
+    fn expr_inner(&mut self, e: &Expr, env: &mut Env, cx: &mut FnCx) -> Ty {
         match &e.kind {
             ExprKind::Int(_) => Ty::Int,
             ExprKind::Str(_) => Ty::Text,
@@ -957,6 +972,7 @@ impl<'a> Checker<'a> {
                     let names: Vec<String> = self.fns[n].params.iter().map(|p| p.name.clone()).collect();
                     self.args(e, callee, n, args, &params, &names, env, cx);
                     let effects = self.fns[n].declared_effects();
+                    self.query_calls.push((n.clone(), callee.span));
                     cx.calls.push(CallSite { callee: n.clone(), user: true, effects, span: e.span });
                     ret
                 }
