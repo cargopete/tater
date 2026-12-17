@@ -37,7 +37,7 @@ pub struct Token {
 
 pub const KEYWORDS: &[&str] = &[
     "type", "fn", "tool", "extern", "uses", "requires", "ensures", "machine", "states", "initial", "final", "on", "never", "rule", "forbid", "effect", "in",
-    "test", "using", "let", "if", "else", "match", "true", "false",
+    "test", "eval", "using", "let", "if", "else", "match", "true", "false",
 ];
 
 pub const PUNCT: &[&str] = &[

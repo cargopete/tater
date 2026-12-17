@@ -104,6 +104,7 @@ impl Parser<'_> {
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
+                Tok::Kw("eval") => Item::Eval(self.eval(doc)?),
                 _ => return self.err(Want::Item),
             };
             items.push(item);
@@ -332,6 +333,60 @@ impl Parser<'_> {
         let body = self.block()?;
         let span = s.to(body.span);
         Ok(Test { name, using, body, span })
+    }
+
+    fn eval(&mut self, doc: Vec<String>) -> PResult<Eval> {
+        let s = self.expect_kw("eval")?;
+        let name_span = self.toks[self.pos].span;
+        let name = self.string()?;
+        self.expect_p("{")?;
+        let mut entries = vec![];
+        loop {
+            let (key, key_span) = self.ident()?;
+            self.expect_p(":")?;
+            // `[(` opens a list of cases, or a list whose first item is in parentheses.
+            let at = self.pos;
+            let value = match self.cases() {
+                Ok((c, s)) if self.is_p(",") || self.is_p("}") => EvalValue::Cases(c, s),
+                Err(e) if key == "cases" => return Err(e),
+                _ => {
+                    self.pos = at;
+                    EvalValue::Expr(self.expr(false)?)
+                }
+            };
+            let comma = self.is_p(",");
+            if comma {
+                self.bump();
+            }
+            entries.push(EvalEntry { key, key_span, value, span: key_span.to(self.prev_span()) });
+            if self.is_p("}") {
+                break;
+            }
+            if !comma {
+                return self.err(Want::Punct(","));
+            }
+        }
+        let end = self.bump().span;
+        Ok(Eval { name, name_span, entries, span: s.to(end), doc })
+    }
+
+    fn cases(&mut self) -> PResult<(Vec<EvalCase>, Span)> {
+        let start = self.expect_p("[")?;
+        let mut cases = vec![];
+        // At least one, or `[]` would be a list of cases and an empty list both.
+        while cases.is_empty() || !self.is_p("]") {
+            let open = self.expect_p("(")?;
+            let input = self.expr(false)?;
+            self.expect_p(",")?;
+            let expected = self.expr(false)?;
+            let close = self.expect_p(")")?;
+            cases.push(EvalCase { input, expected, span: open.to(close) });
+            if !self.is_p("]") {
+                self.expect_p(",")?;
+            }
+        }
+        let end = self.bump().span;
+        Ok((cases, start.to(end)))
     }
 
     fn swap(&mut self) -> PResult<Swap> {

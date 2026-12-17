@@ -2,7 +2,7 @@
 
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
-use crate::host::Host;
+use crate::host::{Failure, Host, Request};
 use crate::schema;
 use std::collections::HashMap;
 
@@ -74,6 +74,17 @@ pub trait Native: Sync {
     /// Runs `name` with contracts on, or returns `None` if it is not compiled. `depth` is the number of calls already
     /// active, and `call_span` is where diagnostics about the call itself point.
     fn call(&self, name: &str, args: &[Value], depth: usize, call_span: Span) -> Option<Result<Value, Diag>>;
+}
+
+/// How many times a host is asked for a reply that decodes, the first request included.
+pub const MAX_ATTEMPTS: usize = 3;
+
+/// `last` is the decoder's complaint and the raw reply of the last attempt.
+fn undecodable(f: &FnDecl, span: Span, attempts: usize, last: &str, then: &str) -> Ctrl {
+    let tail = if then.is_empty() { String::new() } else { format!(" ({})", then) };
+    let msg =
+        format!("the host's reply to `{}` is not a `{}` after {} attempt{}: {}{}", f.name, f.ret, attempts, if attempts == 1 { "" } else { "s" }, last, tail);
+    Ctrl::Fail(Diag::new("E0708", span, msg).note(format!("`{}` is declared to return `{}` here", f.name, f.ret), f.ret.span))
 }
 
 pub struct Interp<'a> {
@@ -230,6 +241,30 @@ impl<'a> Interp<'a> {
         Ok(res)
     }
 
+    /// The call to `f` of a function the program made, run as the program would run it.
+    pub fn call_by_name(&mut self, name: &str, args: Vec<Value>, span: Span) -> Result<Value, Diag> {
+        let r = if let Some(f) = self.externs.get(name).copied() {
+            self.call_extern(f, args, span)
+        } else {
+            let f = *self.fns.get(name).ok_or_else(|| Diag::new("E0406", span, "unknown function"))?;
+            self.call_fn(f, args, span)
+        };
+        match r {
+            Ok(v) => Ok(v),
+            Err(Ctrl::Fail(d)) => Err(d),
+            Err(Ctrl::Propagate(_)) => Err(Diag::new("E0406", span, "`?` returned out of an eval")),
+        }
+    }
+
+    /// Evaluate a closed expression (an `eval` case).
+    pub fn eval_closed(&mut self, e: &Expr) -> Result<Value, Diag> {
+        match self.eval(e, &mut vec![]) {
+            Ok(v) => Ok(v),
+            Err(Ctrl::Fail(d)) => Err(d),
+            Err(Ctrl::Propagate(_)) => Err(Diag::new("E0406", e.span, "`?` returned out of an eval")),
+        }
+    }
+
     fn call_extern(&mut self, f: &'a FnDecl, args: Vec<Value>, call_span: Span) -> R {
         if let Some(with) = self.using.get(&f.name) {
             let g = self.fns[with];
@@ -242,15 +277,37 @@ impl<'a> Interp<'a> {
             );
             return Err(Ctrl::Fail(Diag::new("E0705", call_span, msg).note(format!("`{}` is declared here", f.name), f.name_span)));
         };
-        let args = f.params.iter().zip(&args).map(|(p, v)| (p.name.clone(), schema::encode(v))).collect();
-        let reply = match host.call(&f.name, &serde_json::Value::Object(args)) {
-            Ok(j) => j,
-            Err(why) => return Err(Ctrl::Fail(Diag::new("E0707", call_span, format!("extern fn `{}` failed: {}", f.name, why)))),
-        };
-        schema::Types::new(self.items).decode(&f.ret, &reply, "$.ok").map_err(|why| {
-            let msg = format!("the host's reply to `{}` is not a `{}`: {}", f.name, f.ret, why);
-            Ctrl::Fail(Diag::new("E0706", call_span, msg).note(format!("`{}` is declared to return `{}` here", f.name, f.ret), f.ret.span))
-        })
+        let args = serde_json::Value::Object(f.params.iter().zip(&args).map(|(p, v)| (p.name.clone(), schema::encode(v))).collect());
+        let types = schema::Types::new(self.items);
+        let returns = types.type_schema(&f.ret);
+        let mut error: Option<String> = None;
+        let mut last_full = String::new();
+        for attempt in 1..=MAX_ATTEMPTS {
+            let req = Request { name: &f.name, args: &args, returns: Some(&returns), error: error.as_deref() };
+            let reply = match host.ask(&req) {
+                Ok(j) => j,
+                Err(Failure::Journal(why)) => return Err(Ctrl::Fail(Diag::new("E0709", call_span, format!("extern fn `{}`: {}", f.name, why)))),
+                Err(Failure::Host(why)) => {
+                    // The host that failed the retry is not the news: the reply before it was.
+                    if attempt == 1 {
+                        return Err(Ctrl::Fail(Diag::new("E0707", call_span, format!("extern fn `{}` failed: {}", f.name, why))));
+                    }
+                    return Err(undecodable(f, call_span, attempt - 1, &last_full, &format!("the retry then failed: {}", why)));
+                }
+            };
+            match types.decode(&f.ret, &reply, "$.ok") {
+                Ok(v) => return Ok(v),
+                Err(why) => {
+                    let raw = serde_json::to_string(&reply).unwrap_or_default();
+                    last_full = format!("{}; the reply was {}", why, raw);
+                    error = Some(why);
+                    if attempt == MAX_ATTEMPTS {
+                        return Err(undecodable(f, call_span, attempt, &last_full, ""));
+                    }
+                }
+            }
+        }
+        unreachable!("the loop returns on its last attempt")
     }
 
     fn eval(&mut self, e: &Expr, env: &mut Vec<(String, Value)>) -> R {

@@ -159,6 +159,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
+| `tato eval <file> [--json] [--replay <journal>]` | Score the file's `eval` items over their cases; exit 1 below `pass` |
 | `tato mcp serve <file> [--host <command>]` | Serve the file's tools to an MCP client over stdin and stdout |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
@@ -314,10 +315,42 @@ the first call, and speaks one JSON object per line:
 ```
 
 Values are encoded as for tools, and an `ok` is checked against the declared return type before the
-program sees it. No host is E0705, a reply of the wrong type is E0706 with its JSON path, and an `err`,
-a crash or 30 seconds of silence is E0707. The host gets its own process group, which is killed with
+program sees it. No host is E0705, and an `err`, a crash or 30 seconds of silence is E0707. A reply of the
+wrong type is asked for again (see below), and is E0708 when it never decodes. The host gets its own process group, which is killed with
 it on a failure or when tato is done. All three stop the program with exit code 1; for a failure
 the program should handle, return a `Result`. `tato check` never starts a host.
+
+### Model calls, recorded replies and `tato eval`
+
+A model call needs no construct of its own: it is an `extern fn` with an effect like `model`, answered by a host
+that talks to a model. Two things make that work. Every request carries `"returns"`, the JSON Schema of the declared
+return type, so a host can ask for structured output. And a reply that does not decode is asked for again, with
+`"error"` (the decoder's message and JSON path) added to the same request, up to three attempts; then it is E0708,
+which carries the last error and the raw reply. Every attempt is a line in the journal.
+
+`--record <file>` (with `--host`) writes every request and reply to a journal, and `--replay <file>` answers from one
+instead of a host: no process, no network, no key. A run that makes another call than the journal has is E0709. The
+journal is `{"tato_journal":1}` and then one object per line, `{"seq":1,"fn":"classify","args":{...},"ok":<reply>}`
+(`"err"` in place of `ok` for a host error, `"error"` on a retry).
+
+`eval` scores a function over cases, by equality:
+
+```tato
+eval "triage accuracy" {
+  run: classify,
+  cases: [(Ticket { subject: "Charged twice", body: "..." }, Billing), ...],
+  pass: 80,
+}
+```
+
+`run` takes one parameter, the input of a case; `expected` has its return type. `tato eval <file> [--json]` prints a
+line per case and the aggregate, and exits 1 when fewer than `pass` percent of the cases pass. It takes `--host`,
+`--record` and `--replay` like `run`. [`examples/triage/`](examples/triage/) has ten cases, a journal, and a host
+that reads its endpoint and key from the environment:
+
+```sh
+tato eval examples/triage/triage.tato --replay examples/triage/replies.ndjson   # offline, exit 0
+```
 
 A test swaps an extern for an ordinary function with the same parameter and return types:
 
@@ -378,7 +411,7 @@ fix that leaves the fewest errors is the one offered. So the fixes also fit toge
 making the first one of every diagnostic at once is usually enough. Where a program cannot
 be mended without knowing what it was for, the fix leaves a `todo()` hole. A violated
 `never` or `rule` is the spec, so no fix touches it: it is the code that has to give. The
-runtime codes (E0403 to E0407, E0703, E0705 to E0707) have no mechanical fix, and their pages say why.
+runtime codes (E0403 to E0407, E0703, E0705 to E0709) have no mechanical fix, and their pages say why.
 
 **Fix round-trip guarantee:** applying a `safe` fix removes its diagnostic and adds no other.
 The compiler checks that before it calls a fix `safe`, and `cargo test` checks it again on
@@ -390,7 +423,7 @@ With hundreds of errors in one file, or many megabytes of source, the compiler s
 after a fixed amount of work and offers the remaining fixes untried. `safe` is then not proven.
 
 Codes never change meaning. Ranges: `E01xx` syntax, `E02xx` types, `E03xx` effects,
-`E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules, `E07xx` tools. Every code has an
+`E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules, `E07xx` tools and hosts, `E08xx` evals. Every code has an
 explain page, embedded in the binary (`tato explain <code>`) and mirrored in
 `docs/explain/<code>.md`; a test fails if any emitted code lacks one.
 
@@ -447,7 +480,8 @@ src/grammar.rs grammar exports         docs/grammar/   the grammar and its expor
 src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
-src/host.rs    the `--host` process behind `extern fn`
+src/host.rs    the `--host` process behind `extern fn`, and the journal
+src/eval.rs    `tato eval`
 src/mcp.rs     `tato mcp serve`: the tools over MCP stdio
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)

@@ -1,0 +1,48 @@
+/// Calling a language model.
+effect model
+
+type Ticket = { subject: Text, body: Text }
+
+type Lane = Billing | Bug | Account | Other
+
+/// Decide which queue a support ticket belongs in: Billing for money, Bug for something broken, Account for
+/// logins and settings, Other for the rest.
+extern fn classify(t: Ticket) -> Lane uses {model}
+
+/// Where a ticket goes, as a line to print.
+fn route(t: Ticket) -> Text uses {model} {
+  match classify(t) {
+    Billing => "billing queue",
+    Bug => "engineering queue",
+    Account => "accounts queue",
+    Other => "front desk",
+  }
+}
+
+fn main() -> Unit uses {io, model} {
+  io.print(route(Ticket { subject: "Charged twice", body: "My card shows two payments for May." }))
+}
+
+/// Handlers answer from what they are given and never call a model.
+rule "handlers stay offline": forbid effect model in "handle_*"
+
+fn handle_ack(t: Ticket) -> Text {
+  "Thanks, we have your ticket: " + t.subject
+}
+
+eval "triage accuracy" {
+  run: classify,
+  cases: [
+    (Ticket { subject: "Charged twice", body: "My card shows two payments for May." }, Billing),
+    (Ticket { subject: "Refund please", body: "I cancelled last week and was still billed." }, Billing),
+    (Ticket { subject: "App crashes on start", body: "It closes as soon as I open it on Android." }, Bug),
+    (Ticket { subject: "Export is empty", body: "The CSV export has headers and no rows." }, Bug),
+    (Ticket { subject: "Cannot log in", body: "The reset link says it has expired." }, Account),
+    (Ticket { subject: "Change my email", body: "I want to move the account to a new address." }, Account),
+    (Ticket { subject: "Delete my data", body: "Please remove everything you hold about me." }, Account),
+    (Ticket { subject: "Invoice has wrong VAT", body: "The VAT number on invoice 118 is not ours." }, Billing),
+    (Ticket { subject: "Dark mode", body: "Would be nice to have a dark theme." }, Other),
+    (Ticket { subject: "Hello", body: "Do you have an office in Lisbon?" }, Other),
+  ],
+  pass: 80,
+}

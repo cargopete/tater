@@ -295,6 +295,7 @@ impl<'a> Checker<'a> {
         let mut graph: Graph = BTreeMap::new();
         let mut sites: BTreeMap<&str, Vec<CallSite>> = BTreeMap::new();
         let mut test_names: BTreeSet<String> = BTreeSet::new();
+        let mut eval_names: BTreeSet<String> = BTreeSet::new();
         for it in items {
             match it {
                 Item::Fn(f) => {
@@ -332,6 +333,12 @@ impl<'a> Checker<'a> {
                     let mut cx = FnCx { decl: None, item: t.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
                     let mut env = vec![];
                     self.expr(&t.body, &mut env, &mut cx);
+                }
+                Item::Eval(e) => {
+                    if !eval_names.insert(e.name.clone()) {
+                        self.bad_eval(e, e.name_span, format!("eval \"{}\" is defined more than once", e.name), vec![]);
+                    }
+                    self.check_eval(e);
                 }
                 _ => {}
             }
@@ -530,6 +537,97 @@ impl<'a> Checker<'a> {
             );
         }
         self.check_encodable(&format!("extern fn `{}`", f.name), f, params, ret);
+    }
+
+    fn bad_eval(&mut self, e: &Eval, span: Span, msg: String, mut fixes: Vec<Fix>) {
+        fixes.truncate(2);
+        fixes.push(Fix::suggested(format!("remove eval \"{}\"", e.name), vec![Edit::delete(e.span)]));
+        self.err("E0801", span, msg, fixes);
+    }
+
+    fn check_eval(&mut self, e: &Eval) {
+        let keys = ["run", "cases", "pass"];
+        for (i, en) in e.entries.iter().enumerate() {
+            if !keys.contains(&en.key.as_str()) {
+                let msg = format!("`eval` has no `{}`; its entries are `run`, `cases` and `pass`", en.key);
+                let fixes = keys
+                    .iter()
+                    .filter(|k| !e.entries.iter().any(|o| o.key == **k))
+                    .map(|k| Fix::suggested(format!("write `{}`", k), vec![Edit::replace(en.key_span, *k)]))
+                    .collect();
+                self.bad_eval(e, en.key_span, msg, fixes);
+            } else if e.entries[..i].iter().any(|o| o.key == en.key) {
+                let fixes = vec![Fix::suggested("remove the repeated entry", vec![Edit::delete(en.span)])];
+                self.bad_eval(e, en.key_span, format!("`eval` has `{}` twice", en.key), fixes);
+            }
+        }
+        // After the last entry, on a line of its own.
+        let last = self.src[..e.span.end - 1].trim_end();
+        let text = |t: &str| if last.ends_with(',') { format!("\n  {},", t) } else { format!(",\n  {}", t) };
+        let add = |what: &str, t: &str| Fix::suggested(format!("add `{}`", what), vec![Edit::insert(last.len(), text(t))]);
+        let shape = |me: &mut Self, key: &str, what: &str| {
+            let en = e.entries.iter().find(|en| en.key == key)?;
+            me.bad_eval(e, en.key_span, format!("`{}` is {}", key, what), vec![]);
+            Some(())
+        };
+        // A function with the one parameter that `run` has to have.
+        let sole: Vec<&str> = self.fn_order.iter().filter(|f| f.params.len() == 1).map(|f| f.name.as_str()).collect();
+        let want = match e.run() {
+            None if e.entries.iter().any(|en| en.key == "run") => {
+                shape(self, "run", "the name of the function to score");
+                None
+            }
+            None => {
+                let fixes = sole.iter().take(2).map(|n| add("run", &format!("run: {}", n))).collect();
+                self.bad_eval(e, e.name_span, format!("eval \"{}\" has no `run`, the function to score", e.name), fixes);
+                None
+            }
+            Some((f, at)) => match (self.fns.get(f), self.sigs.get(f)) {
+                (Some(d), Some(sig)) if d.params.len() == 1 => Some((sig.params[0].clone(), sig.ret.clone())),
+                (found, _) => {
+                    let msg = match found {
+                        Some(d) => format!("`run: {}` takes {} parameters, and an eval gives it one: the input of a case", f, d.params.len()),
+                        None => format!("`run: {}` is not a function in this file", f),
+                    };
+                    let fixes =
+                        self.near(f, sole.iter().copied()).into_iter().map(|n| Fix::suggested(format!("write `{}`", n), vec![Edit::replace(at, n)])).collect();
+                    self.bad_eval(e, at, msg, fixes);
+                    None
+                }
+            },
+        };
+        match e.pass() {
+            None if e.entries.iter().any(|en| en.key == "pass") => {
+                shape(self, "pass", "a whole percentage from 0 to 100");
+            }
+            None => self.bad_eval(
+                e,
+                e.name_span,
+                format!("eval \"{}\" has no `pass`, the percentage of cases that must pass", e.name),
+                vec![add("pass", "pass: 100")],
+            ),
+            Some(p) if !matches!(p.kind, ExprKind::Int(0..=100)) => {
+                let fixes = vec![Fix::suggested("write `100`", vec![Edit::replace(p.span, "100")])];
+                self.bad_eval(e, p.span, "`pass` is a whole percentage from 0 to 100".into(), fixes);
+            }
+            _ => {}
+        }
+        match e.cases() {
+            None if e.entries.iter().any(|en| en.key == "cases") => {
+                shape(self, "cases", "a list of one or more `(input, expected)` pairs");
+            }
+            None => self.bad_eval(e, e.name_span, format!("eval \"{}\" has no `cases`", e.name), vec![]),
+            Some((cs, _)) => {
+                let mut cx = FnCx { decl: None, item: e.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
+                for c in cs {
+                    let (t_in, t_out) = (self.expr(&c.input, &mut vec![], &mut cx), self.expr(&c.expected, &mut vec![], &mut cx));
+                    if let Some((p, r)) = &want {
+                        self.expect(&t_in, p, &c.input, "the input of a case of an eval", &cx);
+                        self.expect(&t_out, r, &c.expected, "the expected value of a case of an eval", &cx);
+                    }
+                }
+            }
+        }
     }
 
     fn check_using(&mut self, u: &Using) {

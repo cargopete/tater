@@ -86,7 +86,9 @@ fn the_request_is_the_documented_line() {
     let seen = format!("{}.request", p);
     let host = format!("read line; printf '%s\\n' \"$line\" > '{}'; echo '{{\"id\":1,\"ok\":{{\"id\":7,\"total\":1}}}}'", seen);
     assert_eq!(tato(&["run", &p, "--host", &host]).0, 0);
-    assert_eq!(std::fs::read_to_string(seen).unwrap(), "{\"id\":1,\"fn\":\"fetch\",\"args\":{\"id\":7}}\n");
+    let line = std::fs::read_to_string(seen).unwrap();
+    let schema = r##""returns":{"$defs":{"Order":{"additionalProperties":false,"properties":{"id":{"type":"integer"},"total":{"type":"integer"}},"required":["id","total"],"type":"object"}},"$ref":"#/$defs/Order"}"##;
+    assert_eq!(line, format!("{{\"id\":1,\"fn\":\"fetch\",\"args\":{{\"id\":7}},{}}}\n", schema));
 }
 
 #[test]
@@ -109,7 +111,7 @@ fn a_reply_of_the_wrong_type_names_the_path() {
     let host = says(r#"{"id": 1, "ok": {"id": 7, "total": "lots"}}"#);
     let (c, _, err) = tato(&["run", &one("type"), "--host", &host]);
     assert_eq!(c, 1);
-    assert!(err.contains("error[E0706]") && err.contains("`$.ok.total`") && err.contains("expected Int"), "{}", err);
+    assert!(err.contains("error[E0708]") && err.contains("`$.ok.total`") && err.contains("expected Int"), "{}", err);
     assert!(!err.contains("panicked"), "{}", err);
 }
 
@@ -212,7 +214,7 @@ fn a_failing_host_fails_the_test_and_json_says_how() {
     let p = program("testjson", "effect e\n/// N.\nextern fn n() -> Int uses {e}\ntest \"asks\" { assert(n() == 1) }\n");
     let (c, out, _) = tato(&["test", &p, "--json", "--host", &says(r#"{"id": 1, "ok": true}"#)]);
     assert_eq!(c, 1);
-    assert!(out.contains("\"code\":\"E0706\""), "{}", out);
+    assert!(out.contains("\"code\":\"E0708\""), "{}", out);
     assert_eq!(tato(&["test", &p, "--host", &says(r#"{"id": 1, "ok": 1}"#)]).0, 0);
 }
 

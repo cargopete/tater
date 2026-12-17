@@ -16,7 +16,15 @@ pub fn serve(file: &str, src: &str, items: &[ast::Item], input: impl BufRead, ou
 }
 
 /// As `serve`, with a host to answer `extern fn` calls.
-pub fn serve_hosted(file: &str, src: &str, items: &[ast::Item], host: Option<&Host>, mut input: impl BufRead, mut output: impl Write, mut log: impl Write) -> io::Result<()> {
+pub fn serve_hosted(
+    file: &str,
+    src: &str,
+    items: &[ast::Item],
+    host: Option<&Host>,
+    mut input: impl BufRead,
+    mut output: impl Write,
+    mut log: impl Write,
+) -> io::Result<()> {
     let mut line = vec![];
     loop {
         line.clear();

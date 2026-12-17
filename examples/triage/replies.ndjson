@@ -1,0 +1,12 @@
+{"tato_journal":1}
+{"args":{"t":{"body":"My card shows two payments for May.","subject":"Charged twice"}},"fn":"classify","ok":"Billing","seq":1}
+{"args":{"t":{"body":"I cancelled last week and was still billed.","subject":"Refund please"}},"fn":"classify","ok":"Billing","seq":2}
+{"args":{"t":{"body":"It closes as soon as I open it on Android.","subject":"App crashes on start"}},"fn":"classify","ok":"Bug","seq":3}
+{"args":{"t":{"body":"The CSV export has headers and no rows.","subject":"Export is empty"}},"fn":"classify","ok":"Account","seq":4}
+{"args":{"t":{"body":"The reset link says it has expired.","subject":"Cannot log in"}},"fn":"classify","ok":"Please log in again","seq":5}
+{"args":{"t":{"body":"The reset link says it has expired.","subject":"Cannot log in"}},"error":"at `$.ok`: `Please log in again` is not a variant of `Lane` (`Billing`, `Bug`, `Account`, `Other`)","fn":"classify","ok":"Account","seq":6}
+{"args":{"t":{"body":"I want to move the account to a new address.","subject":"Change my email"}},"fn":"classify","ok":"Account","seq":7}
+{"args":{"t":{"body":"Please remove everything you hold about me.","subject":"Delete my data"}},"fn":"classify","ok":"Account","seq":8}
+{"args":{"t":{"body":"The VAT number on invoice 118 is not ours.","subject":"Invoice has wrong VAT"}},"fn":"classify","ok":"Billing","seq":9}
+{"args":{"t":{"body":"Would be nice to have a dark theme.","subject":"Dark mode"}},"fn":"classify","ok":"Other","seq":10}
+{"args":{"t":{"body":"Do you have an office in Lisbon?","subject":"Hello"}},"fn":"classify","ok":"Other","seq":11}

@@ -199,7 +199,9 @@ fn there_are_few_ways_to_read_a_text() {
         let mut state = g.start();
         for (i, c) in src.char_indices() {
             state = g.step(&state, c);
-            assert!(state.len() < 64, "{} ways to read {}", state.len(), &src[..i]);
+            // An eval entry is the one place where a `[` can open two things (a list of cases, a list), and it does not
+            // nest, so it costs one more reading and no more at any depth.
+            assert!(state.len() < 80, "{} ways to read {}", state.len(), &src[..i]);
         }
         state.len()
     };

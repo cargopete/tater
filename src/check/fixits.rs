@@ -136,7 +136,7 @@ impl Checker<'_> {
         &self.src[s.start..s.end]
     }
     /// The candidates that `name` could be a slip for, closest first.
-    fn near<'n>(&self, name: &str, candidates: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
+    pub(super) fn near<'n>(&self, name: &str, candidates: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
         let mut v: Vec<(usize, &str)> = vec![];
         let (most, mut work) = (((name.len() + 1) / 3).max(1), self.work.get());
         // With thousands of wrong names in a file of thousands of names, the first ones will have to do.
