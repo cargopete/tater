@@ -3,6 +3,7 @@
 pub mod ast;
 pub mod check;
 pub mod diag;
+pub mod doc;
 pub mod explain;
 pub mod fix;
 pub mod grammar;
@@ -85,7 +86,7 @@ pub fn run_tests(src: &str, items: &[ast::Item]) -> Vec<TestOutcome> {
 
 /// As `run_tests`, with compiled functions for the interpreter to use.
 pub fn run_tests_with(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>) -> Vec<TestOutcome> {
-    let mut out = vec![];
+    let mut out = doc::run_examples(src, items);
     for it in items {
         if let ast::Item::Test(t) = it {
             let mut i = interp::Interp::new(src, items);
