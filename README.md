@@ -276,6 +276,8 @@ exactly their fields (an `Option` field may be omitted), machine states and payl
 become strings, `V(x)` becomes `{"V": x}` and `V(x, y)` becomes `{"V": [x, y]}`. Types with no single
 JSON form (`Option<Option<T>>`, `Option<Unit>`) are rejected in tool signatures (E0702). For a tool
 returning `Result`, `tato call` prints the `Ok` value and exits 0, or prints the `Err` value and exits 1.
+`tato call` reserves stdout for the JSON result. Effect output (`io.print` and host stubs) and
+diagnostics go to stderr; `--json` renders diagnostics there as NDJSON.
 Pure tools are annotated `readOnlyHint`. See `examples/tools/orders.tato`.
 
 ### Use the tools from an agent (MCP)
