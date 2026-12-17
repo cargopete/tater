@@ -48,9 +48,20 @@ fn examples_run_main() {
         let src = fs::read_to_string(&p).unwrap();
         let items = check_source(&src).0.unwrap();
         let mut i = tato::interp::Interp::new(&src, &items);
+        let dir = root().join(format!("target/example-files-{}", std::process::id()));
+        if p.ends_with("files.tato") {
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("name.txt"), "world").unwrap();
+            i.fs_root = Some(cap_std::fs::Dir::open_ambient_dir(&dir, cap_std::ambient_authority()).unwrap());
+        }
         let v = i.run_main().unwrap_or_else(|d| panic!("{}: {:?}", p.display(), d));
         assert_eq!(v.to_string(), "Ok(())");
         assert!(!i.output.is_empty());
+        if i.fs_root.is_some() {
+            drop(i);
+            assert_eq!(fs::read(dir.join("greeting.txt")).unwrap(), b"Hello, world");
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 }
 

@@ -80,7 +80,7 @@ compiler reviews the parts that make consensus hard:
   every simulated message, plus Leader Append-Only per handler. Also term monotonicity, one vote per term,
   and the Figure 8 commit rule.
 - **Effect isolation**: six `rule`s keep the consensus core (`raft_*`) and the simulator (`sim_*`) free of
-  `io`, `net` and `time`, checked transitively. Only `main` prints.
+  `io`, `fs`, `net` and `time`, checked transitively. Only `main` prints.
 - **A deterministic partition scenario**: two stale leaders, a truncated uncommitted write, the election
   restriction refusing a stale candidate, log backtracking, Figure 8. All three servers converge on one log.
 - **`broken_demo.tato`**: five classic Raft bugs (forgetting `votedFor` on restart, overwriting committed
@@ -228,7 +228,7 @@ record literal unless parenthesised.
 other types need `_`. A missing arm is E0204 with a `suggested` fix that inserts the
 missing arms with `todo()` bodies.
 
-**Effects** are `io`, `net`, `time`. A function's effects (its host calls plus its
+**Effects** are `io`, `fs`, `net`, `time`. A function's effects (its host calls plus its
 callees' declared effects) must be a subset of its `uses {...}`. A violation is E0301
 with a `safe` fix that edits the signature (downgraded to `suggested` when a `forbid` rule bans that effect for the function, since declaring it would only trade E0301 for E0601).
 
@@ -240,13 +240,43 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `is_err(r)`, `is_ok(r)` | `Result<_, _> -> Bool` | |
 | `Ok(x)`, `Err(e)`, `Some(x)`, `None` | constructors | |
 | `todo()` | never returns (runtime E0406) | |
-| `io.print(v)` | any value `-> Unit` | `io` |
+| `io.print(v)`, `io.eprint(v)` | any value `-> Unit`, one line to stdout or stderr | `io` |
+| `io.read_stdin()`, `io.read_line()` | `-> Result<Text, Text>` | `io` |
+| `fs.read(p)`, `fs.read_bytes(p)` | `Text -> Result<Text, Text>` or `Result<List<Int>, Text>` | `fs` |
+| `fs.write(p, text)`, `fs.append(p, text)` | `(Text, Text) -> Result<Unit, Text>` | `fs` |
+| `fs.exists(p)` | `Text -> Result<Bool, Text>` | `fs` |
+| `fs.list_dir(p)` | `Text -> Result<List<Text>, Text>`, sorted entry names | `fs` |
+| `fs.mkdir(p)`, `fs.remove(p)` | `Text -> Result<Unit, Text>`, create one directory or remove a file | `fs` |
+| `path.join(a, b)` | `(Text, Text) -> Text` | |
+| `path.dirname(p)`, `path.basename(p)`, `path.extension(p)` | `Text -> Text`, empty for missing components | |
 | `net.post(url, body)` | `(Text, any) -> Result<Unit, Text>`; **stub**: prints what it would post | `net` |
 | `time.now()` | `-> Int` (Unix seconds) | `time` |
 | `list.len(l)` | `List<T> -> Int` | |
 | `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
+
+**Files and streams.** Run [the greeting example](examples/files.tato) in a fresh directory
+by granting access to the folder containing its input.
+
+```sh
+mkdir greeting
+printf 'world\n' > greeting/name.txt
+tato run examples/files.tato --fs-root greeting --record calls.ndjson
+cat greeting/greeting.txt
+```
+
+All file calls return `Err` without a grant. Paths are relative to the granted directory.
+Absolute paths and attempts to escape through parent components or symlinks fail.
+Path helpers use host path syntax and never touch the disk. Text I/O uses UTF-8.
+Writes replace the file, appends create it if missing, and byte reads yield integers from 0 to 255.
+On `tato run`, `read_line` keeps the line ending and returns empty text at EOF.
+`read_stdin` consumes all remaining input. Embedded interpreters start with stdin disabled.
+
+The optional `--record` flag on `run` creates a new NDJSON file. A version header
+precedes one row per interpreter host call with zero-based `seq`, `binding`, `args`
+and `result`, including errors. Keep the journal private and outside the granted
+directory because it can contain file contents and standard input.
 
 Lists are processed by recursion over an index with `list.get`; see
 `examples/events.tato`, which replays a list of events through the `Order` machine.

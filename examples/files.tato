@@ -1,0 +1,14 @@
+fn greet(name: Text) -> Text {
+  "Hello, " + name
+}
+
+fn main() -> Result<Unit, Text> uses {fs, io} {
+  let name = fs.read("name.txt")?;
+  fs.write("greeting.txt", greet(name))?;
+  io.print("Wrote greeting.txt");
+  Ok(())
+}
+
+test "greeting preserves the line ending" {
+  assert(greet("world\n") == "Hello, world\n")
+}

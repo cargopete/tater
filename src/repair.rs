@@ -418,7 +418,8 @@ pub fn type_alias(name: &str) -> Option<&'static str> {
 /// Effect names from elsewhere.
 pub fn effect_alias(name: &str) -> Option<&'static str> {
     Some(match name.to_ascii_lowercase().as_str() {
-        "print" | "console" | "stdout" | "stdin" | "log" | "logging" | "file" | "fs" | "disk" | "write" | "read" => "io",
+        "print" | "console" | "stdout" | "stdin" | "log" | "logging" => "io",
+        "file" | "disk" | "write" | "read" => "fs",
         "network" | "http" | "https" | "web" | "rpc" | "api" | "socket" | "internet" | "post" => "net",
         "clock" | "now" | "date" | "datetime" | "timer" | "sleep" => "time",
         _ => return None,

@@ -9,7 +9,8 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
-  tato run <file> [--jit]        check, then run `main` with contracts enabled
+  tato run <file> [--jit] [--fs-root <dir>] [--record <file>]
+                                 check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
@@ -31,6 +32,29 @@ fn main() -> ExitCode {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
+    let mut fs_root = None;
+    let mut record = None;
+    let mut iter = args.iter().peekable();
+    let mut remaining = Vec::new();
+    while let Some(arg) = iter.next() {
+        let slot = match arg.as_str() {
+            "--fs-root" => &mut fs_root,
+            "--record" => &mut record,
+            _ => {
+                remaining.push(arg);
+                continue;
+            }
+        };
+        let Some(value) = iter.next().filter(|v| !v.starts_with("--")) else {
+            eprintln!("{arg} requires a path");
+            return ExitCode::from(2);
+        };
+        if args.first().map(String::as_str) != Some("run") || slot.replace(value).is_some() {
+            eprintln!("{arg} is only supported once on tato run");
+            return ExitCode::from(2);
+        }
+    }
+    let args = remaining;
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
@@ -234,6 +258,22 @@ fn main() -> ExitCode {
             let items = items.unwrap();
             let native = if has("--jit") { compile(&src, &items) } else { None };
             let mut it = tato::interp::Interp::new(&src, &items);
+            if let Some(path) = fs_root {
+                match cap_std::fs::Dir::open_ambient_dir(path, cap_std::ambient_authority()) {
+                    Ok(dir) => it.fs_root = Some(dir),
+                    Err(err) => {
+                        eprintln!("--fs-root {path}: {err}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            if let Some(path) = record {
+                if let Err(err) = std::fs::File::create_new(path).and_then(|file| it.record(file)) {
+                    eprintln!("--record {path}: {err}");
+                    return ExitCode::from(2);
+                }
+            }
+            it.stdio = true;
             it.echo = true;
             it.native = native.as_deref();
             match it.run_main() {
