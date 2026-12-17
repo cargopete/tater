@@ -240,13 +240,21 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `is_err(r)`, `is_ok(r)` | `Result<_, _> -> Bool` | |
 | `Ok(x)`, `Err(e)`, `Some(x)`, `None` | constructors | |
 | `todo()` | never returns (runtime E0406) | |
-| `io.print(v)` | any value `-> Unit` | `io` |
-| `net.post(url, body)` | `(Text, any) -> Result<Unit, Text>`; **stub**: prints what it would post | `net` |
-| `time.now()` | `-> Int` (Unix seconds) | `time` |
-| `list.len(l)` | `List<T> -> Int` | |
-| `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
-| `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
-| `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
+
+[Standard library conventions and roadmap](docs/stdlib.md). Run `tato doc --std --json` for runnable examples.
+
+<!-- stdlib:start -->
+| Signature | Effects | Description |
+|---|---|---|
+| `io.print(_) -> Unit` | io | Print a value followed by a newline. |
+| `net.post(Text, _) -> Result<Unit, Text>` | net | Stub that prints the proposed POST and returns Ok without sending a request. |
+| `time.now() -> Int` | time | Read whole Unix seconds, or zero before the epoch. |
+| `list.len(List<T>) -> Int` | pure | Count the elements in a list. |
+| `list.get(List<T>, Int) -> Option<T>` | pure | Look up a zero-based index, returning None for negative or out-of-range indices. |
+| `list.push(List<T>, T) -> List<T>` | pure | Return a new list with one element appended. |
+| `text.from_int(Int) -> Text` | pure | Format an integer in decimal. |
+| `text.len(Text) -> Int` | pure | Count Unicode scalar values, not bytes. |
+<!-- stdlib:end -->
 
 Lists are processed by recursion over an index with `list.get`; see
 `examples/events.tato`, which replays a list of events through the `Order` machine.
