@@ -11,8 +11,24 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text", "regex"];
+const HOST: &[&str] = &[
+    "io.print",
+    "net.post",
+    "time.now",
+    "list.len",
+    "list.get",
+    "list.push",
+    "text.from_int",
+    "text.len",
+    "regex.compile",
+    "regex.is_match",
+    "regex.find",
+    "regex.find_all",
+    "regex.captures",
+    "regex.split",
+    "regex.replace_all",
+];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -170,9 +186,10 @@ impl<'a> Checker<'a> {
     }
 
     fn run(&mut self, items: &'a [Item]) {
+        self.records.insert("Match".into(), vec![("text".into(), Ty::Text), ("start".into(), Ty::Int), ("end".into(), Ty::Int)]);
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
-        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
+        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List", "Regex", "Match"] {
             type_names.insert(b.to_string(), Span::default());
         }
         for it in items {
@@ -1062,6 +1079,22 @@ impl<'a> Checker<'a> {
                     return Ty::List(Box::new(join(&el, x)));
                 }
                 return Ty::List(Box::new(el));
+            }
+            "regex.compile" => (vec![Ty::Text], Ty::Result(Box::new(Ty::Named("Regex".into())), Box::new(Ty::Text)), None),
+            "regex.is_match" | "regex.find" | "regex.find_all" | "regex.captures" | "regex.split" | "regex.replace_all" => {
+                let mut params = vec![Ty::Named("Regex".into()), Ty::Text];
+                let ret = match member {
+                    "is_match" => Ty::Bool,
+                    "find" => Ty::Option(Box::new(Ty::Named("Match".into()))),
+                    "find_all" => Ty::List(Box::new(Ty::Named("Match".into()))),
+                    "captures" => Ty::Option(Box::new(Ty::List(Box::new(Ty::Option(Box::new(Ty::Text)))))),
+                    "split" => Ty::List(Box::new(Ty::Text)),
+                    _ => {
+                        params.push(Ty::Text);
+                        Ty::Text
+                    }
+                };
+                (params, ret, None)
             }
             "text.from_int" => (vec![Ty::Int], Ty::Text, None),
             "text.len" => (vec![Ty::Text], Ty::Int, None),

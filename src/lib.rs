@@ -13,6 +13,7 @@ pub mod lexer;
 pub mod mcp;
 pub mod parser;
 mod recover;
+mod regex;
 mod repair;
 pub mod schema;
 #[cfg(feature = "tots")]

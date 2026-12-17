@@ -217,6 +217,7 @@ impl<'a> Types<'a> {
 /// Encode a value. Value-directed: `Some`, `None`, `Ok` and `Err` are reserved variant names.
 pub fn encode(v: &Value) -> Json {
     match v {
+        Value::Regex(r) => json!(r.0.as_str()),
         Value::Int(i) => json!(i),
         Value::Bool(b) => json!(b),
         Value::Text(s) => json!(s),
