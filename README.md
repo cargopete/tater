@@ -130,6 +130,19 @@ cargo build --release
 ./target/release/tato check --json examples/nuthatch/broken_demo.tato
 ```
 
+## See a program: `tato show`
+
+One picture of what a file exposes: each tool with its typed signature, an edge to every effect it can
+reach, the `never` invariants and `rule`s the checker proved, and the `requires`/`ensures` that are
+checked at runtime.
+
+```sh
+tato show examples/tools/orders.tato --out orders.svg
+tato show examples/tools/orders.tato --format mermaid    # a flowchart, to stdout
+```
+
+<img src="docs/show/orders.svg" width="680" alt="tato show on orders.tato: three tools, only add_note can reach net, and one proven machine invariant">
+
 ## Commands
 
 From a checkout:
@@ -154,6 +167,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
+| `tato show <file> [--format svg\|mermaid] [--out <path>]` | Check, then draw tools, effects, proven invariants and runtime contracts as SVG or Mermaid |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
@@ -394,11 +408,12 @@ src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
 src/mcp.rs     `tato mcp serve`: the tools over MCP stdio
+src/show.rs    `tato show`: the SVG and Mermaid diagrams
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
 benches/       jit.rs, tots.rs: plain programs that print what they measured and on what machine
-tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
+tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, show.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
