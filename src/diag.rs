@@ -185,6 +185,9 @@ pub struct JSpan {
 #[derive(Serialize)]
 pub struct JNote {
     pub message: String,
+    /// Only for a note in another file than the diagnostic's own, such as the laws file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     pub span: JSpan,
 }
 
@@ -228,19 +231,56 @@ impl LineMap {
     }
 }
 
-pub fn to_json(d: &Diag, file: &str, lm: &LineMap) -> JDiag {
+/// Where the text of a diagnostic comes from: the program, and with `--laws` the laws file that follows it in
+/// the same string, starting at byte `base`.
+pub struct Layout<'a> {
+    pub file: &'a str,
+    pub src: &'a str,
+    pub laws: Option<(&'a str, usize)>,
+}
+
+impl<'a> Layout<'a> {
+    pub fn one(file: &'a str, src: &'a str) -> Layout<'a> {
+        Layout { file, src, laws: None }
+    }
+    /// The file that byte `at` is in, its text, and where that text starts in the whole string.
+    fn part(&self, at: usize) -> (&'a str, &'a str, usize) {
+        match self.laws {
+            Some((name, base)) if at >= base => (name, &self.src[base..], base),
+            Some((_, base)) => (self.file, &self.src[..base - 1], 0),
+            None => (self.file, self.src, 0),
+        }
+    }
+    fn locate(&self, s: Span) -> (&'a str, LineMap, Span) {
+        let (file, text, base) = self.part(s.start);
+        (file, LineMap::new(text), Span::new(s.start - base, s.end.saturating_sub(base).max(s.start - base)))
+    }
+}
+
+pub fn to_json_in(d: &Diag, lay: &Layout, lm: &LineMap) -> JDiag {
+    let (file, own, span) = lay.locate(d.span);
+    // The caller's map is for the program, which is where fixes edit; a diagnostic in the laws file needs that file's own.
+    let prog = lm;
+    let lm = if file == lay.file { lm } else { &own };
     JDiag {
         code: d.code,
         severity: "error",
         slug: d.slug(),
         message: d.message.clone(),
         file: file.to_string(),
-        span: lm.jspan(d.span),
-        notes: d.notes.iter().map(|(m, s)| JNote { message: m.clone(), span: lm.jspan(*s) }).collect(),
+        span: lm.jspan(span),
+        notes: d
+            .notes
+            .iter()
+            .map(|(m, s)| {
+                let (nf, nlm, ns) = lay.locate(*s);
+                JNote { message: m.clone(), file: (nf != file).then(|| nf.to_string()), span: nlm.jspan(ns) }
+            })
+            .collect(),
         fixes: d
             .fixes
             .iter()
-            .map(|f| JFix { title: f.title.clone(), applicability: f.applicability.as_str(), edits: f.edits.iter().map(|e| lm.jedit(e)).collect() })
+            .map(|f| JFix { title: f.title.clone(), applicability: f.applicability.as_str(), edits: f.edits.iter().map(|e| prog.jedit(e)).collect() })
             .collect(),
         explain: format!("tato explain {}", d.code),
     }
@@ -248,10 +288,14 @@ pub fn to_json(d: &Diag, file: &str, lm: &LineMap) -> JDiag {
 
 /// NDJSON: one diagnostic per line, then a summary line.
 pub fn render_json(diags: &[Diag], file: &str, src: &str) -> String {
-    let lm = LineMap::new(src);
+    render_json_in(diags, &Layout::one(file, src))
+}
+
+pub fn render_json_in(diags: &[Diag], lay: &Layout) -> String {
+    let lm = LineMap::new(lay.part(0).1);
     let mut out = String::new();
     for d in diags {
-        out.push_str(&serde_json::to_string(&to_json(d, file, &lm)).unwrap());
+        out.push_str(&serde_json::to_string(&to_json_in(d, lay, &lm)).unwrap());
         out.push('\n');
     }
     out.push_str(&format!("{{\"summary\":{{\"errors\":{},\"warnings\":0,\"ok\":{}}}}}\n", diags.len(), diags.is_empty()));
@@ -259,9 +303,13 @@ pub fn render_json(diags: &[Diag], file: &str, src: &str) -> String {
 }
 
 pub fn render_human(d: &Diag, file: &str, src: &str) -> String {
-    let lm = LineMap::new(src);
-    let (line, col) = lm.line_col(d.span.start);
-    let (eline, ecol) = lm.line_col(d.span.end);
+    render_human_in(d, &Layout::one(file, src))
+}
+
+pub fn render_human_in(d: &Diag, lay: &Layout) -> String {
+    let (file, lm, span) = lay.locate(d.span);
+    let (line, col) = lm.line_col(span.start);
+    let (eline, ecol) = lm.line_col(span.end);
     let mut out = format!("error[{}] {}: {}\n  --> {}:{}:{}\n", d.code, d.slug(), d.message, file, line, col);
     let text = lm.line_text(line);
     let gutter = format!("{}", line);
@@ -269,8 +317,9 @@ pub fn render_human(d: &Diag, file: &str, src: &str) -> String {
     let width = if eline == line { ecol.saturating_sub(col).max(1) } else { text.chars().count().saturating_sub(col - 1).max(1) };
     out.push_str(&format!("{} |\n{} | {}\n{} | {}{}\n", pad, gutter, text, pad, " ".repeat(col - 1), "^".repeat(width)));
     for (m, s) in &d.notes {
-        let (l, c) = lm.line_col(s.start);
-        out.push_str(&format!("{} = note: {} ({}:{}:{})\n", pad, m, file, l, c));
+        let (nf, nlm, ns) = lay.locate(*s);
+        let (l, c) = nlm.line_col(ns.start);
+        out.push_str(&format!("{} = note: {} ({}:{}:{})\n", pad, m, nf, l, c));
     }
     for f in &d.fixes {
         out.push_str(&format!("{} = fix ({}): {}\n", pad, f.applicability.as_str(), f.title));

@@ -1,0 +1,27 @@
+type Money = { cents: Int }
+
+machine Order {
+  states Draft, Paid, Shipped, Cancelled
+  initial Draft
+  final Shipped, Cancelled
+  on pay: Draft -> Paid
+  on ship: Paid -> Shipped
+  on cancel: Draft -> Cancelled
+  on cancel: Paid -> Cancelled
+  never Cancelled ~> Shipped
+}
+
+/// Take `amount` out of `balance`.
+fn withdraw(balance: Money, amount: Money) -> Money
+  requires amount.cents <= balance.cents
+  ensures result.cents >= 0
+{ Money { cents: balance.cents - amount.cents } }
+
+/// The balance after a withdrawal, as text.
+fn ledger_line(balance: Money, amount: Money) -> Text {
+  text.from_int(withdraw(balance, amount).cents)
+}
+
+test "a withdrawal leaves the rest" {
+  assert(withdraw(Money { cents: 100 }, Money { cents: 30 }) == Money { cents: 70 })
+}

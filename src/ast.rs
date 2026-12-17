@@ -112,6 +112,26 @@ pub struct Rule {
     pub doc: Vec<String>,
 }
 
+/// A guarantee stated in a file the program cannot edit (`tato check --laws`).
+#[derive(Clone, Debug)]
+pub struct Law {
+    pub name: String,
+    pub span: Span,
+    pub body: LawBody,
+}
+
+#[derive(Clone, Debug)]
+pub enum LawBody {
+    /// `law "n": f ensures <expr>`
+    Ensures((String, Span), Expr),
+    /// `law "n": f requires <expr>`
+    Requires((String, Span), Expr),
+    /// `law "n": Machine never A ~> B`
+    Never((String, Span), Never),
+    /// `law "n": forbid effect e in "glob"`
+    Forbid(Rule),
+}
+
 #[derive(Clone, Debug)]
 pub struct Test {
     pub name: String,
