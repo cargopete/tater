@@ -402,3 +402,24 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+### Time
+
+The pure `time` bindings use opaque `Instant` and `Duration` values.
+`time.parse_rfc3339(Text)` and `time.parse_date(Text)` return
+`Result<Instant, Text>`; dates require `YYYY-MM-DD` and mean midnight UTC.
+`time.format_rfc3339(Instant)` returns UTC text, preserving nanoseconds and
+normalising input offsets. Invalid dates return `Err`.
+
+`time.duration(Int)` constructs a signed duration in seconds.
+`time.add(Instant, Duration)` returns `Result<Instant, Text>`, reporting
+out-of-range dates. `time.diff(a, b)` returns the signed duration `a - b`,
+including fractional seconds; `time.seconds(Duration)` truncates towards zero.
+Durations outside the underlying representable range produce a runtime error.
+`time.weekday(Instant)` returns Monday = 1 through Sunday = 7.
+`time.from_unix(Int)` converts epoch seconds to `Result<Instant, Text>`.
+
+`time.now()` remains an effectful epoch-seconds `Int`. Rust test harnesses
+can set `Interp::fixed_time = Some(seconds)` before running a program or test.
+The override belongs to that interpreter and does not change other tests or the
+process clock. Leave it `None` to use the system clock.

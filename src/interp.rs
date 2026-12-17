@@ -82,6 +82,8 @@ pub struct Interp<'a> {
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
+    /// Override epoch seconds for this interpreter only.
+    pub fixed_time: Option<i64>,
     depth: usize,
 }
 
@@ -113,7 +115,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, fixed_time: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -395,8 +397,9 @@ impl<'a> Interp<'a> {
             }
             ("time", "now") => {
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-                Value::Int(secs as i64)
+                Value::Int(self.fixed_time.unwrap_or(secs as i64))
             }
+            ("time", _) => crate::time::call(member, &vals).map_err(|msg| fail("E0406", e.span, msg))?,
             ("list", "len") => match &vals[0] {
                 Value::List(v) => Value::Int(v.len() as i64),
                 _ => return Err(fail("E0406", e.span, "list.len on a non-list")),
