@@ -180,6 +180,16 @@ class Recording(unittest.TestCase):
         self.assertIn("Write a Rust module", samples[1].reply)
         self.assertEqual(self.record("raise SystemExit(1)")[0], "0 to record")
 
+    def test_the_mock_model_needs_no_command_and_passes_every_gate(self) -> None:
+        langs = ("tato", "python", "typescript", "rust")
+        path = authoring.record("mock", None, [TASKS["discount"]], langs, 2, lambda _: None, self.home)
+        samples = authoring.load_samples(path)
+        self.assertEqual({s.lang for s in samples}, set(langs))
+        with tempfile.TemporaryDirectory() as out:
+            result = authoring.score(TOOLS, [TASKS["discount"]], samples, Path(out))
+        self.assertEqual(result["model"], "mock")
+        self.assertEqual(authoring.code_from(samples[0].reply).strip(), authoring.reference(TASKS["discount"], samples[0].lang).strip())
+
     def test_a_failed_call_leaves_a_gap_and_not_a_failed_program(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "2 calls failed"):
             self.record("raise SystemExit(1)")
