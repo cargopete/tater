@@ -11,8 +11,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text", "json"];
+const HOST: &[&str] =
+    &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len", "json.parse", "json.encode", "json.encode_pretty"];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -172,7 +173,7 @@ impl<'a> Checker<'a> {
     fn run(&mut self, items: &'a [Item]) {
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
-        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
+        for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List", "Json", "JsonError", "JsonEntry"] {
             type_names.insert(b.to_string(), Span::default());
         }
         for it in items {
@@ -191,6 +192,24 @@ impl<'a> Checker<'a> {
         for b in ["Some", "None", "Ok", "Err"] {
             variant_spans.insert(b.to_string(), Span::default());
         }
+        let json = Ty::Named("Json".into());
+        let variants = vec![
+            ("JsonNull", vec![]),
+            ("JsonBool", vec![Ty::Bool]),
+            ("JsonInt", vec![Ty::Int]),
+            ("JsonNum", vec![Ty::Text]),
+            ("JsonStr", vec![Ty::Text]),
+            ("JsonArr", vec![Ty::List(Box::new(json.clone()))]),
+            ("JsonObj", vec![Ty::List(Box::new(Ty::Named("JsonEntry".into())))]),
+        ];
+        for (name, fields) in &variants {
+            variant_spans.insert((*name).into(), Span::default());
+            self.variant_of.insert((*name).into(), ("Json".into(), fields.clone()));
+        }
+        self.sums.insert("Json".into(), variants.into_iter().map(|(n, f)| (n.into(), f)).collect());
+        self.records.insert("JsonEntry".into(), vec![("key".into(), Ty::Text), ("value".into(), json)]);
+        self.records
+            .insert("JsonError".into(), vec![("message".into(), Ty::Text), ("line".into(), Ty::Int), ("column".into(), Ty::Int), ("path".into(), Ty::Text)]);
         // 2. resolve type bodies
         for it in items {
             match it {
@@ -1065,6 +1084,12 @@ impl<'a> Checker<'a> {
             }
             "text.from_int" => (vec![Ty::Int], Ty::Text, None),
             "text.len" => (vec![Ty::Text], Ty::Int, None),
+            "json.parse" => (vec![Ty::Text], Ty::Result(Box::new(Ty::Named("Json".into())), Box::new(Ty::Named("JsonError".into()))), None),
+            "json.encode" | "json.encode_pretty" => (vec![Ty::Named("Json".into())], Ty::Text, None),
+            _ if ns == "json" && member.strip_prefix("decode_").is_some_and(|n| self.items.iter().any(|it| matches!(it, Item::Type(t) if t.name == n))) => {
+                (vec![Ty::Named("Json".into())], Ty::Result(Box::new(Ty::Named(member[7..].into())), Box::new(Ty::Named("JsonError".into()))), None)
+            }
+
             _ => {
                 let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();
                 let msg = format!("unknown host binding `{}`; available: {}", full, HOST.join(", "));

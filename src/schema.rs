@@ -18,11 +18,16 @@ pub struct Types<'a> {
 
 type Defs = BTreeMap<String, Json>;
 
+static JSON_TYPES: std::sync::LazyLock<Vec<Item>> = std::sync::LazyLock::new(|| {
+    crate::parser::parse("type Json = JsonNull | JsonBool(Bool) | JsonInt(Int) | JsonNum(Text) | JsonStr(Text) | JsonArr(List<Json>) | JsonObj(List<JsonEntry>)\ntype JsonEntry = { key: Text, value: Json }\ntype JsonError = { column: Int, line: Int, message: Text, path: Text }")
+        .expect("built-in JSON declarations parse")
+});
+
 impl<'a> Types<'a> {
     pub fn new(items: &'a [Item]) -> Types<'a> {
         let mut decls = HashMap::new();
         let mut machines = HashMap::new();
-        for it in items {
+        for it in JSON_TYPES.iter().chain(items) {
             match it {
                 Item::Type(t) => {
                     decls.insert(t.name.as_str(), t);
