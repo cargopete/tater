@@ -23,10 +23,25 @@ usage:
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
+`run`, `test`, `call` and `mcp serve` take `--host <command>`: the process that answers the file's `extern fn`s
+
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // Taken out first: its value is neither a flag nor a positional argument.
+    let mut host = None;
+    if let Some(i) = args.iter().position(|a| a == "--host") {
+        let command = args.get(i + 1).filter(|c| !c.is_empty() && !c.starts_with("--")).cloned();
+        let takes = matches!(args.first().map(String::as_str), Some("run" | "test" | "call" | "mcp"));
+        let Some(command) = command.filter(|_| takes) else {
+            eprintln!("`--host` takes a command, and goes with `run`, `test`, `call` or `mcp serve`\n\n{}", USAGE);
+            return ExitCode::from(2);
+        };
+        args.drain(i..i + 2);
+        tato::host::forward_signals();
+        host = Some(tato::host::Host::new(command));
+    }
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
@@ -183,7 +198,7 @@ fn main() -> ExitCode {
             }
             ExitCode::from(1)
         }
-        "mcp" => match tato::mcp::serve(&file, &src, &items.unwrap(), std::io::stdin().lock(), std::io::stdout().lock(), std::io::stderr()) {
+        "mcp" => match tato::mcp::serve_hosted(&file, &src, &items.unwrap(), host.as_ref(), std::io::stdin().lock(), std::io::stdout().lock(), std::io::stderr()) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("mcp: {}", e);
@@ -206,7 +221,7 @@ fn main() -> ExitCode {
                 eprintln!("usage: tato call <file> <tool> [json]; tools in {}: {}", file, if names.is_empty() { "none".to_string() } else { names.join(", ") });
                 return ExitCode::from(2);
             };
-            let call = tato::call_tool(&src, &items, tool, pos.get(3).copied().unwrap_or("{}"));
+            let call = tato::call_tool_hosted(&src, &items, tool, pos.get(3).copied().unwrap_or("{}"), host.as_ref());
             for line in &call.output {
                 eprintln!("{}", line);
             }
@@ -235,6 +250,7 @@ fn main() -> ExitCode {
             let native = if has("--jit") { compile(&src, &items) } else { None };
             let mut it = tato::interp::Interp::new(&src, &items);
             it.echo = true;
+            it.host = host.as_ref();
             it.native = native.as_deref();
             match it.run_main() {
                 Ok(v) => {
@@ -252,7 +268,7 @@ fn main() -> ExitCode {
         "test" => {
             let items = items.unwrap();
             let native = if has("--jit") { compile(&src, &items) } else { None };
-            let results = tato::run_tests_with(&src, &items, native.as_deref());
+            let results = tato::run_tests_hosted(&src, &items, native.as_deref(), host.as_ref());
             let lm = LineMap::new(&src);
             let failed = results.iter().filter(|r| r.result.is_err()).count();
             let passed = results.len() - failed;

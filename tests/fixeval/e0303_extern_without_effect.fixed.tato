@@ -1,0 +1,4 @@
+effect orders
+
+/// Fetch the total of one order, in cents.
+extern fn fetch(id: Int) -> Int uses {orders}

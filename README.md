@@ -17,8 +17,8 @@ tot triage(t: Ticket) -> Lane uses {model, orders} {
 }
 ```
 
-That is where it is going. `tot`, `think` and user-declared effects are on the [roadmap](docs/roadmap.md)
-and do not parse yet. What runs today is the core underneath them: a static checker and a tree-walking
+That is where it is going. User-declared effects [work today](#calling-out-extern-fn); `tot` and `think` are
+on the [roadmap](docs/roadmap.md) and do not parse yet, so the example above is target syntax. What runs today is the core underneath them: a static checker and a tree-walking
 interpreter, in one Rust crate (deps: `serde`, `serde_json`).
 
 Inspired by the ideas of Lauren Tan, in particular that the language you
@@ -159,7 +159,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
-| `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
+| `tato mcp serve <file> [--host <command>]` | Serve the file's tools to an MCP client over stdin and stdout |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 
@@ -228,7 +228,7 @@ record literal unless parenthesised.
 other types need `_`. A missing arm is E0204 with a `suggested` fix that inserts the
 missing arms with `todo()` bodies.
 
-**Effects** are `io`, `net`, `time`. A function's effects (its host calls plus its
+**Effects** are `io`, `net`, `time`, and any the file declares with `effect <name>`. A function's effects (its host calls plus its
 callees' declared effects) must be a subset of its `uses {...}`. A violation is E0301
 with a `safe` fix that edits the signature (downgraded to `suggested` when a `forbid` rule bans that effect for the function, since declaring it would only trade E0301 for E0601).
 
@@ -278,6 +278,60 @@ JSON form (`Option<Option<T>>`, `Option<Unit>`) are rejected in tool signatures 
 returning `Result`, `tato call` prints the `Ok` value and exits 0, or prints the `Err` value and exits 1.
 Pure tools are annotated `readOnlyHint`. See `examples/tools/orders.tato`.
 
+### Calling out: `extern fn`
+
+An `extern fn` has a signature and no body. A process you choose answers it, so it can be backed by
+anything: a database, an API, a library in another language.
+
+```tato
+/// Reading orders from the outside world.
+effect orders
+
+type Order = { id: Int, customer: Text, cents: Int }
+
+/// Fetch one order by id from the order system.
+extern fn fetch_order(id: Int) -> Order uses {orders}
+```
+
+`orders` is an effect like the built-in three: a caller has to declare it (E0301), and
+`forbid effect orders` rules see it transitively (E0601). The whole program is in
+[`examples/extern/`](examples/extern/), with a host in Python's standard library:
+
+```sh
+tato run  examples/extern/orders.tato --host "python3 examples/extern/host.py"
+# order 1001: ada owes 4200 cents
+# order 1002: grace owes 1350 cents
+tato test examples/extern/orders.tato      # no host: the test replaces the extern
+```
+
+`run`, `test`, `call` and `mcp serve` take `--host <command>`. tato starts the command once, through `sh -c`, at
+the first call, and speaks one JSON object per line:
+
+```
+-> {"id":1,"fn":"fetch_order","args":{"id":1001}}       on the host's stdin
+<- {"id":1,"ok":{"id":1001,"customer":"ada","cents":4200}}   on its stdout
+<- {"id":1,"err":"no such order"}                            or this
+```
+
+Values are encoded as for tools, and an `ok` is checked against the declared return type before the
+program sees it. No host is E0705, a reply of the wrong type is E0706 with its JSON path, and an `err`,
+a crash or 30 seconds of silence is E0707. The host gets its own process group, which is killed with
+it on a failure or when tato is done. All three stop the program with exit code 1; for a failure
+the program should handle, return a `Result`. `tato check` never starts a host.
+
+A test swaps an extern for an ordinary function with the same parameter and return types:
+
+```tato
+fn fake_order(id: Int) -> Order { Order { id: id, customer: "test", cents: 100 } }
+
+test "summary reads the order" using { fetch_order = fake_order } {
+  assert(summary(7) == "order 7: test owes 100 cents")
+}
+```
+
+Effects describe what tato code can reach. They do not sandbox the host, which is an ordinary process
+with your permissions.
+
 ### Use the tools from an agent (MCP)
 
 `tato mcp serve <file>` is an MCP server on stdin and stdout, with one tool per `tool` in the file.
@@ -324,7 +378,7 @@ fix that leaves the fewest errors is the one offered. So the fixes also fit toge
 making the first one of every diagnostic at once is usually enough. Where a program cannot
 be mended without knowing what it was for, the fix leaves a `todo()` hole. A violated
 `never` or `rule` is the spec, so no fix touches it: it is the code that has to give. The
-five runtime codes (E0403 to E0407) have no mechanical fix, and their pages say why.
+runtime codes (E0403 to E0407, E0703, E0705 to E0707) have no mechanical fix, and their pages say why.
 
 **Fix round-trip guarantee:** applying a `safe` fix removes its diagnostic and adds no other.
 The compiler checks that before it calls a fix `safe`, and `cargo test` checks it again on
@@ -361,7 +415,7 @@ llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -st -n 1000 -p 
 
 No user generics, traits, closures or higher-order functions; no mutation or loops; no
 modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
-LSP or concurrency; no FFI beyond the host bindings.
+LSP or concurrency; no FFI beyond the host bindings and `extern fn`.
 
 ## Benchmarks
 
@@ -393,9 +447,11 @@ src/grammar.rs grammar exports         docs/grammar/   the grammar and its expor
 src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
+src/host.rs    the `--host` process behind `extern fn`
 src/mcp.rs     `tato mcp serve`: the tools over MCP stdio
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)
+               extern/ (a user effect and an `extern fn`, answered by a Python host)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
 benches/       jit.rs, tots.rs: plain programs that print what they measured and on what machine

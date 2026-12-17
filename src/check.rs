@@ -121,6 +121,9 @@ pub struct Checker<'a> {
     fn_order: Vec<&'a FnDecl>,
     sigs: HashMap<String, Sig>,
     rules: Vec<&'a Rule>,
+    /// The built-in effects, then the declared ones.
+    effects: Vec<&'a str>,
+    externs: HashSet<&'a str>,
     /// The last variant of each sum type, where another could be added.
     /// Every item, to find the declaration behind a named type.
     items: &'a [Item],
@@ -149,6 +152,8 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         fns: HashMap::new(),
         fn_order: vec![],
         sigs: HashMap::new(),
+        effects: EFFECTS.to_vec(),
+        externs: HashSet::new(),
         variants: HashMap::new(),
         rules: items.iter().filter_map(|it| if let Item::Rule(r) = it { Some(r) } else { None }).collect(),
         items,
@@ -238,12 +243,24 @@ impl<'a> Checker<'a> {
                 _ => {}
             }
         }
-        // 3. fn signatures
+        // 3. effects, then fn signatures
         for it in items {
-            if let Item::Fn(f) = it {
+            if let Item::Effect(d) = it {
+                if self.effects.contains(&d.name.as_str()) {
+                    let msg = format!("effect `{}` is declared more than once or is built in", d.name);
+                    self.err("E0207", d.name_span, msg, self.duplicate_effect(d));
+                } else {
+                    self.effects.push(&d.name);
+                }
+            }
+        }
+        for it in items {
+            if let Item::Fn(f) | Item::Extern(f) = it {
+                let external = matches!(it, Item::Extern(_));
                 if self.fns.contains_key(&f.name) || reserved(&f.name) {
                     let msg = format!("function `{}` is defined more than once or shadows a built-in", f.name);
-                    self.err("E0207", f.name_span, msg, self.duplicate_fn(f));
+                    let fixes = if external || self.externs.contains(f.name.as_str()) { vec![self.rename(&f.name, f.name_span)] } else { self.duplicate_fn(f) };
+                    self.err("E0207", f.name_span, msg, fixes);
                     continue;
                 }
                 let params: Vec<Ty> = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
@@ -251,10 +268,14 @@ impl<'a> Checker<'a> {
                 if f.tool {
                     self.check_tool(f, &params, &ret);
                 }
+                if external {
+                    self.externs.insert(&f.name);
+                    self.check_extern(f, &params, &ret);
+                }
                 if let Some(u) = &f.uses {
                     for (i, (e, s)) in u.effects.iter().enumerate() {
-                        if !EFFECTS.contains(&e.as_str()) {
-                            self.err("E0302", *s, format!("unknown effect `{}`; the effects are `io`, `net` and `time`", e), self.unknown_effect(u, i));
+                        if !self.effects.contains(&e.as_str()) {
+                            self.err("E0302", *s, format!("unknown effect `{}`; the effects are {}", e, self.effect_names()), self.unknown_effect(u, i));
                         }
                     }
                 }
@@ -294,7 +315,17 @@ impl<'a> Checker<'a> {
                     graph.insert(f.name.clone(), (callees, host, declared));
                     sites.insert(&f.name, calls);
                 }
+                Item::Extern(f) => {
+                    if !self.fns.get(&f.name).is_some_and(|g| std::ptr::eq(*g, f)) {
+                        continue;
+                    }
+                    graph.insert(f.name.clone(), (vec![], BTreeSet::new(), f.declared_effects().into_iter().collect()));
+                    sites.insert(&f.name, vec![]);
+                }
                 Item::Test(t) => {
+                    if let Some(u) = &t.using {
+                        self.check_using(u);
+                    }
                     if !test_names.insert(t.name.clone()) {
                         self.err("E0207", t.span, format!("test \"{}\" is defined more than once", t.name), self.duplicate_test(t));
                     }
@@ -313,8 +344,8 @@ impl<'a> Checker<'a> {
         for it in items {
             if let Item::Rule(r) = it {
                 let e = &r.effect.0;
-                if !EFFECTS.contains(&e.as_str()) {
-                    let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net` and `time`", r.name, e);
+                if !self.effects.contains(&e.as_str()) {
+                    let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are {}", r.name, e, self.effect_names());
                     self.err("E0602", r.effect.1, msg, self.rule_effect(r));
                     continue;
                 }
@@ -477,6 +508,54 @@ impl<'a> Checker<'a> {
         self.diags.extend(found);
     }
 
+    /// "`io`, `net` and `time`", with the declared effects in it.
+    fn effect_names(&self) -> String {
+        let quoted: Vec<String> = self.effects.iter().map(|e| format!("`{}`", e)).collect();
+        let (last, rest) = quoted.split_last().unwrap();
+        format!("{} and {}", rest.join(", "), last)
+    }
+
+    fn check_extern(&mut self, f: &FnDecl, params: &[Ty], ret: &Ty) {
+        if f.doc.is_empty() {
+            let fixes = self.extern_doc(f);
+            self.err("E0704", f.name_span, format!("extern fn `{}` has no `///` doc; it is all there is to say what the host must do", f.name), fixes);
+        }
+        if f.declared_effects().is_empty() {
+            let fixes = self.extern_effect(f);
+            self.err(
+                "E0303",
+                f.name_span,
+                format!("extern fn `{}` declares no effects; a call that leaves the program must say so in `uses {{..}}`", f.name),
+                fixes,
+            );
+        }
+        self.check_encodable(&format!("extern fn `{}`", f.name), f, params, ret);
+    }
+
+    fn check_using(&mut self, u: &Using) {
+        for (i, s) in u.swaps.iter().enumerate() {
+            let ((target, at), (with, with_at)) = (&s.target, &s.with);
+            let problem = if !self.externs.contains(target.as_str()) {
+                Some((*at, format!("`using` replaces `{}`, which is not an `extern fn` in this file", target)))
+            } else if u.swaps[..i].iter().any(|p| p.target.0 == *target) {
+                Some((*at, format!("`using` replaces `{}` more than once", target)))
+            } else if !self.fns.contains_key(with) {
+                Some((*with_at, format!("`using` replaces `{}` with `{}`, which is not a function in this file", target, with)))
+            } else if self.externs.contains(with.as_str()) {
+                Some((*with_at, format!("`using` replaces `{}` with `{}`, which is itself an `extern fn`; the replacement must have a body", target, with)))
+            } else {
+                let (want, got) = (&self.sigs[target], &self.sigs[with]);
+                let show = |s: &Sig| format!("({}) -> {}", s.params.iter().map(Ty::to_string).collect::<Vec<_>>().join(", "), s.ret);
+                (want.params != got.params || want.ret != got.ret)
+                    .then(|| (*with_at, format!("`{}` is `{}`, so it cannot replace `{}`, which is `{}`", with, show(got), target, show(want))))
+            };
+            if let Some((span, msg)) = problem {
+                let fixes = self.bad_using(u, i);
+                self.err("E0304", span, msg, fixes);
+            }
+        }
+    }
+
     fn check_tool(&mut self, f: &FnDecl, params: &[Ty], ret: &Ty) {
         if f.doc.is_empty() {
             let kw = self.src[..f.name_span.start].rfind("tool").unwrap_or(f.name_span.start);
@@ -486,6 +565,10 @@ impl<'a> Checker<'a> {
             let fixes = vec![Fix::suggested(format!("add a `///` doc above `{}`", f.name), vec![Edit::insert(line_start, doc)])];
             self.err("E0701", f.name_span, format!("tool `{}` has no `///` doc; it is the description a model reads to decide when to call it", f.name), fixes);
         }
+        self.check_encodable(&format!("tool `{}`", f.name), f, params, ret);
+    }
+
+    fn check_encodable(&mut self, whose: &str, f: &FnDecl, params: &[Ty], ret: &Ty) {
         let sites = f.params.iter().zip(params).map(|(p, t)| (format!("parameter `{}`", p.name), p.ty.span, t, &p.ty));
         for (what, span, ty, expr) in sites.chain(std::iter::once(("the return type".to_string(), f.ret.span, ret, &f.ret))) {
             if let Some(bad) = self.nested_option(ty, &mut BTreeSet::new()) {
@@ -493,7 +576,7 @@ impl<'a> Checker<'a> {
                 self.err(
                     "E0702",
                     span,
-                    format!("tool `{}` cannot cross the JSON boundary: {} contains `{}`, whose `None` and `Some` would both encode as null", f.name, what, bad),
+                    format!("{} cannot cross the JSON boundary: {} contains `{}`, whose `None` and `Some` would both encode as null", whose, what, bad),
                     fixes,
                 );
             }

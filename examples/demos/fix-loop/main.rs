@@ -85,6 +85,12 @@ fn locked(src: &str, whole_fns: bool) -> Option<BTreeSet<String>> {
             Item::Test(t) => {
                 pins.insert(text(t.span));
             }
+            Item::Extern(f) => {
+                pins.insert(text(f.name_span.to(f.body.span)));
+            }
+            Item::Effect(e) => {
+                pins.insert(text(e.span));
+            }
             Item::Type(_) => {}
         }
     }

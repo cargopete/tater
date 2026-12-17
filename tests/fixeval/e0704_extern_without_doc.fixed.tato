@@ -1,0 +1,4 @@
+effect orders
+
+/// Describe what the host does for `fetch`.
+extern fn fetch(id: Int) -> Int uses {orders}

@@ -1,0 +1,3 @@
+effect orders
+
+extern fn fetch(id: Int) -> Int uses {orders}
