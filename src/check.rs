@@ -139,6 +139,11 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
 
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    check_module(src, items, 0)
+}
+
+/// Imported declarations supply types and signatures. Their bodies have already passed checking.
+pub(crate) fn check_module(src: &str, items: &[Item], imported: usize) -> (Vec<Diag>, usize) {
     let mut c = Checker {
         src,
         diags: vec![],
@@ -157,7 +162,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         free: RefCell::default(),
         work: Cell::new(0),
     };
-    c.run(items);
+    c.run(items, imported);
     let mut d = c.diags;
     crate::diag::sort_diags(&mut d);
     (d, c.work.get())
@@ -169,7 +174,7 @@ impl<'a> Checker<'a> {
         self.diags.push(Diag::error(code, span, msg, fixes));
     }
 
-    fn run(&mut self, items: &'a [Item]) {
+    fn run(&mut self, items: &'a [Item], imported: usize) {
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
         for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
@@ -263,6 +268,7 @@ impl<'a> Checker<'a> {
                 self.sigs.insert(f.name.clone(), Sig { params, ret });
             }
         }
+        let (imports, items) = items.split_at(imported);
         // 4. machines
         for it in items {
             if let Item::Machine(m) = it {
@@ -273,6 +279,13 @@ impl<'a> Checker<'a> {
         // fn -> (user callees, effects of its own host calls, declared effects)
         let mut graph: Graph = BTreeMap::new();
         let mut sites: BTreeMap<&str, Vec<CallSite>> = BTreeMap::new();
+        // A checked dependency's declared effects are its contract at this boundary.
+        for item in imports {
+            if let Item::Fn(f) = item {
+                graph.insert(f.name.clone(), (vec![], BTreeSet::new(), f.declared_effects().into_iter().collect()));
+                sites.insert(&f.name, vec![]);
+            }
+        }
         let mut test_names: BTreeSet<String> = BTreeSet::new();
         for it in items {
             match it {

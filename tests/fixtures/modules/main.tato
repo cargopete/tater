@@ -1,0 +1,4 @@
+use http.client
+use domain.tax
+
+fn main() -> Int { http.client.total() + domain.tax.total() }
