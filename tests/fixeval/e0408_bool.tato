@@ -1,0 +1,1 @@
+fn double(n: Int) -> Int decreases n > 0 { n * 2 }

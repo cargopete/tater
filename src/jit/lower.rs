@@ -123,6 +123,9 @@ impl<'a> Lower<'a> {
 
     fn func(&self, me: usize, f: &FnDecl) -> L<Func> {
         let sig = self.sigs[me].as_ref().map_err(|u| u.clone())?;
+        if f.decreases.is_some() {
+            return no(f.name_span, "has a `decreases` clause, which only the interpreter checks");
+        }
         let mut cx = Cx {
             lw: self,
             me,

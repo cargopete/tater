@@ -219,7 +219,7 @@ fn to_doc(src: &str, span: Span, before: &[Token]) -> Fix {
     }
     let trailing = before.last().is_some_and(|t| !src[t.span.end..span.start].contains('\n'));
     let next = src[span.end..].lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("//")).unwrap_or("");
-    let goes_on = ["{", "|", "=", "-", ",", ":", "uses", "requires", "ensures"].iter().any(|p| next.starts_with(p));
+    let goes_on = ["{", "|", "=", "-", ",", ":", "uses", "requires", "ensures", "decreases"].iter().any(|p| next.starts_with(p));
     if depth == 0 && !trailing && !goes_on && !next.is_empty() {
         return Fix::safe("make it a `///` doc line", vec![Edit::replace(span, docs.join("\n"))]);
     }
@@ -720,7 +720,7 @@ impl<'a> Cx<'a> {
                 Want::Kw(k) => &[k],
                 Want::Item if self.ident(at + 1) || self.uident(at + 1) || matches!(self.toks[at + 1].tok, Tok::Str(_)) => ITEMS,
                 Want::Line if !self.any(at + 1, &[":", "{"]) => &["on", "never"],
-                Want::Body("to start the function body") => &["uses", "requires", "ensures"],
+                Want::Body("to start the function body") => &["uses", "requires", "ensures", "decreases"],
                 _ => &[],
             };
             out.extend(expected.iter().find(|k| slip(self.text(at), k)).map(|k| write(at, k)));
@@ -1030,7 +1030,7 @@ impl<'a> Cx<'a> {
             }
             out.push(Fix::suggested("write `Unit`: types are names, with no tuples or function types", vec![self.sub(at, end, "Unit")]));
         }
-        if self.any(at, &["{", ")", ",", "}", ";", "uses", "requires", "ensures", "="]) {
+        if self.any(at, &["{", ")", ",", "}", ";", "uses", "requires", "ensures", "decreases", "="]) {
             out.push(Fix::suggested("add the type", vec![self.before(at, if self.is(at, "{") || self.is(at, "=") { "Unit " } else { "Unit" })]));
         }
     }
@@ -1809,7 +1809,7 @@ impl<'a> Cx<'a> {
     fn fn_body(&self, out: &mut Vec<Fix>) {
         let (at, t) = (self.at, self.text(self.at));
         let contract = self.toks[..at].iter().rev().find_map(|t| match t.tok {
-            Tok::Kw(k @ ("requires" | "ensures")) => Some(k),
+            Tok::Kw(k @ ("requires" | "ensures" | "decreases")) => Some(k),
             Tok::Kw("fn") => Some(""),
             _ => None,
         });
@@ -1824,7 +1824,7 @@ impl<'a> Cx<'a> {
                 out.push(Fix::safe("put the body in braces", edits));
             }
             "," if contract.is_some_and(|c| !c.is_empty()) => {
-                if self.any(at + 1, &["requires", "ensures", "{"]) {
+                if self.any(at + 1, &["requires", "ensures", "decreases", "{"]) {
                     out.push(Fix::safe("remove the `,`", vec![self.cut(at, at)]));
                 } else {
                     let (kw, gap) = (contract.unwrap(), Span::new(self.toks[at - 1].span.end, self.toks[at + 1].span.start));

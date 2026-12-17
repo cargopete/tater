@@ -13,9 +13,10 @@ field        ::= IDENT ":" type
 variant      ::= UIDENT ( "(" type ( "," type )* ")" )?
 type         ::= UIDENT ( "<" type ( "," type )* ">" )?
 
-fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* )? ")" "->" type uses? contract* block
+fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* )? ")" "->" type uses? contract* ( decreases contract* )? block
 uses         ::= "uses" "{" ( IDENT ( "," IDENT )* )? "}"
 contract     ::= ( "requires" | "ensures" ) head
+decreases    ::= "decreases" head
 
 machine_decl ::= "machine" UIDENT "{" "states" states "initial" UIDENT "final" states ( transition | never )* "}"
 states       ::= UIDENT ( "," UIDENT )*

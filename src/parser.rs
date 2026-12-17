@@ -210,6 +210,7 @@ impl Parser<'_> {
         }
         let mut requires = vec![];
         let mut ensures = vec![];
+        let mut decreases = None;
         loop {
             if self.is_kw("requires") {
                 self.bump();
@@ -217,6 +218,9 @@ impl Parser<'_> {
             } else if self.is_kw("ensures") {
                 self.bump();
                 ensures.push(self.expr(true)?);
+            } else if decreases.is_none() && self.is_kw("decreases") {
+                self.bump();
+                decreases = Some(self.expr(true)?);
             } else {
                 break;
             }
@@ -225,7 +229,7 @@ impl Parser<'_> {
             return self.err(Want::Body("to start the function body"));
         }
         let body = self.block()?;
-        Ok(FnDecl { tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
+        Ok(FnDecl { tool, name, name_span, params, ret, uses, requires, ensures, decreases, body, doc })
     }
 
     fn ulist(&mut self) -> PResult<Vec<(String, Span)>> {

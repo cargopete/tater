@@ -228,9 +228,16 @@ record literal unless parenthesised.
 other types need `_`. A missing arm is E0204 with a `suggested` fix that inserts the
 missing arms with `todo()` bodies.
 
-**Effects** are `io`, `net`, `time`. A function's effects (its host calls plus its
+**Effects** are `io`, `net`, `time` and `forever`. A function's effects (its host calls plus its
 callees' declared effects) must be a subset of its `uses {...}`. A violation is E0301
 with a `safe` fix that edits the signature (downgraded to `suggested` when a `forbid` rule bans that effect for the function, since declaring it would only trade E0301 for E0601).
+
+**Recursion** is the only loop, so a function can say what shrinks: `decreases list.len(items) - i` is a pure
+`Int` that must stay at or above zero and get smaller on every recursive call, direct or through other functions
+(`decreases` on each of them). The first call that does not shrink fails with E0409, showing the value before and
+after and the call, instead of running into the 10000-call limit. It is checked at run time, by the interpreter only:
+a function with `decreases` is not compiled by `--jit`. A function that is meant never to end, such as a tot's main
+loop, says `uses {forever}`; callers must declare it too, and it cannot also have `decreases` (E0410).
 
 **Built-ins and host bindings.**
 
