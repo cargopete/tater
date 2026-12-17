@@ -2,6 +2,7 @@
 
 pub mod ast;
 pub mod check;
+pub mod content;
 pub mod diag;
 pub mod explain;
 pub mod fix;
