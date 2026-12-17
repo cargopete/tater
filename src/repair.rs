@@ -421,6 +421,8 @@ pub fn effect_alias(name: &str) -> Option<&'static str> {
         "print" | "console" | "stdout" | "stdin" | "log" | "logging" | "file" | "fs" | "disk" | "write" | "read" => "io",
         "network" | "http" | "https" | "web" | "rpc" | "api" | "socket" | "internet" | "post" => "net",
         "clock" | "now" | "date" | "datetime" | "timer" | "sleep" => "time",
+        "environment" | "environ" | "args" | "argv" | "getenv" | "cli" => "env",
+        "exec" | "spawn" | "subprocess" | "command" | "shell" | "proc" => "process",
         _ => return None,
     })
 }

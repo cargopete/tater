@@ -228,7 +228,7 @@ record literal unless parenthesised.
 other types need `_`. A missing arm is E0204 with a `suggested` fix that inserts the
 missing arms with `todo()` bodies.
 
-**Effects** are `io`, `net`, `time`. A function's effects (its host calls plus its
+**Effects** are `io`, `net`, `time`, `env`, `process`. A function's effects (its host calls plus its
 callees' declared effects) must be a subset of its `uses {...}`. A violation is E0301
 with a `safe` fix that edits the signature (downgraded to `suggested` when a `forbid` rule bans that effect for the function, since declaring it would only trade E0301 for E0601).
 
@@ -243,10 +243,18 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `io.print(v)` | any value `-> Unit` | `io` |
 | `net.post(url, body)` | `(Text, any) -> Result<Unit, Text>`; **stub**: prints what it would post | `net` |
 | `time.now()` | `-> Int` (Unix seconds) | `time` |
+| `env.args()` | `-> List<Text>`: the words after the file in `tato run <file> [-- args]` | `env` |
+| `env.get(name)` | `Text -> Option<Text>` | `env` |
+| `env.all()` | `-> List<EnvVar>`, a built-in record `{ name: Text, value: Text }`, sorted by name | `env` |
+| `process.exit(code)` | `Int -> never`: ends `tato run` with that exit code (a runtime error under `test`, `call` and `mcp`) | `process` |
+| `process.run(cmd, args)` | `(Text, List<Text>) -> Result<Output, Text>`; `Output` is a built-in record `{ stdout: Text, stderr: Text, code: Int }`. The arguments go to the program as they are, never through a shell; `Err` when it cannot be started | `process` |
 | `list.len(l)` | `List<T> -> Int` | |
 | `list.get(l, i)` | `(List<T>, Int) -> Option<T>` | |
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
+
+`tato run <file> --allow-env=A,B` limits `env.get` and `env.all` to those variables. `Output` and
+`EnvVar` are reserved type names. There is no `Map` type yet, so `env.all()` is a list of records.
 
 Lists are processed by recursion over an index with `list.get`; see
 `examples/events.tato`, which replays a list of events through the `Order` machine.

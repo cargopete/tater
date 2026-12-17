@@ -82,6 +82,12 @@ pub struct Interp<'a> {
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
+    /// `env.args()`: the arguments after the file in `tato run <file> [args]`.
+    pub args: Vec<String>,
+    /// `env.get` and `env.all` see only these variables when set; `None` means all.
+    pub env_allow: Option<Vec<String>>,
+    /// `process.exit` ends the tato process. Off, it is a runtime error, so a library caller or a tool server is never killed.
+    pub exit_process: bool,
     depth: usize,
 }
 
@@ -113,7 +119,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, args: vec![], env_allow: None, exit_process: false, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -383,6 +389,15 @@ impl<'a> Interp<'a> {
         }
     }
 
+    fn visible_env(&self) -> Vec<(String, String)> {
+        let mut v: Vec<(String, String)> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
+        if let Some(allow) = &self.env_allow {
+            v.retain(|(k, _)| allow.contains(k));
+        }
+        v.sort();
+        v
+    }
+
     fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
         Ok(match (ns, member) {
             ("io", "print") => {
@@ -396,6 +411,45 @@ impl<'a> Interp<'a> {
             ("time", "now") => {
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
                 Value::Int(secs as i64)
+            }
+            ("env", "args") => Value::List(self.args.iter().cloned().map(Value::Text).collect()),
+            ("env", "get") => match (&vals[0], self.visible_env()) {
+                (Value::Text(k), vars) => match vars.into_iter().find(|(n, _)| n == k) {
+                    Some((_, v)) => Value::Variant("Some".into(), vec![Value::Text(v)]),
+                    None => Value::Variant("None".into(), vec![]),
+                },
+                _ => return Err(fail("E0406", e.span, "bad env.get")),
+            },
+            ("env", "all") => Value::List(
+                self.visible_env()
+                    .into_iter()
+                    .map(|(n, v)| Value::Record("EnvVar".into(), vec![("name".into(), Value::Text(n)), ("value".into(), Value::Text(v))]))
+                    .collect(),
+            ),
+            ("process", "exit") => {
+                let Value::Int(code) = vals[0] else { return Err(fail("E0406", e.span, "bad process.exit")) };
+                if !self.exit_process {
+                    return Err(fail("E0406", e.span, format!("`process.exit({})` is only available under `tato run`", code)));
+                }
+                use std::io::Write;
+                let _ = std::io::stdout().flush();
+                std::process::exit(code as i32)
+            }
+            ("process", "run") => {
+                let (Value::Text(cmd), Value::List(args)) = (&vals[0], &vals[1]) else { return Err(fail("E0406", e.span, "bad process.run")) };
+                let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+                // The arguments go to the program as they are: there is no shell to interpret them.
+                match std::process::Command::new(cmd).args(&args).stdin(std::process::Stdio::null()).output() {
+                    Ok(o) => {
+                        let rec = vec![
+                            ("stdout".to_string(), Value::Text(String::from_utf8_lossy(&o.stdout).into_owned())),
+                            ("stderr".to_string(), Value::Text(String::from_utf8_lossy(&o.stderr).into_owned())),
+                            ("code".to_string(), Value::Int(o.status.code().map_or(-1, i64::from))),
+                        ];
+                        Value::Variant("Ok".into(), vec![Value::Record("Output".into(), rec)])
+                    }
+                    Err(err) => Value::Variant("Err".into(), vec![Value::Text(format!("cannot run `{}`: {}", cmd, err))]),
+                }
             }
             ("list", "len") => match &vals[0] {
                 Value::List(v) => Value::Int(v.len() as i64),

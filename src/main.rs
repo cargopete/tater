@@ -9,7 +9,10 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
-  tato run <file> [--jit]        check, then run `main` with contracts enabled
+  tato run <file> [--jit] [--allow-env=A,B] [-- args]
+                                 check, then run `main` with contracts enabled; `args` (or any extra
+                                 words after the file) are `env.args()`; `--allow-env` limits which
+                                 variables `env.get` and `env.all` can see
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
@@ -31,8 +34,13 @@ fn main() -> ExitCode {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
-    let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
-    let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
+    // Everything after a bare `--` belongs to the program being run (`env.args()`), not to tato.
+    let (own, after) = match args.iter().position(|a| a == "--") {
+        Some(i) => (&args[..i], &args[i + 1..]),
+        None => (&args[..], &args[args.len()..]),
+    };
+    let flags: Vec<&str> = own.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
+    let pos: Vec<&str> = own.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
     let (Some(cmd), Some(arg)) = (pos.first(), pos.get(1)) else {
         eprintln!("{}", USAGE);
@@ -236,6 +244,10 @@ fn main() -> ExitCode {
             let mut it = tato::interp::Interp::new(&src, &items);
             it.echo = true;
             it.native = native.as_deref();
+            it.exit_process = true;
+            it.args = pos.iter().skip(2).map(|s| s.to_string()).chain(after.iter().cloned()).collect();
+            it.env_allow =
+                flags.iter().find_map(|f| f.strip_prefix("--allow-env=")).map(|l| l.split(',').filter(|n| !n.is_empty()).map(String::from).collect());
             match it.run_main() {
                 Ok(v) => {
                     if v != tato::interp::Value::Unit {
