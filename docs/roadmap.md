@@ -24,7 +24,7 @@ Who it is for: the engineer who has to answer for what an agent can do, and the 
 
 - `tato run` end-to-end (median of 50, release): 2.0 ms on `examples/shop.tato` (process spawn alone is 1.5 ms), 6.8 ms on the Nuthatch indexer, 142 ms on `raft.tato`.
 
-- Fix-it coverage: 2 of 35 diagnostic codes carry a machine-applicable fix.
+- Fix-it coverage: every compile error carries a safe or suggested fix. See [the fix-it tests](../tests/fixits.rs).
 
 - Not measured, because nothing exists to measure: tokens per task, first-try success, one-pass fix rate, tot spawn, edit-to-run, SIMD, Wasm, durability.
 
@@ -79,7 +79,7 @@ A GitHub Actions workflow on push and pull_request that runs `cargo fmt --check`
 
 **Acceptance.**
 
-- [ ] `.github/workflows/ci.yml` exists and is green on main once the rustfmt commit in PR #16 lands
+- [ ] `.github/workflows/ci.yml` exists and is green on main
 - [ ] A README badge shows the status
 - [ ] A `bench` job slot exists that later benchmark issues fill
 
@@ -87,7 +87,7 @@ A GitHub Actions workflow on push and pull_request that runs `cargo fmt --check`
 
 **Scope.**
 
-In review as PR #16. A `tool` is an `fn` exported across a JSON boundary: the compiler derives JSON Schema from its types, the runtime decodes JSON with path-precise errors, runs the tool with contracts on, and encodes the result. This is the base for MCP-native typed tool calls.
+A `tool` is a `fn` exported across a JSON boundary: the compiler derives JSON Schema from its types, the runtime decodes JSON with path-precise errors, runs the tool with contracts on, and encodes the result. This is the base for MCP-native typed tool calls.
 
 **Acceptance.**
 
@@ -243,7 +243,7 @@ Every diagnostic that has a mechanical repair carries a machine-applicable fix w
 **Measurement.**
 
 - **How:** (a) Share of diagnostic codes that carry a fix. (b) One-pass fix rate: share of fix-eval programs a model makes clean in one attempt from the NDJSON alone.
-- **Current:** (a) 2 of 35 codes carry a fix on main (E0301, safe or suggested; E0204, suggested). (b) Not measured.
+- **Current:** (a) Every compile error carries a fix. Runtime errors are excluded. (b) The [repair cases](../tests/fixeval/) test automatic edits. The model’s one-pass rate is unmeasured.
 - **Target:** (b) over 95% one-pass fix rate on the fix-eval.
 
 No number is claimed until it is measured in the repo.
@@ -641,9 +641,8 @@ No number is claimed until it is measured in the repo.
 3. **Content-addressed code.** Nothing exists. Cheapest slice: `tato hash` (per-item hashes over the
    normalised AST plus dependency hashes) and a check cache keyed by them.
 4. **Strict types with fix-its for LLMs.** The strongest existing base: no `any`, no `null`, no implicit
-   conversions, 35 stable codes with explain pages, NDJSON output and `tato fix`. The gap is coverage:
-   2 of 35 codes carry a machine-applicable fix. Cheapest slice: fixes for the common type errors,
-   plus the fix-eval to measure them.
+   conversions, stable codes with explain pages, NDJSON output and `tato fix`. Every compile error
+   offers a fix. The next measurement is how often a model repairs a program in one pass.
 5. **No raw asm.** True today and kept: the grammar has no `asm` form, and SIMD comes only from `par`
    and vector primitives.
 
