@@ -1,3 +1,4 @@
+mod lsp;
 mod scaffold;
 
 use std::process::ExitCode;
@@ -21,12 +22,22 @@ usage:
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
+  tato lsp                       serve the Language Server Protocol over stdin and stdout
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["lsp"] {
+        return match lsp::serve(std::io::stdin().lock(), std::io::stdout().lock()) {
+            Ok(code) => ExitCode::from(code),
+            Err(e) => {
+                eprintln!("lsp: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
