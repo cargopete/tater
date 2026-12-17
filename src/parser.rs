@@ -96,7 +96,50 @@ impl Parser<'_> {
                 }
                 break;
             }
-            let item = match self.peek() {
+            let mut waivers = vec![];
+            while self.is_kw("allow") {
+                let start = self.bump().span;
+                let rule = self.string()?;
+                self.expect_kw("because")?;
+                let reason = self.string()?;
+                self.expect_kw("until")?;
+                if !matches!(self.peek(), Tok::Int(_)) {
+                    return Err(Diag::error(
+                        "E0101",
+                        self.toks[self.pos].span,
+                        "expected a date component",
+                        vec![crate::diag::Fix::suggested("insert a date component", vec![crate::diag::Edit::insert(self.toks[self.pos].span.start, "01")])],
+                    ));
+                }
+                let date_start = self.bump();
+                self.expect_p("-")?;
+                if !matches!(self.peek(), Tok::Int(_)) {
+                    return Err(Diag::error(
+                        "E0101",
+                        self.toks[self.pos].span,
+                        "expected a date component",
+                        vec![crate::diag::Fix::suggested("insert a date component", vec![crate::diag::Edit::insert(self.toks[self.pos].span.start, "01")])],
+                    ));
+                }
+                self.bump();
+                self.expect_p("-")?;
+                if !matches!(self.peek(), Tok::Int(_)) {
+                    return Err(Diag::error(
+                        "E0101",
+                        self.toks[self.pos].span,
+                        "expected a date component",
+                        vec![crate::diag::Fix::suggested("insert a date component", vec![crate::diag::Edit::insert(self.toks[self.pos].span.start, "01")])],
+                    ));
+                }
+                self.bump();
+                let span = start.to(self.prev_span());
+                let until = self.src[date_start.span.start..span.end].to_string();
+                waivers.push(Waiver { rule, reason, until, span });
+            }
+            if !waivers.is_empty() && !self.is_kw("fn") && !self.is_kw("tool") {
+                return self.err(Want::Kw("fn"));
+            }
+            let mut item = match self.peek() {
                 Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
                 Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
@@ -104,6 +147,9 @@ impl Parser<'_> {
                 Tok::Kw("test") => Item::Test(self.test()?),
                 _ => return self.err(Want::Item),
             };
+            if let Item::Fn(f) = &mut item {
+                f.waivers = waivers;
+            }
             items.push(item);
         }
         Ok(items)
@@ -225,7 +271,7 @@ impl Parser<'_> {
             return self.err(Want::Body("to start the function body"));
         }
         let body = self.block()?;
-        Ok(FnDecl { tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
+        Ok(FnDecl { waivers: vec![], tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
     }
 
     fn ulist(&mut self) -> PResult<Vec<(String, Span)>> {

@@ -18,16 +18,23 @@ pub mod schema;
 #[cfg(feature = "tots")]
 pub mod tots;
 pub mod view;
+pub mod waiver;
 
 use diag::{Applicability, Diag};
 
 /// Parse + check. Returns the AST (if it parsed) and sorted diagnostics, each with its fixes best first.
 pub fn check_source(src: &str) -> (Option<Vec<ast::Item>>, Vec<Diag>) {
+    check_source_at(src, None)
+}
+
+pub fn check_source_at(src: &str, today: Option<&str>) -> (Option<Vec<ast::Item>>, Vec<Diag>) {
     match parser::parse(src) {
         Err(_) => (None, recover::diagnose(src, None)),
         Ok(items) => {
             let found = check::check(src, &items);
             let d = if found.is_empty() { found } else { recover::diagnose(src, Some(found)) };
+            let mut d = d;
+            waiver::apply(&items, &mut d, today);
             (Some(items), d)
         }
     }

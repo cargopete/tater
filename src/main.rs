@@ -23,14 +23,24 @@ usage:
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
-exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
+--today YYYY-MM-DD             override the UTC date used for waivers\n\nexit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
+    let today = if let Some(i) = args.iter().position(|a| a == "--today") {
+        args.remove(i);
+        if i >= args.len() || !tato::waiver::valid_date(&args[i]) {
+            eprintln!("--today requires a valid YYYY-MM-DD date");
+            return ExitCode::from(2);
+        }
+        args.remove(i)
+    } else {
+        tato::waiver::date_from_unix(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock before Unix epoch").as_secs())
+    };
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
@@ -104,7 +114,7 @@ fn main() -> ExitCode {
     };
     let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
     let json = has("--json");
-    let (items, diags) = tato::check_source(&src);
+    let (items, diags) = tato::check_source_at(&src, Some(&today));
 
     let report = |diags: &[tato::diag::Diag]| {
         if json {
@@ -134,7 +144,7 @@ fn main() -> ExitCode {
         }
         "fix" => {
             let level = if has("--suggested") { Applicability::Suggested } else { Applicability::Safe };
-            let (fixed, log) = tato::fix::fix(&src, level);
+            let (fixed, log) = tato::fix::fix_at(&src, level, Some(&today));
             let dry = has("--dry-run");
             if !dry && !log.is_empty() {
                 if let Err(e) = std::fs::write(path, &fixed) {
@@ -142,7 +152,7 @@ fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             }
-            let left = tato::check_source(&fixed).1;
+            let left = tato::check_source_at(&fixed, Some(&today)).1;
             let exit = if left.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) };
             if json {
                 for a in &log {

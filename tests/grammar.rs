@@ -226,3 +226,20 @@ fn every_generated_program_parses() {
     }
     assert!(items > 5000 && bytes > 200_000, "generated only {} items, {} bytes", items, bytes);
 }
+
+#[test]
+fn waiver_prefixes_are_in_the_exported_grammar() {
+    let mut g = Gbnf::new(&grammar::gbnf());
+    for kind in ["fn", "tool"] {
+        let src = format!("allow \"pricing stays pure\" because \"issue 12\" until 2027-03-01\n{kind} price() -> Int {{ 1 }}");
+        assert!(parse(&src).is_ok());
+        assert!(g.reject(&src).is_none());
+    }
+    for prefix in
+        ["allow because \"issue 12\" until 2027-03-01", "allow \"pricing stays pure\" until 2027-03-01", "allow \"pricing stays pure\" because \"issue 12\""]
+    {
+        let src = format!("{prefix}\nfn price() -> Int {{ 1 }}");
+        assert!(parse(&src).is_err());
+        assert!(g.reject(&src).is_some());
+    }
+}

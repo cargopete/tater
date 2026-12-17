@@ -1,6 +1,6 @@
 //! Applying fixes: a whole fix or none of it, never two that touch the same text, until nothing changes.
 
-use crate::check_source;
+use crate::check_source_at;
 use crate::diag::{Applicability, Diag, Edit, Fix, LineMap};
 use std::collections::HashSet;
 
@@ -79,10 +79,14 @@ pub fn once(src: &str, diags: &[Diag], level: Applicability) -> (String, Vec<App
 
 /// Applies fixes and checks again until nothing is left to apply.
 pub fn fix(src: &str, level: Applicability) -> (String, Vec<Applied>) {
+    fix_at(src, level, None)
+}
+
+pub fn fix_at(src: &str, level: Applicability, today: Option<&str>) -> (String, Vec<Applied>) {
     let (mut cur, mut log, mut seen) = (src.to_string(), vec![], HashSet::new());
     for _ in 0..ROUNDS {
         seen.insert(cur.clone());
-        let (next, applied) = once(&cur, &check_source(&cur).1, level);
+        let (next, applied) = once(&cur, &check_source_at(&cur, today).1, level);
         if applied.is_empty() || seen.contains(&next) {
             break;
         }

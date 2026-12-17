@@ -13,7 +13,8 @@ field        ::= IDENT ":" type
 variant      ::= UIDENT ( "(" type ( "," type )* ")" )?
 type         ::= UIDENT ( "<" type ( "," type )* ">" )?
 
-fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* )? ")" "->" type uses? contract* block
+fn_decl      ::= waiver fn_decl | ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* )? ")" "->" type uses? contract* block
+waiver       ::= "allow" STRING "because" STRING "until" DATEPART "-" DATEPART "-" DATEPART
 uses         ::= "uses" "{" ( IDENT ( "," IDENT )* )? "}"
 contract     ::= ( "requires" | "ensures" ) head
 
@@ -55,6 +56,7 @@ binding      ::= "_" | IDENT
    9223372036854775807. The exports encode both. */
 IDENT        ::= [a-z_] [a-z0-9_]*
 UIDENT       ::= [A-Z] [A-Za-z0-9]*
+DATEPART     ::= [0-9] [0-9]? [0-9]? [0-9]?
 INT          ::= [0-9]+
 STRING       ::= "\"" ( [^"\\\n] | "\\" [nt"\\] )* "\""
 DOC          ::= "///" [^\n]* "\n"
