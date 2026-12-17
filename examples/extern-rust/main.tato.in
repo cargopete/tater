@@ -1,0 +1,8 @@
+effect rust
+
+@declarations@
+
+fn main() -> Unit uses {io, rust} {
+  io.print(greet("Ada"));
+  io.print(text.from_int(add(20, 22)))
+}
