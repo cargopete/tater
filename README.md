@@ -402,3 +402,7 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+Content identities are available with `tato hash file.tato`. Successful function
+body checks are reused by hash; see [the versioned cache format](docs/content-cache.md)
+for dependency tracking, cache location and current limits.

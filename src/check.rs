@@ -91,6 +91,7 @@ struct Sig {
     ret: Ty,
 }
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct CallSite {
     callee: String,
     user: bool,
@@ -134,11 +135,15 @@ pub struct Checker<'a> {
 }
 
 pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
-    check_counted(src, items).0
+    check_inner(src, items, true).0
 }
 
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    check_inner(src, items, false)
+}
+
+fn check_inner(src: &str, items: &[Item], cache: bool) -> (Vec<Diag>, usize) {
     let mut c = Checker {
         src,
         diags: vec![],
@@ -157,7 +162,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         free: RefCell::default(),
         work: Cell::new(0),
     };
-    c.run(items);
+    c.run(items, cache);
     let mut d = c.diags;
     crate::diag::sort_diags(&mut d);
     (d, c.work.get())
@@ -169,7 +174,7 @@ impl<'a> Checker<'a> {
         self.diags.push(Diag::error(code, span, msg, fixes));
     }
 
-    fn run(&mut self, items: &'a [Item]) {
+    fn run(&mut self, items: &'a [Item], cache: bool) {
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
         for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
@@ -271,16 +276,17 @@ impl<'a> Checker<'a> {
         }
         // 5. bodies + effects
         // fn -> (user callees, effects of its own host calls, declared effects)
+        let hashes = if cache { crate::content::hashes(items) } else { vec![] };
         let mut graph: Graph = BTreeMap::new();
         let mut sites: BTreeMap<&str, Vec<CallSite>> = BTreeMap::new();
         let mut test_names: BTreeSet<String> = BTreeSet::new();
-        for it in items {
+        for (index, it) in items.iter().enumerate() {
             match it {
                 Item::Fn(f) => {
                     if !self.fns.get(&f.name).is_some_and(|g| std::ptr::eq(*g, f)) {
                         continue;
                     }
-                    let calls = self.check_fn(f);
+                    let calls = if cache { self.cached_fn(f, it, &hashes[index]) } else { self.check_fn(f) };
                     let mut callees = vec![];
                     let mut host = BTreeSet::new();
                     for c in &calls {
@@ -385,6 +391,36 @@ impl<'a> Checker<'a> {
                 Ty::Unknown
             }
         }
+    }
+
+    fn cached_fn(&mut self, f: &'a FnDecl, item: &Item, hash: &str) -> Vec<CallSite> {
+        let (_, spans) = crate::content::normalized(item);
+        let path = crate::content::cache_dir().join(hash);
+        if self.diags.is_empty() {
+            if let Some(mut calls) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Vec<CallSite>>(&b).ok()) {
+                if calls.iter().all(|c| c.span.start < spans.len()) {
+                    for c in &mut calls {
+                        c.span = spans[c.span.start];
+                    }
+                    return calls;
+                }
+            }
+        }
+        let before = self.diags.len();
+        let calls = self.check_fn(f);
+        if self.diags.len() == before && before == 0 {
+            let mut stored = calls.clone();
+            for c in &mut stored {
+                let Some(index) = spans.iter().position(|s| *s == c.span) else {
+                    return calls;
+                };
+                c.span = Span::new(index, index);
+            }
+            if std::fs::create_dir_all(crate::content::cache_dir()).is_ok() {
+                let _ = std::fs::write(path, serde_json::to_vec(&stored).unwrap());
+            }
+        }
+        calls
     }
 
     fn check_fn(&mut self, f: &'a FnDecl) -> Vec<CallSite> {

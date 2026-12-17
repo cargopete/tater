@@ -8,6 +8,7 @@ const USAGE: &str = "tato v0.1: an agent-first language
 usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
+  tato hash <file>              print content hashes of parsed items
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
@@ -104,6 +105,20 @@ fn main() -> ExitCode {
     };
     let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
     let json = has("--json");
+    if *cmd == "hash" {
+        return match tato::parser::parse(&src) {
+            Ok(items) => {
+                for (item, hash) in items.iter().zip(tato::content::hashes(&items)) {
+                    println!("{} {}", hash, tato::content::name(item));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(_) => {
+                eprintln!("cannot hash invalid syntax");
+                ExitCode::from(1)
+            }
+        };
+    }
     let (items, diags) = tato::check_source(&src);
 
     let report = |diags: &[tato::diag::Diag]| {
