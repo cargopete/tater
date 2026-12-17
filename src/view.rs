@@ -65,6 +65,19 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 }
                 out.push('\n');
             }
+            Item::Extern(e) => {
+                docs(&mut out, &e.doc);
+                out.push_str(&format!("extern rust \"{}\"\n", e.source));
+                for c in &e.crates {
+                    out.push_str(&format!("  crate \"{}\" \"{}\"\n", c.0, c.1));
+                }
+                for f in &e.fns {
+                    let ps: Vec<String> = f.params.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
+                    let uses = if f.declared_effects().is_empty() { "pure".to_string() } else { format!("uses {{{}}}", f.declared_effects().join(", ")) };
+                    out.push_str(&format!("  extern fn {}({}) -> {}  [{}]\n", f.name, ps.join(", "), f.ret, uses));
+                }
+                out.push('\n');
+            }
             Item::Rule(r) => {
                 docs(&mut out, &r.doc);
                 out.push_str(&format!("rule \"{}\": forbid effect {} in \"{}\"\n\n", r.name, r.effect.0, r.glob));

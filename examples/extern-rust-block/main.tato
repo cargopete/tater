@@ -1,0 +1,11 @@
+/// Rust functions compiled and linked into a native tato binary.
+extern rust "impl.rs" {
+  fn add(a: Int, b: Int) -> Int
+  fn join(a: Text, b: Text, sep: Text) -> Text
+  fn describe(n: Int) -> Text uses {io}
+}
+
+fn main() -> Unit uses {io} {
+  let n = add(40, 2);
+  io.print(join(describe(n), "rust", ": "))
+}

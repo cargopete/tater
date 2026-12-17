@@ -238,30 +238,36 @@ impl<'a> Checker<'a> {
                 _ => {}
             }
         }
-        // 3. fn signatures
-        for it in items {
-            if let Item::Fn(f) = it {
-                if self.fns.contains_key(&f.name) || reserved(&f.name) {
-                    let msg = format!("function `{}` is defined more than once or shadows a built-in", f.name);
-                    self.err("E0207", f.name_span, msg, self.duplicate_fn(f));
-                    continue;
-                }
-                let params: Vec<Ty> = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
-                let ret = self.resolve(&f.ret, &type_names);
-                if f.tool {
-                    self.check_tool(f, &params, &ret);
-                }
-                if let Some(u) = &f.uses {
-                    for (i, (e, s)) in u.effects.iter().enumerate() {
-                        if !EFFECTS.contains(&e.as_str()) {
-                            self.err("E0302", *s, format!("unknown effect `{}`; the effects are `io`, `net` and `time`", e), self.unknown_effect(u, i));
-                        }
+        // 3. fn signatures (tato functions and `extern rust` declarations)
+        let all_fns: Vec<&'a FnDecl> = items
+            .iter()
+            .flat_map(|it| match it {
+                Item::Fn(f) => vec![f],
+                Item::Extern(e) => e.fns.iter().collect(),
+                _ => vec![],
+            })
+            .collect();
+        for f in all_fns {
+            if self.fns.contains_key(&f.name) || reserved(&f.name) {
+                let msg = format!("function `{}` is defined more than once or shadows a built-in", f.name);
+                self.err("E0207", f.name_span, msg, self.duplicate_fn(f));
+                continue;
+            }
+            let params: Vec<Ty> = f.params.iter().map(|p| self.resolve(&p.ty, &type_names)).collect();
+            let ret = self.resolve(&f.ret, &type_names);
+            if f.tool {
+                self.check_tool(f, &params, &ret);
+            }
+            if let Some(u) = &f.uses {
+                for (i, (e, s)) in u.effects.iter().enumerate() {
+                    if !EFFECTS.contains(&e.as_str()) {
+                        self.err("E0302", *s, format!("unknown effect `{}`; the effects are `io`, `net` and `time`", e), self.unknown_effect(u, i));
                     }
                 }
-                self.fns.insert(f.name.clone(), f);
-                self.fn_order.push(f);
-                self.sigs.insert(f.name.clone(), Sig { params, ret });
             }
+            self.fns.insert(f.name.clone(), f);
+            self.fn_order.push(f);
+            self.sigs.insert(f.name.clone(), Sig { params, ret });
         }
         // 4. machines
         for it in items {
@@ -293,6 +299,16 @@ impl<'a> Checker<'a> {
                     let declared: BTreeSet<String> = f.declared_effects().into_iter().collect();
                     graph.insert(f.name.clone(), (callees, host, declared));
                     sites.insert(&f.name, calls);
+                }
+                Item::Extern(e) => {
+                    for f in &e.fns {
+                        if !self.fns.get(&f.name).is_some_and(|g| std::ptr::eq(*g, f)) {
+                            continue;
+                        }
+                        let declared: BTreeSet<String> = f.declared_effects().into_iter().collect();
+                        graph.insert(f.name.clone(), (vec![], BTreeSet::new(), declared));
+                        sites.insert(&f.name, vec![]);
+                    }
                 }
                 Item::Test(t) => {
                     if !test_names.insert(t.name.clone()) {
