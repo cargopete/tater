@@ -1,0 +1,5 @@
+{"event": "pay", "id": 1}
+
+"ship"
+{"event": "pay", "id": 1}
+{"event": "cancel", "id": 1}

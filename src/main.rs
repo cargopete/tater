@@ -21,6 +21,8 @@ usage:
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
+  tato trace <file> --machine <Name> <events.ndjson> [--field <key>] [--json]
+                                 replay a log through a machine; exit 1 at the first event that breaks it
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
@@ -30,6 +32,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("trace") {
+        return trace_cmd(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -340,4 +345,84 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+/// `tato trace <file> --machine <Name> <events.ndjson> [--field <key>] [--json]`
+fn trace_cmd(args: &[String]) -> ExitCode {
+    let usage = || {
+        eprintln!("usage: tato trace <file> --machine <Name> <events.ndjson> [--field <key>] [--json]");
+        ExitCode::from(2)
+    };
+    let (mut pos, mut machine, mut field, mut json) = (vec![], None, "event", false);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--json" => json = true,
+            "--machine" => machine = it.next().map(String::as_str),
+            "--field" => match it.next() {
+                Some(f) => field = f,
+                None => return usage(),
+            },
+            f if f.starts_with("--") => return usage(),
+            _ => pos.push(a.as_str()),
+        }
+    }
+    let ([file_arg, log_arg], Some(machine)) = (pos.as_slice(), machine) else {
+        return usage();
+    };
+    let src = match std::fs::read_to_string(file_arg) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("cannot read {}: {}", file_arg, e);
+            return ExitCode::from(2);
+        }
+    };
+    let file = std::path::Path::new(file_arg).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| file_arg.to_string());
+    let (items, diags) = tato::check_source(&src);
+    if !diags.is_empty() {
+        if json {
+            print!("{}", render_json(&diags, &file, &src));
+        } else {
+            for d in &diags {
+                eprintln!("{}", render_human(d, &file, &src));
+            }
+            eprintln!("{} error(s) in {}", diags.len(), file);
+        }
+        return ExitCode::from(1);
+    }
+    let items = items.unwrap();
+    let Some(m) = tato::trace::find_machine(&items, machine) else {
+        let names: Vec<&str> = items.iter().filter_map(|i| if let tato::ast::Item::Machine(m) = i { Some(m.name.as_str()) } else { None }).collect();
+        eprintln!("no machine `{}` in {}; machines: {}", machine, file, if names.is_empty() { "none".to_string() } else { names.join(", ") });
+        return ExitCode::from(2);
+    };
+    let log = match std::fs::File::open(log_arg) {
+        Ok(f) => std::io::BufReader::new(f),
+        Err(e) => {
+            eprintln!("cannot read {}: {}", log_arg, e);
+            return ExitCode::from(2);
+        }
+    };
+    let report = match tato::trace::replay(m, log, field) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("cannot read {}: {}", log_arg, e);
+            return ExitCode::from(2);
+        }
+    };
+    let log_name = std::path::Path::new(log_arg).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| log_arg.to_string());
+    if json {
+        println!("{}", tato::trace::to_json(&file, &report));
+    } else if let Some(b) = &report.broke {
+        println!("{}:{}: {}", log_name, b.line, b.message());
+        println!("{} event(s) applied before it; machine `{}` was in `{}`", report.events, report.machine, report.state);
+    } else {
+        let fin = if report.is_final { ", a final state" } else { "" };
+        println!("ok: {} event(s) replayed through `{}`, ending in `{}`{}", report.events, report.machine, report.state, fin);
+    }
+    if report.broke.is_some() {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
 }
