@@ -9,6 +9,9 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
+  tato check <file.md> | test <file.md>
+                                 the same for every ```tato block in a Markdown file; ```tato skip opts out,
+                                 ```tato E0104 must produce that code; lines point into the Markdown
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
@@ -104,6 +107,15 @@ fn main() -> ExitCode {
     };
     let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
     let json = has("--json");
+    if tato::docs::is_markdown(arg) {
+        return match *cmd {
+            "check" | "test" => markdown(&file, &src, *cmd == "test", json),
+            _ => {
+                eprintln!("`tato {}` takes a .tato file; only `check` and `test` read Markdown", cmd);
+                ExitCode::from(2)
+            }
+        };
+    }
     let (items, diags) = tato::check_source(&src);
 
     let report = |diags: &[tato::diag::Diag]| {
@@ -288,6 +300,83 @@ fn main() -> ExitCode {
             eprintln!("unknown command `{}`\n\n{}", cmd, USAGE);
             ExitCode::from(2)
         }
+    }
+}
+
+/// `check` and `test` on a Markdown file: each `tato` block is its own program, lines are the file's.
+fn markdown(file: &str, md: &str, test: bool, json: bool) -> ExitCode {
+    let blocks = match tato::docs::blocks(md) {
+        Ok(b) => b,
+        Err((line, why)) => {
+            eprintln!("{}:{}: {}", file, line, why);
+            return ExitCode::from(2);
+        }
+    };
+    let total = blocks.len();
+    let outcomes = tato::docs::check(blocks);
+    let skipped = total - outcomes.len();
+    let (mut failed, mut tests_run) = (0, 0);
+    for o in &outcomes {
+        let b = &o.block;
+        let mut bad = !o.ok();
+        if json {
+            print!(
+                "{}",
+                render_json(&o.problems, file, &b.src).lines().filter(|l| !l.starts_with("{\"summary\"")).map(|l| format!("{}\n", l)).collect::<String>()
+            );
+        } else {
+            for d in &o.problems {
+                eprintln!("{}", render_human(d, file, &b.src));
+            }
+        }
+        if let Some(c) = &o.missing {
+            bad = true;
+            let why = format!("block at line {} is marked `tato {}` but did not produce {}", b.line, c, c);
+            if json {
+                println!("{}", serde_json::json!({"block": b.line, "status": "fail", "error": why}));
+            } else {
+                eprintln!("{}:{}: {}", file, b.line, why);
+            }
+        }
+        if test && !bad && b.mark == tato::docs::Mark::Clean {
+            for r in tato::run_tests_with(&b.src, o.items.as_ref().unwrap(), None) {
+                tests_run += 1;
+                match &r.result {
+                    Ok(()) if !json => println!("test \"{}\" ... ok", r.name),
+                    Ok(()) => println!("{}", serde_json::json!({"block": b.line, "test": r.name, "status": "pass"})),
+                    Err(d) => {
+                        bad = true;
+                        if json {
+                            let lm = LineMap::new(&b.src);
+                            println!("{}", serde_json::json!({"block": b.line, "test": r.name, "status": "fail", "diagnostic": to_json(d, file, &lm)}));
+                        } else {
+                            println!("test \"{}\" ... FAILED", r.name);
+                            println!("{}", render_human(d, file, &b.src));
+                        }
+                    }
+                }
+            }
+        }
+        failed += bad as usize;
+    }
+    let passed = outcomes.len() - failed;
+    if json {
+        println!("{{\"summary\":{{\"blocks\":{},\"passed\":{},\"failed\":{},\"skipped\":{},\"ok\":{}}}}}", total, passed, failed, skipped, failed == 0);
+    } else if failed == 0 {
+        println!(
+            "ok: {} blocks check clean in {} ({} skipped{})",
+            passed,
+            file,
+            skipped,
+            if test { format!(", {} tests passed", tests_run) } else { String::new() }
+        );
+    } else {
+        eprintln!("{} of {} block(s) failed in {}", failed, outcomes.len(), file);
+    }
+    if failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
     }
 }
 
