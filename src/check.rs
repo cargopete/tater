@@ -91,11 +91,12 @@ struct Sig {
     ret: Ty,
 }
 
-struct CallSite {
-    callee: String,
-    user: bool,
+#[derive(Clone)]
+pub(crate) struct CallSite {
+    pub(crate) callee: String,
+    pub(crate) user: bool,
     effects: Vec<String>,
-    span: Span,
+    pub(crate) span: Span,
 }
 
 struct FnCx<'a> {
@@ -111,6 +112,7 @@ struct FnCx<'a> {
 
 pub struct Checker<'a> {
     src: &'a str,
+    audit: BTreeMap<String, Vec<CallSite>>,
     pub diags: Vec<Diag>,
     records: HashMap<String, Vec<(String, Ty)>>,
     sums: HashMap<String, Vec<(String, Vec<Ty>)>>,
@@ -139,7 +141,17 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
 
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    let (d, work, _) = check_details(src, items);
+    (d, work)
+}
+
+pub(crate) fn audit_calls(src: &str, items: &[Item]) -> BTreeMap<String, Vec<CallSite>> {
+    check_details(src, items).2
+}
+
+fn check_details(src: &str, items: &[Item]) -> (Vec<Diag>, usize, BTreeMap<String, Vec<CallSite>>) {
     let mut c = Checker {
+        audit: BTreeMap::new(),
         src,
         diags: vec![],
         records: HashMap::new(),
@@ -160,7 +172,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
     c.run(items);
     let mut d = c.diags;
     crate::diag::sort_diags(&mut d);
-    (d, c.work.get())
+    (d, c.work.get(), c.audit)
 }
 
 impl<'a> Checker<'a> {
@@ -292,6 +304,7 @@ impl<'a> Checker<'a> {
                     }
                     let declared: BTreeSet<String> = f.declared_effects().into_iter().collect();
                     graph.insert(f.name.clone(), (callees, host, declared));
+                    self.audit.entry(f.name.clone()).or_default().extend(calls.clone());
                     sites.insert(&f.name, calls);
                 }
                 Item::Test(t) => {
@@ -301,6 +314,7 @@ impl<'a> Checker<'a> {
                     let mut cx = FnCx { decl: None, item: t.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
                     let mut env = vec![];
                     self.expr(&t.body, &mut env, &mut cx);
+                    self.audit.insert(format!("test {:?}", t.name), cx.calls);
                 }
                 _ => {}
             }
@@ -414,6 +428,7 @@ impl<'a> Checker<'a> {
                 fixes.push(self.drop_clause(kw, c));
                 self.err("E0401", c.span, format!("`{}` clause must have type `Bool`, found `{}`", kw, t), fixes);
             }
+            self.audit.entry(f.name.clone()).or_default().extend(cx.calls.clone());
             for call in &cx.calls {
                 if let Some(e) = call.effects.first() {
                     let msg = format!("`{}` clause calls `{}`, which uses `{}`; contracts must be effect-free", kw, call.callee, e);
@@ -939,6 +954,7 @@ impl<'a> Checker<'a> {
                     Ty::Bool
                 }
                 "todo" => {
+                    cx.calls.push(CallSite { callee: n.clone(), user: false, effects: vec![], span: e.span });
                     self.args(e, callee, n, args, &[], &[], env, cx);
                     Ty::Never
                 }

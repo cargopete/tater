@@ -184,3 +184,43 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn audit_reports_paths_and_denies_only_reachable_holes() {
+    let dir = std::env::temp_dir().join(format!("tato-audit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("audit.tato");
+    std::fs::write(
+        &path,
+        r#"
+fn hole() -> Unit { todo() }
+fn dead() -> Unit { todo() }
+fn recurse() -> Unit { if true { hole() } else { recurse() } }
+fn main() -> Unit { recurse() }
+test "entry" { hole() }
+/// Send a message.
+tool send() -> Result<Unit, Text> uses {net} { net.post("url", "body") }
+"#,
+    )
+    .unwrap();
+    let file = path.to_str().unwrap();
+    let (code, out, err) = tato(&["audit", file, "--json", "--deny", "todo"]);
+    assert_eq!(code, 1, "{out}{err}");
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let findings = value["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 3);
+    assert_eq!(findings[0]["chains"], serde_json::json!([["main", "recurse", "hole", "todo"], ["test \"entry\"", "hole", "todo"]]));
+    assert_eq!(findings[1]["reachable"], false);
+    assert_eq!(findings[2]["kind"], "stub");
+    assert_eq!(findings[2]["chains"], serde_json::json!([["send", "net.post"]]));
+    let (code, out, _) = tato(&["audit", file]);
+    assert_eq!(code, 0);
+    assert!(out.contains("main -> recurse -> hole -> todo"));
+    assert!(out.contains("unreachable trust gaps:"));
+    std::fs::write(&path, "fn dead() -> Unit { todo() }\nfn main() -> Unit { () }").unwrap();
+    assert_eq!(tato(&["audit", file, "--deny", "todo"]).0, 0);
+    assert_eq!(tato(&["audit", file, "--deny", "stub"]).0, 2);
+    std::fs::write(&path, "fn broken(").unwrap();
+    assert_eq!(tato(&["audit", file, "--json"]).0, 1);
+    std::fs::remove_dir_all(dir).unwrap();
+}
