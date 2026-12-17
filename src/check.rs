@@ -131,6 +131,8 @@ pub struct Checker<'a> {
     words: OnceCell<HashSet<&'a str>>,
     free: RefCell<HashMap<String, String>>,
     work: Cell<usize>,
+    reads: HashMap<(String, usize), usize>,
+    comparison_operand: Option<Span>,
 }
 
 pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
@@ -141,6 +143,8 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
     let mut c = Checker {
         src,
+        reads: HashMap::new(),
+        comparison_operand: None,
         diags: vec![],
         records: HashMap::new(),
         sums: HashMap::new(),
@@ -312,6 +316,14 @@ impl<'a> Checker<'a> {
         let eff = transitive_effects(&graph);
         for it in items {
             if let Item::Rule(r) = it {
+                if !self.fns.keys().any(|name| glob_match(&r.glob, name)) {
+                    self.err(
+                        "E0603",
+                        r.span,
+                        format!("rule \"{}\" matches no function", r.name),
+                        vec![Fix::suggested("update the glob to match the intended functions", vec![])],
+                    );
+                }
                 let e = &r.effect.0;
                 if !EFFECTS.contains(&e.as_str()) {
                     let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net` and `time`", r.name, e);
@@ -660,13 +672,44 @@ impl<'a> Checker<'a> {
     }
 
     fn expr(&mut self, e: &Expr, env: &mut Env, cx: &mut FnCx) -> Ty {
+        if !cx.in_test && self.comparison_operand != Some(e.span) {
+            let constructor = match &e.kind {
+                ExprKind::Call(callee, _) => &callee.kind,
+                _ => &e.kind,
+            };
+            let state = match constructor {
+                ExprKind::Upper(n) => self.variant_of.get(n).map(|(ty, _)| (ty.clone(), n.clone())),
+                ExprKind::Field(base, n) => match &base.kind {
+                    ExprKind::Upper(ty) => Some((ty.clone(), n.clone())),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some((ty, state)) = state {
+                if let Some(m) = self.machines.get(&ty) {
+                    if state != m.initial.0 && m.states.iter().any(|(n, _)| n == &state) {
+                        let events = m.trans.iter().filter(|t| t.to.0 == state).map(|t| format!("{}.{}", ty, t.event)).collect::<Vec<_>>();
+                        self.err(
+                            "E0507",
+                            e.span,
+                            format!("state forged: `{}.{}`; use event functions {}", ty, state, events.join(", ")),
+                            vec![Fix::suggested("use the machine event functions", vec![])],
+                        );
+                    }
+                }
+            }
+        }
         match &e.kind {
             ExprKind::Int(_) => Ty::Int,
             ExprKind::Str(_) => Ty::Text,
             ExprKind::Bool(_) => Ty::Bool,
             ExprKind::Unit => Ty::Unit,
             ExprKind::Var(n) => match Self::lookup(env, n) {
-                Some(t) => t,
+                Some(t) => {
+                    let index = env.iter().rposition(|(name, _)| name == n).unwrap();
+                    *self.reads.entry((n.clone(), index)).or_default() += 1;
+                    t
+                }
                 None => {
                     let hint = if self.fns.contains_key(n) { " (functions are not values; call it)" } else { "" };
                     self.err("E0202", e.span, format!("unknown name `{}`{}", n, hint), self.unknown_name(n, e.span, env));
@@ -788,8 +831,12 @@ impl<'a> Checker<'a> {
                 want
             }
             ExprKind::Binary(op, l, r) => {
+                let previous = self.comparison_operand;
+                self.comparison_operand = matches!(op, BinOp::Eq | BinOp::Ne).then_some(l.span);
                 let lt = self.expr(l, env, cx);
+                self.comparison_operand = matches!(op, BinOp::Eq | BinOp::Ne).then_some(r.span);
                 let rt = self.expr(r, env, cx);
+                self.comparison_operand = previous;
                 use BinOp::*;
                 match op {
                     Add if lt == Ty::Text || rt == Ty::Text => {
@@ -839,6 +886,7 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Block(stmts, tail) => {
                 let mark = env.len();
+                let mut results = vec![];
                 for s in stmts {
                     match s {
                         Stmt::Let(n, ann, v, _) => {
@@ -853,14 +901,36 @@ impl<'a> Checker<'a> {
                                 }
                                 t = at;
                             }
+                            if matches!(t, Ty::Result(..)) {
+                                let key = (n.clone(), env.len());
+                                let before = self.reads.get(&key).copied().unwrap_or(0);
+                                results.push((key, before, v.span));
+                            }
                             env.push((n.clone(), t));
                         }
                         Stmt::Expr(x) => {
-                            self.expr(x, env, cx);
+                            if matches!(self.expr(x, env, cx), Ty::Result(..)) {
+                                self.err(
+                                    "E0211",
+                                    x.span,
+                                    "unused `Result`; handle success and failure",
+                                    vec![Fix::suggested("match the Result or propagate its error with `?`", vec![])],
+                                );
+                            }
                         }
                     }
                 }
                 let t = self.expr(tail, env, cx);
+                for (key, before, span) in results {
+                    if self.reads.get(&key).copied().unwrap_or(0) == before {
+                        self.err(
+                            "E0211",
+                            span,
+                            "unused `Result`; handle success and failure",
+                            vec![Fix::suggested("match the Result or propagate its error with `?`", vec![])],
+                        );
+                    }
+                }
                 env.truncate(mark);
                 t
             }

@@ -258,3 +258,22 @@ fn tools_are_ordinary_functions_inside_tato() {
     assert!(tato::run_tests(src, &items)[0].result.is_ok());
     assert!(tato::view::render(src, &items, false).contains("tool double(x: Int) -> Int  [pure]"));
 }
+
+#[test]
+fn view_marks_machine_state_tool_inputs_through_records() {
+    let src = r#"
+machine Order {
+    states New, Done
+    initial New
+    final Done
+    on finish: New -> Done
+}
+type Input = { state: Order }
+/// Inspect the order state.
+tool inspect(input: Input) -> Bool { true }
+"#;
+    let (items, diagnostics) = check_source(src);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let rendered = tato::view::render(src, &items.unwrap(), false);
+    assert!(rendered.contains("accepts machine state from tool input"));
+}

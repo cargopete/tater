@@ -165,9 +165,9 @@ fn main() {
     println!("{} planted, {} found, no false alarms", want.len(), got.len());
     pause(args.fast, 1200);
 
-    println!("\n{}", paint(BOLD, "$ tato fix big.tato"));
-    let f = tato(&["fix", path], Duration::from_secs(600));
+    println!("\n{}", paint(BOLD, "$ tato fix big.tato --grant net"));
+    let f = tato(&["fix", path, "--grant", "net"], Duration::from_secs(600));
     println!("  {} in {:.2} s", f.stdout.trim(), f.took.as_secs_f64());
-    println!("{}", paint(GREY, "  the missing effect has one right answer; the other two bugs need a decision, so they are left alone"));
+    println!("{}", paint(GREY, "  the network capability is explicitly granted; the other two bugs need a decision"));
     pause(args.fast, 1500);
 }

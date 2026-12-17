@@ -24,6 +24,24 @@ pub fn mermaid(m: &Machine) -> String {
     out
 }
 
+fn contains_machine(ty: &TypeExpr, items: &[Item], seen: &mut Vec<String>) -> bool {
+    if ty.args.iter().any(|arg| contains_machine(arg, items, seen)) {
+        return true;
+    }
+    if seen.contains(&ty.name) {
+        return false;
+    }
+    seen.push(ty.name.clone());
+    items.iter().any(|item| match item {
+        Item::Machine(m) => m.name == ty.name,
+        Item::Type(t) if t.name == ty.name => match &t.body {
+            TypeBody::Record(fields) => fields.iter().any(|p| contains_machine(&p.ty, items, seen)),
+            TypeBody::Sum(variants) => variants.iter().any(|v| v.fields.iter().any(|t| contains_machine(t, items, seen))),
+        },
+        _ => false,
+    })
+}
+
 pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
     let mut out = String::new();
     let mut tests = vec![];
@@ -57,6 +75,9 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 let ps: Vec<String> = f.params.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
                 let uses = if f.declared_effects().is_empty() { "pure".to_string() } else { format!("uses {{{}}}", f.declared_effects().join(", ")) };
                 out.push_str(&format!("{} {}({}) -> {}  [{}]\n", if f.tool { "tool" } else { "fn" }, f.name, ps.join(", "), f.ret, uses));
+                if f.tool && f.params.iter().any(|p| contains_machine(&p.ty, items, &mut vec![])) {
+                    out.push_str("  accepts machine state from tool input\n");
+                }
                 for r in &f.requires {
                     out.push_str(&format!("  requires {}\n", src_of(src, r)));
                 }

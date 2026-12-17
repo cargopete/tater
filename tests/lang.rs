@@ -114,7 +114,7 @@ fn undeclared_effect() {
     assert!(d[0].message.contains("`time.now`"));
     assert_eq!(d[0].fixes[0].edits[0].insert, ", time");
     assert_eq!(d[1].fixes[0].edits[0].insert, " uses {io}");
-    assert_eq!(d[1].fixes[0].applicability, Applicability::Safe);
+    assert_eq!(d[1].fixes[0].applicability, Applicability::Grant);
     assert_eq!(codes("fn f() -> Unit uses {} { io.print(1) }"), vec!["E0301"]);
     assert_eq!(codes("fn f() -> Unit uses {disk} { () }"), vec!["E0302"]);
 }
@@ -123,8 +123,9 @@ fn undeclared_effect() {
 fn effects_are_checked_transitively_through_signatures() {
     let src = golden("effect_chain.tato");
     assert_eq!(codes(&src), vec!["E0301"]);
-    let (fixed, n) = fix_source(&src);
-    assert_eq!(n, 2, "fix walks the chain: relay first, then top");
+    assert_eq!(fix_source(&src).1, 0);
+    let (fixed, applied) = tato::fix::fix_granted(&src, Applicability::Safe, &["net"]);
+    assert_eq!(applied.len(), 1, "one grant fixes relay and its caller together");
     assert!(fixed.contains("fn top(n: Int) -> Result<Unit, Text> uses {net}"));
     assert!(codes(&fixed).is_empty());
 }
@@ -317,7 +318,7 @@ fn golden_json_snapshots() {
 #[test]
 fn golden_matches_spec_sample() {
     let want = concat!(
-        r#"{"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tato","span":{"start":{"line":28,"col":3,"byte":730},"end":{"line":28,"col":33,"byte":760}},"notes":[{"message":"`charge` declares `uses {net}` here","span":{"start":{"line":23,"col":48,"byte":583},"end":{"line":23,"col":58,"byte":593}}}],"fixes":[{"title":"declare the effect on `checkout`","applicability":"safe","edits":[{"span":{"start":{"line":27,"col":72,"byte":725},"end":{"line":27,"col":72,"byte":725}},"insert":" uses {net}"}]}],"explain":"tato explain E0301"}"#,
+        r#"{"code":"E0301","severity":"error","slug":"effect-not-declared","message":"fn `checkout` calls `charge`, which uses `net`, but `checkout` declares no effects","file":"shop.tato","span":{"start":{"line":28,"col":3,"byte":730},"end":{"line":28,"col":33,"byte":760}},"notes":[{"message":"`charge` declares `uses {net}` here","span":{"start":{"line":23,"col":48,"byte":583},"end":{"line":23,"col":58,"byte":593}}}],"fixes":[{"title":"declare the effect on `checkout`","applicability":"grant","edits":[{"span":{"start":{"line":27,"col":72,"byte":725},"end":{"line":27,"col":72,"byte":725}},"insert":" uses {net}"}],"effects":["net"]}],"explain":"tato explain E0301"}"#,
         "\n",
         r#"{"summary":{"errors":1,"warnings":0,"ok":false}}"#,
         "\n"
@@ -346,7 +347,7 @@ fn fix_round_trip_for_every_safe_fix() {
         // idempotent
         assert_eq!(fix_source(&fixed), (fixed.clone(), 0));
     }
-    assert!(n_cases >= 3, "expected several golden cases with safe fixes");
+    assert!(n_cases >= 1, "expected golden cases with safe fixes");
 }
 
 #[test]
@@ -389,4 +390,26 @@ fn glob_matching() {
     assert!(glob_match("a?c", "abc"));
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
+}
+
+#[test]
+fn clean_check_closes_state_result_and_rule_holes() {
+    assert_eq!(codes(&golden("forged_state.tato")), vec!["E0507", "E0211"]);
+    assert_eq!(codes(&golden("empty_rule.tato")), vec!["E0603"]);
+    assert_eq!(codes("fn f() -> Unit { Ok(1); () }"), vec!["E0211"]);
+    assert_eq!(codes("fn f() -> Unit { let r = Ok(1); let r = 2; assert(r == 2); () }"), vec!["E0211"]);
+    assert!(codes("fn f() -> Bool { let r = Ok(1); is_ok(r) }").is_empty());
+}
+
+#[test]
+fn states_are_only_constructed_at_authorised_sites() {
+    let machine = "machine State { states Start, End initial Start final End on finish: Start -> End }";
+    for body in ["End", "State.End", "End()", "State.End()", "if true { End } else { Start }"] {
+        assert_eq!(codes(&format!("{machine} fn forge() -> State {{ {body} }}")), vec!["E0507"], "{body}");
+    }
+    for body in ["s == End", "State.End != s", "s == Start"] {
+        assert!(codes(&format!("{machine} fn inspect(s: State) -> Bool {{ {body} }}")).is_empty(), "{body}");
+    }
+    assert!(codes(&format!("{machine} test \"states\" {{ let s = End; assert(s == State.End) }}")).is_empty());
+    assert_eq!(codes(&format!("{machine} fn nested(s: State) -> Bool {{ s == (if true {{ End }} else {{ Start }}) }}")), vec!["E0507"]);
 }

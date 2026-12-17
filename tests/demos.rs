@@ -87,7 +87,7 @@ fn needle_finds_every_bug_wherever_it_is() {
         let (code, out, err) = demo("needle", &["--fast", "--lines", "20000", "--seed", seed], None);
         assert_eq!(code, 0, "seed {}:\n{}{}", seed, out, err);
         assert!(out.contains("3 planted, 3 found, no false alarms"), "{}", out);
-        assert!(out.contains("applied 1 safe edit(s)"), "{}", out);
+        assert!(out.contains("applied 1 edit(s)"), "{}", out);
     }
 }
 

@@ -25,6 +25,8 @@ impl Span {
 pub enum Applicability {
     Safe,
     Suggested,
+    Grant,
+    Review,
 }
 
 impl Applicability {
@@ -32,6 +34,8 @@ impl Applicability {
         match self {
             Applicability::Safe => "safe",
             Applicability::Suggested => "suggested",
+            Applicability::Grant => "grant",
+            Applicability::Review => "review",
         }
     }
 }
@@ -60,6 +64,7 @@ pub struct Fix {
     pub title: String,
     pub applicability: Applicability,
     pub edits: Vec<Edit>,
+    pub effects: Vec<String>,
     /// Throws something away just to get past the error, so it is only offered when nothing else works.
     pub blunt: bool,
 }
@@ -67,7 +72,7 @@ pub struct Fix {
 impl Fix {
     /// For a fix that has only one sensible reading.
     pub fn safe(title: impl Into<String>, edits: Vec<Edit>) -> Fix {
-        Fix { title: title.into(), applicability: Applicability::Safe, edits: without_overlaps(edits), blunt: false }
+        Fix { title: title.into(), applicability: Applicability::Safe, edits: without_overlaps(edits), blunt: false, effects: vec![] }
     }
     /// For a best guess, or a hole (`todo()`) that someone has to fill.
     pub fn suggested(title: impl Into<String>, edits: Vec<Edit>) -> Fix {
@@ -202,6 +207,7 @@ pub struct JFix {
     pub title: String,
     pub applicability: &'static str,
     pub edits: Vec<JEdit>,
+    pub effects: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -240,7 +246,12 @@ pub fn to_json(d: &Diag, file: &str, lm: &LineMap) -> JDiag {
         fixes: d
             .fixes
             .iter()
-            .map(|f| JFix { title: f.title.clone(), applicability: f.applicability.as_str(), edits: f.edits.iter().map(|e| lm.jedit(e)).collect() })
+            .map(|f| JFix {
+                title: f.title.clone(),
+                applicability: f.applicability.as_str(),
+                effects: f.effects.clone(),
+                edits: f.edits.iter().map(|e| lm.jedit(e)).collect(),
+            })
             .collect(),
         explain: format!("tato explain {}", d.code),
     }

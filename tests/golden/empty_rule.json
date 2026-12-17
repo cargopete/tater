@@ -1,0 +1,2 @@
+{"code":"E0603","severity":"error","slug":"empty-rule","message":"rule \"pricing pure\" matches no function","file":"empty_rule.tato","span":{"start":{"line":1,"col":1,"byte":0},"end":{"line":1,"col":52,"byte":51}},"notes":[],"fixes":[{"title":"update the glob to match the intended functions","applicability":"suggested","edits":[],"effects":[]}],"explain":"tato explain E0603"}
+{"summary":{"errors":1,"warnings":0,"ok":false}}

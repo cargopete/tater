@@ -1,0 +1,11 @@
+machine Order {
+  states Open, Cancelled, Shipped
+  initial Open
+  final Cancelled, Shipped
+  on cancel: Open -> Cancelled
+  on ship: Open -> Shipped
+  never Cancelled ~> Shipped
+}
+fn forge(state: Order) -> Order { Order.Shipped }
+fn charge(cents: Int) -> Result<Int, Text> { Err("declined") }
+fn pay(cents: Int) -> Unit { let ignored = charge(cents); () }
