@@ -184,3 +184,112 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+const SNAP: &str = r#"type Item = { name: Text, qty: Int }
+type Shape = Circle(Int) | Square(Int)
+
+fn mk(n: Int) -> Item { Item { name: "a\"b", qty: n } }
+
+test "snaps" {
+  assert(1 == 1);
+  snapshot(mk(2));
+  snapshot(mk(3), Item { name: "x", qty: 3 });
+  snapshot([Circle(1), Square(2)]);
+  snapshot(Some(Circle(4)))
+}
+"#;
+
+fn snap_file(name: &str, body: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("tato-test-{}-{}", std::process::id(), name));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("snap.tato");
+    std::fs::write(&p, body).unwrap();
+    p
+}
+
+fn tato_env(args: &[&str], ci: bool) -> (i32, String, String) {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_tato"));
+    c.args(args).current_dir(root()).env_remove("CI");
+    if ci {
+        c.env("CI", "true");
+    }
+    let o = c.output().unwrap();
+    (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into(), String::from_utf8_lossy(&o.stderr).into())
+}
+
+#[test]
+fn snapshot_without_value_or_mismatch_fails_with_a_diff() {
+    let p = snap_file("snapfail", SNAP);
+    let (c, out, _) = tato_env(&["test", p.to_str().unwrap()], false);
+    assert_eq!(c, 1);
+    assert!(out.contains("snapshot has no expected value yet"), "{}", out);
+    let body = SNAP
+        .replace("  snapshot(mk(2));\n", "")
+        .replace("  snapshot([Circle(1), Square(2)]);\n", "")
+        .replace("  snapshot(Some(Circle(4)))\n", "  assert(true)\n");
+    let p = snap_file("snapdiff", &body);
+    let (c, out, _) = tato_env(&["test", p.to_str().unwrap()], false);
+    assert_eq!(c, 1);
+    assert!(out.contains("snapshot mismatch (- expected, + actual)"), "{}", out);
+    assert!(out.contains("-  name: \"x\",\n+  name: \"a\\\"b\","), "{}", out);
+    assert!(out.contains("   qty: 3"), "{}", out);
+}
+
+#[test]
+fn update_writes_snapshots_only_and_the_file_still_checks() {
+    let p = snap_file("snapupdate", SNAP);
+    let path = p.to_str().unwrap();
+    let (c, out, _) = tato_env(&["test", path, "--update"], false);
+    assert_eq!(c, 0, "{}", out);
+    assert!(out.contains("- Item { name: \"x\", qty: 3 }\n+ Item { name: \"a\\\"b\", qty: 3 }"), "{}", out);
+    assert!(out.contains("- (none)\n+ [Circle(1), Square(2)]"), "{}", out);
+    let new = std::fs::read_to_string(&p).unwrap();
+    for want in [
+        "assert(1 == 1);",
+        "snapshot(mk(2), Item { name: \"a\\\"b\", qty: 2 });",
+        "snapshot(mk(3), Item { name: \"a\\\"b\", qty: 3 });",
+        "snapshot([Circle(1), Square(2)], [Circle(1), Square(2)]);",
+        "snapshot(Some(Circle(4)), Some(Circle(4)))\n",
+    ] {
+        assert!(new.contains(want), "{}", new);
+    }
+    // an ordinary assertion from now on
+    let (c, _, _) = tato_env(&["check", path], false);
+    assert_eq!(c, 0);
+    let (c, out, _) = tato_env(&["test", path], false);
+    assert_eq!(c, 0, "{}", out);
+    // and a second --update changes nothing
+    tato_env(&["test", path, "--update"], false);
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), new);
+}
+
+#[test]
+fn update_never_touches_an_assert() {
+    let body = "test \"t\" {\n  snapshot(1 + 1);\n  assert(1 == 2)\n}\n";
+    let p = snap_file("snapassert", body);
+    let (c, _, _) = tato_env(&["test", p.to_str().unwrap(), "--update"], false);
+    assert_eq!(c, 1);
+    let new = std::fs::read_to_string(&p).unwrap();
+    assert_eq!(new, "test \"t\" {\n  snapshot(1 + 1, 2);\n  assert(1 == 2)\n}\n");
+}
+
+#[test]
+fn update_long_values_are_written_over_several_lines() {
+    let body = "fn big() -> List<Int> { [1000000, 2000000, 3000000, 4000000, 5000000, 6000000, 7000000, 8000000, 9000000, 10000000] }\ntest \"t\" {\n  snapshot(big())\n}\n";
+    let p = snap_file("snaplong", body);
+    let path = p.to_str().unwrap();
+    let (c, out, _) = tato_env(&["test", path, "--update"], false);
+    assert_eq!(c, 0, "{}", out);
+    assert!(std::fs::read_to_string(&p).unwrap().contains("snapshot(big(), [\n    1000000,\n"));
+    assert_eq!(tato_env(&["test", path], false).0, 0);
+}
+
+#[test]
+fn update_refuses_to_run_in_ci() {
+    let p = snap_file("snapci", SNAP);
+    let (c, out, err) = tato_env(&["test", p.to_str().unwrap(), "--update"], true);
+    assert_eq!(c, 2);
+    assert!(out.is_empty());
+    assert!(err.contains("CI"));
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), SNAP);
+}

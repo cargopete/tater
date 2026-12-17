@@ -82,7 +82,83 @@ pub struct Interp<'a> {
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
+    /// `tato test --update`: a snapshot that does not match is recorded in `snapshots` instead of failing.
+    pub update: bool,
+    pub snapshots: Vec<SnapshotEdit>,
     depth: usize,
+}
+
+/// One rewrite of a `snapshot(x, expected)` call that `--update` wants to make.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SnapshotEdit {
+    /// The byte range of `src` to replace; empty when the call had no expected value yet.
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+    /// Source of the old expected value, if there was one.
+    pub old: Option<String>,
+    /// The new value, as a literal.
+    pub new: String,
+    /// Where the `snapshot` call starts.
+    pub at: usize,
+}
+
+/// A value in tato's own literal syntax, or `None` when it has none (text with a control character other than \n and \t).
+/// Compound values that fit on one line within `max` columns (counting `indent`) are written on one line.
+pub fn literal(v: &Value, indent: usize, max: usize) -> Option<String> {
+    let one = one_line(v)?;
+    let compound =
+        matches!(v, Value::Record(_, f) if !f.is_empty()) || matches!(v, Value::List(l) if !l.is_empty()) || matches!(v, Value::Variant(_, a) if !a.is_empty());
+    if !compound || indent + one.len() <= max {
+        return Some(one);
+    }
+    let (pad, inner) = (" ".repeat(indent), indent + 2);
+    let items = |xs: Vec<String>| xs.iter().map(|x| format!("{}{}", " ".repeat(inner), x)).collect::<Vec<_>>().join(",\n");
+    Some(match v {
+        Value::Record(n, fs) => {
+            let parts = fs.iter().map(|(k, x)| Some(format!("{}: {}", k, literal(x, inner + k.len() + 2, max)?))).collect::<Option<Vec<_>>>()?;
+            format!("{} {{\n{}\n{}}}", n, items(parts), pad)
+        }
+        Value::Variant(n, args) => {
+            let parts = args.iter().map(|x| literal(x, inner, max)).collect::<Option<Vec<_>>>()?;
+            format!("{}(\n{}\n{})", n, items(parts), pad)
+        }
+        Value::List(xs) => {
+            let parts = xs.iter().map(|x| literal(x, inner, max)).collect::<Option<Vec<_>>>()?;
+            format!("[\n{}\n{}]", items(parts), pad)
+        }
+        _ => unreachable!(),
+    })
+}
+
+fn one_line(v: &Value) -> Option<String> {
+    let all = |xs: &[Value]| xs.iter().map(one_line).collect::<Option<Vec<_>>>().map(|p| p.join(", "));
+    Some(match v {
+        Value::Int(i) => i.to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Unit => "()".into(),
+        Value::Text(s) => {
+            let mut out = String::from("\"");
+            for c in s.chars() {
+                match c {
+                    '\n' => out.push_str("\\n"),
+                    '\t' => out.push_str("\\t"),
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    c if c.is_control() => return None,
+                    c => out.push(c),
+                }
+            }
+            out + "\""
+        }
+        Value::Record(n, fs) => {
+            let parts = fs.iter().map(|(k, x)| Some(format!("{}: {}", k, one_line(x)?))).collect::<Option<Vec<_>>>()?;
+            format!("{} {{ {} }}", n, parts.join(", "))
+        }
+        Value::Variant(n, a) if a.is_empty() => n.clone(),
+        Value::Variant(n, a) => format!("{}({})", n, all(a)?),
+        Value::List(xs) => format!("[{}]", all(xs)?),
+    })
 }
 
 /// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
@@ -113,7 +189,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, update: false, snapshots: vec![], depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -354,6 +430,7 @@ impl<'a> Interp<'a> {
                     }
                     Ok(Value::Unit)
                 }
+                "snapshot" => self.snapshot(e, args, &vals),
                 "is_err" => Ok(Value::Bool(matches!(&vals[0], Value::Variant(n, _) if n == "Err"))),
                 "is_ok" => Ok(Value::Bool(matches!(&vals[0], Value::Variant(n, _) if n == "Ok"))),
                 "todo" => Err(fail("E0406", e.span, "reached `todo()`")),
@@ -381,6 +458,41 @@ impl<'a> Interp<'a> {
             },
             _ => Err(fail("E0406", e.span, "not callable")),
         }
+    }
+
+    /// `snapshot(x)` or `snapshot(x, expected)`: an assertion whose expected value `tato test --update` writes.
+    fn snapshot(&mut self, e: &Expr, args: &[Expr], vals: &[Value]) -> R {
+        if vals.len() == 2 && vals[0] == vals[1] {
+            return Ok(Value::Unit);
+        }
+        let line_start = self.src[..e.span.start].rfind('\n').map_or(0, |i| i + 1);
+        let indent = self.src[line_start..e.span.start].chars().take_while(|c| *c == ' ').count();
+        let Some(new) = literal(&vals[0], indent, 80) else {
+            return Err(fail("E0405", e.span, "snapshot value has no literal form (text with a control character other than \\n and \\t)"));
+        };
+        if self.update {
+            let (start, end, text, old) = match args.get(1) {
+                Some(x) => (x.span.start, x.span.end, new.clone(), Some(self.text(x.span).to_string())),
+                None => (args[0].span.end, args[0].span.end, format!(", {}", new), None),
+            };
+            let edit = SnapshotEdit { start, end, text, old, new, at: e.span.start };
+            if !self.snapshots.contains(&edit) {
+                self.snapshots.push(edit);
+            }
+            return Ok(Value::Unit);
+        }
+        let Some(want) = vals.get(1) else {
+            return Err(fail(
+                "E0405",
+                e.span,
+                format!(
+                    "snapshot has no expected value yet; `tato test --update` writes it into the source\nactual:\n{}",
+                    literal(&vals[0], 0, 0).unwrap_or(new)
+                ),
+            ));
+        };
+        let (a, b) = (literal(want, 0, 0).unwrap_or_else(|| want.debug()), literal(&vals[0], 0, 0).unwrap_or_else(|| vals[0].debug()));
+        Err(fail("E0405", e.span, format!("snapshot mismatch (- expected, + actual)\n{}", crate::diff_lines(&a, &b))))
     }
 
     fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {

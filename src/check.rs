@@ -16,7 +16,7 @@ const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.ge
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
-    ["assert", "is_err", "is_ok", "todo"].contains(&name) || HOST_NS.contains(&name)
+    ["assert", "snapshot", "is_err", "is_ok", "todo"].contains(&name) || HOST_NS.contains(&name)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -931,6 +931,11 @@ impl<'a> Checker<'a> {
             ExprKind::Var(n) if Self::lookup(env, n).is_none() => match n.as_str() {
                 "assert" => {
                     self.args(e, callee, n, args, &[Ty::Bool], &[], env, cx);
+                    Ty::Unit
+                }
+                "snapshot" => {
+                    let want = if args.len() == 1 { vec![Ty::Unknown] } else { vec![Ty::Unknown; 2] };
+                    self.args(e, callee, n, args, &want, &[], env, cx);
                     Ty::Unit
                 }
                 "is_err" | "is_ok" => {

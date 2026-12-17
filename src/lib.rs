@@ -45,10 +45,8 @@ pub fn fix_source(src: &str) -> (String, usize) {
     (out, log.iter().map(|a| a.edits).sum())
 }
 
-/// Minimal line diff (LCS) for `tato fix --dry-run`.
-pub fn line_diff(file: &str, a: &str, b: &str) -> String {
-    let x: Vec<&str> = a.lines().collect();
-    let y: Vec<&str> = b.lines().collect();
+/// One step of a line diff: `' '` kept, `'-'` only in `a`, `'+'` only in `b`; with the line and its number in its own text.
+fn diff_ops<'a>(x: &[&'a str], y: &[&'a str], del_first: bool) -> Vec<(char, &'a str, usize)> {
     let (n, m) = (x.len(), y.len());
     let mut l = vec![vec![0usize; m + 1]; n + 1];
     for i in (0..n).rev() {
@@ -56,21 +54,59 @@ pub fn line_diff(file: &str, a: &str, b: &str) -> String {
             l[i][j] = if x[i] == y[j] { l[i + 1][j + 1] + 1 } else { l[i + 1][j].max(l[i][j + 1]) };
         }
     }
-    let mut out = format!("--- {}\n+++ {} (fixed)\n", file, file);
+    let mut out = vec![];
     let (mut i, mut j) = (0, 0);
     while i < n || j < m {
         if i < n && j < m && x[i] == y[j] {
+            out.push((' ', x[i], i + 1));
             i += 1;
             j += 1;
-        } else if j < m && (i == n || l[i][j + 1] >= l[i + 1][j]) {
-            out.push_str(&format!("@@ line {} @@\n+{}\n", j + 1, y[j]));
+        } else if j < m && (i == n || if del_first { l[i][j + 1] > l[i + 1][j] } else { l[i][j + 1] >= l[i + 1][j] }) {
+            out.push(('+', y[j], j + 1));
             j += 1;
         } else {
-            out.push_str(&format!("@@ line {} @@\n-{}\n", i + 1, x[i]));
+            out.push(('-', x[i], i + 1));
             i += 1;
         }
     }
     out
+}
+
+/// Minimal line diff (LCS) for `tato fix --dry-run`.
+pub fn line_diff(file: &str, a: &str, b: &str) -> String {
+    let (x, y): (Vec<&str>, Vec<&str>) = (a.lines().collect(), b.lines().collect());
+    let mut out = format!("--- {}\n+++ {} (fixed)\n", file, file);
+    for (op, line, n) in diff_ops(&x, &y, false) {
+        if op != ' ' {
+            out.push_str(&format!("@@ line {} @@\n{}{}\n", n, op, line));
+        }
+    }
+    out
+}
+
+/// Every line of both, prefixed `-` (only in `a`), `+` (only in `b`) or a space (in both); no trailing newline.
+pub fn diff_lines(a: &str, b: &str) -> String {
+    let (x, y): (Vec<&str>, Vec<&str>) = (a.lines().collect(), b.lines().collect());
+    diff_ops(&x, &y, true).iter().map(|(op, line, _)| format!("{}{}", op, line)).collect::<Vec<_>>().join("\n")
+}
+
+/// Applies `--update`'s edits. Fails if one snapshot call would be given two different values.
+pub fn apply_snapshots(src: &str, edits: &[interp::SnapshotEdit]) -> Result<String, String> {
+    let mut sorted: Vec<&interp::SnapshotEdit> = edits.iter().collect();
+    sorted.sort_by_key(|e| (e.start, e.end));
+    if let Some(w) = sorted.windows(2).find(|w| w[0].start == w[1].start && w[0].end == w[1].end) {
+        let lm = diag::LineMap::new(src);
+        let (line, _) = lm.line_col(w[0].at);
+        return Err(format!(
+            "the snapshot at line {} would get two different values ({} and {}); it is reached with different arguments",
+            line, w[0].new, w[1].new
+        ));
+    }
+    let mut out = src.to_string();
+    for e in sorted.iter().rev() {
+        out.replace_range(e.start..e.end, &e.text);
+    }
+    Ok(out)
 }
 
 pub struct TestOutcome {
@@ -85,15 +121,26 @@ pub fn run_tests(src: &str, items: &[ast::Item]) -> Vec<TestOutcome> {
 
 /// As `run_tests`, with compiled functions for the interpreter to use.
 pub fn run_tests_with(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>) -> Vec<TestOutcome> {
-    let mut out = vec![];
+    run_tests_update(src, items, native, false).0
+}
+
+/// As `run_tests_with`. With `update`, a `snapshot` that does not match passes, and the rewrite that would fix it is returned.
+pub fn run_tests_update(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>, update: bool) -> (Vec<TestOutcome>, Vec<interp::SnapshotEdit>) {
+    let (mut out, mut edits) = (vec![], vec![]);
     for it in items {
         if let ast::Item::Test(t) = it {
             let mut i = interp::Interp::new(src, items);
             i.native = native;
+            i.update = update;
             out.push(TestOutcome { name: t.name.clone(), result: i.run_test(t) });
+            for e in i.snapshots {
+                if !edits.contains(&e) {
+                    edits.push(e);
+                }
+            }
         }
     }
-    out
+    (out, edits)
 }
 
 /// `tools/list`-shaped descriptors for every `tool` in a checked program.

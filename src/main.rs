@@ -12,6 +12,7 @@ usage:
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
+      [--update]                 write the actual value into each `snapshot(x)` call, printing old and new; exit 2 if CI is set
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
@@ -84,6 +85,10 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         };
+    }
+    if *cmd == "test" && has("--update") && std::env::var_os("CI").is_some_and(|v| !v.is_empty()) {
+        eprintln!("`tato test --update` rewrites the source, so it refuses to run when CI is set; run it on your machine and review the diff");
+        return ExitCode::from(2);
     }
     let mcp = *cmd == "mcp";
     let arg = match (mcp, pos.as_slice()) {
@@ -252,7 +257,8 @@ fn main() -> ExitCode {
         "test" => {
             let items = items.unwrap();
             let native = if has("--jit") { compile(&src, &items) } else { None };
-            let results = tato::run_tests_with(&src, &items, native.as_deref());
+            let update = has("--update");
+            let (results, edits) = tato::run_tests_update(&src, &items, native.as_deref(), update);
             let lm = LineMap::new(&src);
             let failed = results.iter().filter(|r| r.result.is_err()).count();
             let passed = results.len() - failed;
@@ -271,6 +277,38 @@ fn main() -> ExitCode {
                             println!("{}", render_human(d, &file, &src));
                         }
                     }
+                }
+            }
+            if !edits.is_empty() {
+                let new = match tato::apply_snapshots(&src, &edits) {
+                    Ok(n) if tato::check_source(&n).1.is_empty() => n,
+                    Ok(_) => {
+                        eprintln!("the updated snapshots do not check, so {} was not written", file);
+                        return ExitCode::from(1);
+                    }
+                    Err(e) => {
+                        eprintln!("{}: {}; {} was not written", file, e, file);
+                        return ExitCode::from(1);
+                    }
+                };
+                for e in &edits {
+                    let (line, col) = lm.line_col(e.at);
+                    if json {
+                        println!("{}", serde_json::json!({"snapshot": {"file": file, "line": line, "column": col, "old": e.old, "new": e.new}}));
+                    } else {
+                        println!(
+                            "updated snapshot at {}:{}:{}\n- {}\n+ {}",
+                            file,
+                            line,
+                            col,
+                            e.old.as_deref().unwrap_or("(none)").replace('\n', "\n  "),
+                            e.new.replace('\n', "\n  ")
+                        );
+                    }
+                }
+                if let Err(e) = std::fs::write(path, new) {
+                    eprintln!("cannot write {}: {}", arg, e);
+                    return ExitCode::from(2);
                 }
             }
             if json {
