@@ -18,6 +18,8 @@ pub mod schema;
 #[cfg(feature = "tots")]
 pub mod tots;
 pub mod view;
+#[cfg(feature = "wasm")]
+pub mod wasm;
 
 use diag::{Applicability, Diag};
 

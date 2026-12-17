@@ -6,8 +6,8 @@
 //! same diagnostics.
 
 mod codegen;
-mod ir;
-mod lower;
+pub(crate) mod ir;
+pub(crate) mod lower;
 
 use crate::ast::Item;
 use crate::diag::{Diag, Span};

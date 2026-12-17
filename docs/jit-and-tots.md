@@ -169,3 +169,25 @@ Tokio is there as a yardstick, not a rival: its tasks can wait anywhere, and do 
 2. `tot`, `spawn` and `await` (#10), compiled to states on this runtime.
 3. Timers and I/O that arrive as messages, so that a tot can wait for a model.
 4. Miri in CI, and a loom model of the mailbox and of falling asleep.
+
+## Pure Wasm sandbox
+
+With `--features wasm`, `tato::wasm::compile(source, entry)` checks the source and
+emits a core Wasm module for one scalar entry and its reachable callees. The
+module exports the entry with i64 parameters and an i64 result. Booleans are
+0 or 1, payload-free enums use declaration-order tags, and Unit is 0.
+
+This first slice has no host imports, WASI, or linear memory. It cannot access
+files, tools or the network. Unsupported entries fail compilation rather than
+falling back to the interpreter. Component interfaces and effectful host imports
+remain future work. Arithmetic overflow, failed contracts and assertions trap;
+Wasm traps do not yet carry the interpreter's source diagnostics. Hosts should
+configure fuel or epoch interruption when executing untrusted code.
+
+Run the three-engine and isolation tests with `cargo test --features wasm --test
+wasm`. The ignored `instantiation_measurement` test reports Store plus instance
+creation time and module size under wasmtime. Its linear-memory figure excludes
+runtime allocations and is not a process-memory measurement. Run it with
+`cargo test --release --features wasm --test wasm instantiation_measurement --
+--ignored --nocapture`. There is no measured latency target yet; the native
+1 µs spawn target is only a reference.
