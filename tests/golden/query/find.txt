@@ -1,0 +1,2 @@
+83:4 fn max(Int, Int) -> Int
+87:4 fn min(Int, Int) -> Int

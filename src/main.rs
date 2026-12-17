@@ -14,6 +14,8 @@ usage:
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
+  tato query <file> <query> [argument] [--all] [--json] [--max-lines N]
+                                 outline, def, refs, callers, type-at, find
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file>                apply every `safe` fix in place, until none is left
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
@@ -30,6 +32,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("query") {
+        return query(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -340,4 +345,50 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+fn query(args: &[String]) -> ExitCode {
+    match query_output(args) {
+        Ok(output) => {
+            print!("{}", output);
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{}", error);
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn query_output(args: &[String]) -> Result<String, String> {
+    let mut pos = Vec::new();
+    let (mut all, mut json, mut max_lines) = (false, false, usize::MAX);
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--all" => all = true,
+            "--json" => json = true,
+            "--max-lines" => {
+                max_lines = args.next().and_then(|n| n.parse().ok()).filter(|n| *n > 0).ok_or("--max-lines requires a positive integer")?;
+            }
+            flag if flag.starts_with("--") => return Err(format!("unknown query option `{}`", flag)),
+            _ => pos.push(arg.as_str()),
+        }
+    }
+    let [file, operation, rest @ ..] = pos.as_slice() else {
+        return Err("usage: tato query <file> <query> [argument] [--all] [--json] [--max-lines N]".into());
+    };
+    let needs_argument = match *operation {
+        "outline" => false,
+        "def" | "refs" | "callers" | "type-at" | "find" => true,
+        _ => return Err(format!("unknown query `{}`", operation)),
+    };
+    if rest.len() != usize::from(needs_argument) {
+        return Err(format!("query `{}` takes {} argument(s)", operation, usize::from(needs_argument)));
+    }
+    if all && *operation != "callers" {
+        return Err("--all is only valid for callers".into());
+    }
+    let src = std::fs::read_to_string(file).map_err(|e| format!("cannot read {}: {}", file, e))?;
+    tato::query::run(&src, operation, rest.first().copied(), all, json, max_lines)
 }

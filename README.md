@@ -153,6 +153,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
+| `tato query <file> <query> [argument] [--all] [--json] [--max-lines N]` | Compiler queries: outline, definition, references, callers, expression type and signature search |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
@@ -402,3 +403,22 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+### Compiler queries
+
+Each query runs once, without a server:
+
+```sh
+tato query examples/raft/raft.tato outline
+tato query examples/raft/raft.tato def majority
+tato query examples/raft/raft.tato refs majority
+tato query examples/raft/raft.tato callers majority --all
+tato query examples/raft/raft.tato type-at 100:5
+tato query examples/raft/raft.tato find '(Int, Int) -> Int'
+```
+
+`callers` returns direct callers by default; `--all` follows callers transitively.
+`type-at` uses one-based lines and byte columns. `find` matches function signatures.
+`refs` reports resolved function calls and identifies uses inside tests. Add `--json` for machine-readable output, or
+`--max-lines N` to bound output at item boundaries, with an omitted-item count.
+Queries remain available when another function has a type error. Syntax errors must be fixed before querying. JSON contains `items` and an `omitted` count; its compact envelope occupies one line.
