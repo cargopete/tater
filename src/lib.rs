@@ -3,6 +3,7 @@
 pub mod ast;
 pub mod check;
 pub mod diag;
+pub mod docs;
 pub mod explain;
 pub mod fix;
 pub mod grammar;

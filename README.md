@@ -10,7 +10,7 @@ holds the code to what its signatures and machines say. Every mistake gets a sta
 applies the repairs that need no review. A human reads the *shape* of a program (types, effects,
 contracts, machines, rules) with `tato view` instead of reading bodies.
 
-```tato
+```tato skip
 /// Route a ticket to a lane. This tot may call a model and read orders, and nothing else.
 tot triage(t: Ticket) -> Lane uses {model, orders} {
   think "Which lane does this ticket belong in? {t.body}"
@@ -171,10 +171,10 @@ is missing, and the same for the runtime for tots that is being built next to it
 ## Language tour
 
 ```tato
-type Money = { cents: Int }                 // records
-type Event = Pay | Ship | Cancel            // sum types (variants may carry values: Circle(Int))
+type Money = { cents: Int }
+type Event = Pay | Ship | Cancel
 
-machine Order {                             // finite state machine = sum type + event fns
+machine Order {
   states Draft, Paid, Shipped, Cancelled
   initial Draft
   final Shipped, Cancelled
@@ -182,34 +182,42 @@ machine Order {                             // finite state machine = sum type +
   on ship: Paid -> Shipped
   on cancel: Draft -> Cancelled
   on cancel: Paid -> Cancelled
-  never Cancelled ~> Shipped                // path property, checked by BFS
+  never Cancelled ~> Shipped
 }
 
-rule "pricing stays pure": forbid effect net in "price_*"   // project rule, transitive
+rule "pricing stays pure": forbid effect net in "price_*"
 
-/// Total price for a line item.            // the only comment form: `///` above an item
+/// Total price for a line item.
 fn price_total(unit: Money, qty: Int) -> Money
-  requires qty > 0                          // contracts: Bool, effect-free, checked at runtime
-  ensures result.cents >= unit.cents        // `result` is the return value
+  requires qty > 0
+  ensures result.cents >= unit.cents
 { Money { cents: unit.cents * qty } }
 
-fn charge(amount: Money) -> Result<Unit, Text> uses {net} {   // effects in the signature
+fn charge(amount: Money) -> Result<Unit, Text> uses {net} {
   net.post("https://pay.example/charge", amount.cents)
 }
 
 fn checkout(order: Order, unit: Money, qty: Int) -> Result<Order, Text> uses {net} {
-  charge(price_total(unit, qty))?;          // `?` propagates Err
-  Order.pay(order)                          // generated: Order.pay(s: Order) -> Result<Order, Text>
+  charge(price_total(unit, qty))?;
+  Order.pay(order)
 }
 
 test "paid orders ship, cancelled orders do not" {
-  let paid = Order.pay(Order.Draft)?;       // in tests, an Err from `?` fails the test
+  let paid = Order.pay(Order.Draft)?;
   assert(Order.ship(paid) == Ok(Order.Shipped));
   assert(is_err(Order.ship(Order.Cancelled)))
 }
 ```
 
-(The `//` comments above are for this README only; tato itself rejects `//` with E0104.)
+Reading the tour: `Money` is a record and `Event` a sum type (variants may carry values: `Circle(Int)`).
+A `machine` is a finite state machine, a sum type plus generated event functions, and `never Cancelled ~> Shipped`
+is a path property checked by BFS. A `rule` is a project rule, checked transitively. A `///` line directly above an
+item is the only comment form. Contracts (`requires`, `ensures`) are effect-free Bools checked at runtime, and
+`result` is the return value. Effects go in the signature, `?` propagates `Err`, and in tests an `Err` from `?`
+fails the test.
+
+This tour is run by `tato test README.md`: every ```` ```tato ```` block in a Markdown file is its own program.
+Mark a block `tato skip` to leave it alone, or `tato E0104` to say it demonstrates that error and must produce it.
 
 **Types.** `Int` (i64, overflow is a runtime error), `Bool`, `Text`, `Unit`, records,
 sum types, machines, and built-in `Option<T>`, `Result<T, E>`, `List<T>`. No `any`, no
@@ -260,7 +268,7 @@ offending path printed (E0505), and unknown states (E0506).
 **Tools** are functions declared with `tool` instead of `fn`. Inside tato they are ordinary
 functions; they are also exported across a JSON boundary, with a schema derived from their types.
 
-```tato
+```tato skip
 /// Look up an order by id. Read-only.
 tool lookup_order(id: Int) -> Result<Order, Text> requires id > 0 { ... }
 ```

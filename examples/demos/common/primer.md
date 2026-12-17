@@ -1,6 +1,6 @@
 ## Language tour
 
-```tato
+```tato skip
 type Money = { cents: Int }                 // records
 type Event = Pay | Ship | Cancel            // sum types (variants may carry values: Circle(Int))
 
