@@ -101,7 +101,7 @@ fn a_client_can_initialize_list_and_call() {
     let schema: Json = serde_json::from_slice(&tato(&["schema", ORDERS]).output().unwrap().stdout).unwrap();
     assert_eq!(list["result"]["tools"], schema["tools"]);
     assert_eq!(list["result"]["tools"][0]["name"], "lookup_order");
-    assert_eq!(list["result"]["tools"][0]["inputSchema"]["properties"]["id"], json!({"type": "integer"}));
+    assert_eq!(list["result"]["tools"][0]["inputSchema"]["properties"]["id"], json!({"type": "integer", "exclusiveMinimum": 0}));
 
     let result = s.call("lookup_order", json!({"id": 1001}));
     let cli: Json = serde_json::from_slice(&tato(&["call", ORDERS, "lookup_order", r#"{"id": 1001}"#]).output().unwrap().stdout).unwrap();

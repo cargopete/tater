@@ -11,6 +11,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "exclusiveMinimum": 0,
             "type": "integer"
           }
         },
@@ -177,6 +178,7 @@
             "$ref": "#/$defs/Order"
           },
           "unit_cents": {
+            "minimum": 0,
             "type": "integer"
           }
         },
@@ -212,6 +214,7 @@
         "additionalProperties": false,
         "properties": {
           "note": {
+            "minLength": 1,
             "type": "string"
           },
           "order_id": {
