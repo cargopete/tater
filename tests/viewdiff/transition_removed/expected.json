@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "narrows",
+      "detail": "transition removed: cancel: Draft -> Cancelled",
+      "item": "machine Order"
+    }
+  ],
+  "widens": false
+}

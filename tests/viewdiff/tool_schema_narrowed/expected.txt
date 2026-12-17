@@ -1,0 +1,2 @@
+~ tool lookup: signature (id: Int, note: Option<Text>) -> Result<Int, Text> => (id: Int, note: Option<Text>, extra: Int) -> Result<Int, Text>  [neutral]
+~ tool lookup: input schema changed  [narrows]

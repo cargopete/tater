@@ -1,0 +1,17 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "widens",
+      "detail": "effect added: net",
+      "item": "fn quote"
+    },
+    {
+      "change": "changed",
+      "class": "widens",
+      "detail": "effect added: net",
+      "item": "fn report"
+    }
+  ],
+  "widens": true
+}

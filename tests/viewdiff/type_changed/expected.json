@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "neutral",
+      "detail": "added currency: Text",
+      "item": "type Money"
+    }
+  ],
+  "widens": false
+}

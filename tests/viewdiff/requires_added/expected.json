@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "narrows",
+      "detail": "requires added: qty < 100",
+      "item": "fn price_total"
+    }
+  ],
+  "widens": false
+}

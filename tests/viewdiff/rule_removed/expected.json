@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "removed",
+      "class": "widens",
+      "detail": "",
+      "item": "rule \"pricing stays pure\""
+    }
+  ],
+  "widens": true
+}

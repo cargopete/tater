@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "narrows",
+      "detail": "effect removed: io",
+      "item": "fn quote"
+    }
+  ],
+  "widens": false
+}

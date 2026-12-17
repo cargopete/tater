@@ -1,0 +1,1 @@
+- rule "pricing stays pure"  [widens]

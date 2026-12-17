@@ -1,0 +1,1 @@
+~ fn price_total: requires removed: qty > 0  [widens]

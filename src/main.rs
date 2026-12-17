@@ -14,6 +14,8 @@ usage:
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
+  tato view --diff <old> <new> [--json]
+                                 only what changed in the shape; exit 3 if anything widens
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file>                apply every `safe` fix in place, until none is left
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
@@ -23,7 +25,7 @@ usage:
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
-exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
+exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage, 3 `view --diff` found a change that widens";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -57,6 +59,9 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         };
+    }
+    if *cmd == "view" && has("--diff") {
+        return view_diff(&pos[1..], has("--json"));
     }
     if *cmd == "explain" {
         return match tato::explain::render(arg) {
@@ -340,4 +345,47 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+fn view_diff(files: &[&str], json: bool) -> ExitCode {
+    let [old, new] = files else {
+        eprintln!("usage: tato view --diff <old> <new> [--json]\n\n{}", USAGE);
+        return ExitCode::from(2);
+    };
+    let mut checked = vec![];
+    let mut bad = false;
+    for arg in [old, new] {
+        let src = match std::fs::read_to_string(arg) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("cannot read {}: {}", arg, e);
+                return ExitCode::from(2);
+            }
+        };
+        let file = std::path::Path::new(arg).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
+        let (items, diags) = tato::check_source(&src);
+        for d in &diags {
+            eprintln!("{}", render_human(d, &file, &src));
+        }
+        if !diags.is_empty() {
+            eprintln!("{} error(s) in {}", diags.len(), arg);
+            bad = true;
+        }
+        checked.push((src, items));
+    }
+    if bad {
+        return ExitCode::from(1);
+    }
+    let ((os, oi), (ns, ni)) = (&checked[0], &checked[1]);
+    let changes = tato::viewdiff::diff(os, oi.as_ref().unwrap(), ns, ni.as_ref().unwrap());
+    if json {
+        print!("{}", tato::viewdiff::render_json(&changes));
+    } else {
+        print!("{}", tato::viewdiff::render_text(&changes));
+    }
+    if tato::viewdiff::widens(&changes) {
+        ExitCode::from(3)
+    } else {
+        ExitCode::SUCCESS
+    }
 }

@@ -1,0 +1,17 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "widens",
+      "detail": "requires removed: qty > 0",
+      "item": "fn price_total"
+    },
+    {
+      "change": "changed",
+      "class": "narrows",
+      "detail": "requires added: qty >= 0",
+      "item": "fn price_total"
+    }
+  ],
+  "widens": true
+}

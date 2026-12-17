@@ -154,6 +154,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
+| `tato view --diff <old> <new> [--json]` | Only what changed in the shape (items, signatures, effects, contracts, machine transitions, `never` lines, rules, tests, tool schemas), each marked `widens`, `narrows` or `neutral`. Body-only edits print nothing |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
@@ -161,7 +162,9 @@ cargo test --all-features                             # the whole suite, with th
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
 
-Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
+Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage, `3` `tato view --diff` found a change that widens (see below).
+
+`tato view --diff` exits `3` when any change widens: an effect added to a function or tool, a `requires` or `ensures` removed or changed, a rule or `never` line removed, a machine transition added, a test removed, or a tool's input schema loosened. It exits `0` when the shape is unchanged or only narrows, `1` if either file has diagnostics. A CI job or a code-owner rule can key on `3`.
 
 `--jit` is a spike, and only there if you build with `--features jit`. It compiles functions over
 `Int`, `Bool` and payload-free enums, and interprets the rest; output and diagnostics are the same

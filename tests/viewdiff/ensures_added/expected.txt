@@ -1,0 +1,1 @@
+~ fn price_total: ensures added: result.cents >= 0  [narrows]

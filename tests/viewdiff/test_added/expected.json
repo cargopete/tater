@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "added",
+      "class": "neutral",
+      "detail": "",
+      "item": "test \"zero\""
+    }
+  ],
+  "widens": false
+}

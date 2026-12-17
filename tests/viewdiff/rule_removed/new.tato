@@ -1,0 +1,34 @@
+type Money = { cents: Int }
+
+machine Order {
+  states Draft, Paid, Shipped, Cancelled
+  initial Draft
+  final Shipped, Cancelled
+  on pay: Draft -> Paid
+  on ship: Paid -> Shipped
+  on cancel: Draft -> Cancelled
+  on cancel: Paid -> Cancelled
+  never Cancelled ~> Shipped
+}
+
+fn price_total(unit: Money, qty: Int) -> Money
+  requires qty > 0
+  ensures result.cents >= unit.cents
+{ Money { cents: unit.cents * qty } }
+
+fn quote(unit: Money, qty: Int) -> Int {
+  price_total(unit, qty).cents
+}
+
+/// Look an id up.
+tool lookup(id: Int, note: Option<Text>) -> Result<Int, Text> {
+  Ok(id)
+}
+
+test "totals" {
+  assert(price_total(Money { cents: 2 }, 3).cents == 6)
+}
+
+test "quotes" {
+  assert(quote(Money { cents: 2 }, 3) == 6)
+}

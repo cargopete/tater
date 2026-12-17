@@ -1,0 +1,1 @@
+~ fn price_total: ensures removed: result.cents >= unit.cents  [widens]

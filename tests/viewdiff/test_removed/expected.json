@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "removed",
+      "class": "widens",
+      "detail": "",
+      "item": "test \"quotes\""
+    }
+  ],
+  "widens": true
+}

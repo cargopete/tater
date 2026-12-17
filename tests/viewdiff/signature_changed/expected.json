@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "change": "changed",
+      "class": "neutral",
+      "detail": "signature (unit: Money, qty: Int) -> Int => (unit: Money, qty: Int, extra: Int) -> Int",
+      "item": "fn quote"
+    }
+  ],
+  "widens": false
+}
