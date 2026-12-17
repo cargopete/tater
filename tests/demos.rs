@@ -254,3 +254,17 @@ fn gif_seconds(b: &[u8]) -> f64 {
         }
     }
 }
+
+#[test]
+fn flagship_reports_measured_iterations() {
+    assert!(read("examples/tots-fix-tato/README.md").lines().count() < 40);
+    for job in ["raft-demo", "nuthatch-demo"] {
+        let before = read(if job == "raft-demo" { "examples/raft/broken_demo.tato" } else { "examples/nuthatch/broken_demo.tato" });
+        let started = std::time::Instant::now();
+        let (code, out, err) = demo("fix-loop", &["--fast", "--job", job], None);
+        assert_eq!(code, 0, "{}{}", out, err);
+        assert!(out.contains("3 check iterations, 1 model rounds"), "{}", out);
+        assert!(started.elapsed().as_secs() < 60);
+        assert_eq!(before, read(if job == "raft-demo" { "examples/raft/broken_demo.tato" } else { "examples/nuthatch/broken_demo.tato" }));
+    }
+}

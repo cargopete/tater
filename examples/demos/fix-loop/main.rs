@@ -105,7 +105,19 @@ fn gate(dir: &Scratch, src: &str) -> Gate {
     let mut g = Gate { codes: vec![], report: String::new(), steps: vec![] };
     let whole = src.contains("fn main()");
     for cmd in if whole { &["check", "test", "run"][..] } else { &["check"][..] } {
-        let o = tato(&[cmd, p], LIMIT);
+        let checking = Instant::now();
+        let diagnostics = if *cmd == "check" { Some(tato::check_source(src).1) } else { None };
+        let o = if let Some(d) = &diagnostics {
+            Out {
+                ok: d.is_empty(),
+                stdout: String::new(),
+                stderr: d.iter().map(|d| tato::diag::render_human(d, p, src)).collect(),
+                took: checking.elapsed(),
+                timed_out: false,
+            }
+        } else {
+            tato(&[cmd, p], LIMIT)
+        };
         let all = format!("{}\n{}", o.stdout, o.stderr);
         let found = blocks(&all);
         let mut seen = BTreeSet::new();
@@ -125,7 +137,10 @@ fn gate(dir: &Scratch, src: &str) -> Gate {
         };
         g.steps.push((format!("tato {}", cmd), o.took, o.ok, verdict, details));
         if !o.ok {
-            g.codes = found.iter().map(|b| headline(b).0).collect();
+            g.codes = match diagnostics {
+                Some(d) => d.iter().map(|d| d.code.to_string()).collect(),
+                None => found.iter().map(|b| headline(b).0).collect(),
+            };
             if o.timed_out {
                 g.codes = vec!["timeout".into()];
             }
@@ -267,6 +282,7 @@ fn main() {
     let mut thinking_ms = 0;
     let mut stale = false;
     let mut green = false;
+    let mut checks = 1;
 
     println!("\n{}", paint(BOLD, "start"));
     let mut g = gate(&dir, &src);
@@ -276,6 +292,7 @@ fn main() {
         println!("  {} {:<11} {:>6}  {} repaired by the compiler itself", paint(GREEN, "ok"), "tato fix", "", n);
         src = mechanical;
         g = gate(&dir, &src);
+        checks += 1;
         pause(args.fast, 500);
     }
 
@@ -328,6 +345,7 @@ fn main() {
         thinking_ms += reply.ms;
         tot.replies.push(reply);
         g = gate(&dir, &src);
+        checks += 1;
         show_gate(&g, args.fast);
         green = g.codes.is_empty();
         if green {
@@ -337,6 +355,7 @@ fn main() {
 
     println!();
     let rounds = tot.replies.len();
+    println!("{}: {} check iterations, {} model rounds, {:.3} s wall time", job.name, checks, rounds, started.elapsed().as_secs_f64());
     let tokens: u64 = tot.replies.iter().filter_map(|r| r.out_tokens).sum();
     if green {
         println!("{}", paint(GREEN, &format!("green after {} round{}", rounds, if rounds == 1 { "" } else { "s" })));
