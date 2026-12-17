@@ -66,6 +66,8 @@ pub struct FnDecl {
     pub uses: Option<Uses>,
     pub requires: Vec<Expr>,
     pub ensures: Vec<Expr>,
+    /// `decreases m`: an `Int` that stays at or above zero and gets smaller on every recursive call.
+    pub decreases: Option<Expr>,
     pub body: Expr,
     pub doc: Vec<String>,
 }

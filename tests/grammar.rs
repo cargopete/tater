@@ -155,7 +155,7 @@ fn parser_and_grammar_agree_on_mutated_programs() {
 #[test]
 fn parser_and_grammar_allow_the_same_next_token() {
     let mut g = Gbnf::new(&grammar::gbnf());
-    let (mut rng, pool) = (Rng(0x7a72), vocabulary());
+    let (mut rng, pool) = (Rng(0x7a74), vocabulary());
     let (mut asked, mut complete) = (0, 0);
     for _ in 0..48 {
         let (mut src, mut state) = (String::new(), g.start());

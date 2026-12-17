@@ -104,7 +104,7 @@ fn int_at(l: List<Int>, i: Int) -> Int
 }
 
 fn has_int(l: List<Int>, x: Int, i: Int) -> Bool
-  requires i >= 0
+  requires i >= 0 decreases list.len(l) - i
 {
   match list.get(l, i) {
     None => false,
@@ -114,7 +114,7 @@ fn has_int(l: List<Int>, x: Int, i: Int) -> Bool
 
 /// Copy of `l` with position `i` set to `v`.
 fn set_int(l: List<Int>, i: Int, v: Int, j: Int, acc: List<Int>) -> List<Int>
-  requires j >= 0
+  requires j >= 0 decreases list.len(l) - j
   ensures list.len(result) == list.len(acc) + list.len(l) - j
 {
   match list.get(l, j) {
@@ -148,7 +148,7 @@ fn last_term(log: List<Entry>) -> Int { term_at(log, list.len(log)) }
 
 /// The first `k` entries.
 fn take(log: List<Entry>, k: Int, i: Int, acc: List<Entry>) -> List<Entry>
-  requires i >= 0
+  requires i >= 0 decreases list.len(log) - i
 {
   if i >= k {
     acc
@@ -162,7 +162,7 @@ fn take(log: List<Entry>, k: Int, i: Int, acc: List<Entry>) -> List<Entry>
 
 /// Every entry from 0-based position `i` on.
 fn drop(log: List<Entry>, i: Int, acc: List<Entry>) -> List<Entry>
-  requires i >= 0
+  requires i >= 0 decreases list.len(log) - i
 {
   match list.get(log, i) {
     None => acc,
@@ -172,7 +172,7 @@ fn drop(log: List<Entry>, i: Int, acc: List<Entry>) -> List<Entry>
 
 /// 1-based index of the first entry of `old` that `new` changed, or 0 if `old` is a prefix of `new`.
 fn first_change(old: List<Entry>, new: List<Entry>, i: Int) -> Int
-  requires i >= 0
+  requires i >= 0 decreases list.len(old) - i
 {
   match list.get(old, i) {
     None => 0,
@@ -182,7 +182,7 @@ fn first_change(old: List<Entry>, new: List<Entry>, i: Int) -> Int
 
 /// `kv` with `cmd.key` set to `cmd.val` (replaced in place, or appended).
 fn kv_set(kv: List<Kv>, cmd: Kv, i: Int, found: Bool, acc: List<Kv>) -> List<Kv>
-  requires i >= 0
+  requires i >= 0 decreases list.len(kv) - i
 {
   match list.get(kv, i) {
     None => if found { acc } else { list.push(acc, cmd) },
@@ -233,7 +233,7 @@ fn fmt_role(r: Role) -> Text {
 fn fmt_entry(e: Entry) -> Text { e.cmd.key + "=" + num(e.cmd.val) + "@t" + num(e.term) }
 
 fn fmt_entries(log: List<Entry>, i: Int) -> Text
-  requires i >= 0
+  requires i >= 0 decreases list.len(log) - i
 {
   match list.get(log, i) {
     None => "",
@@ -244,7 +244,7 @@ fn fmt_entries(log: List<Entry>, i: Int) -> Text
 fn fmt_log(log: List<Entry>) -> Text { "[" + fmt_entries(log, 0) + "]" }
 
 fn fmt_pairs(kv: List<Kv>, i: Int) -> Text
-  requires i >= 0
+  requires i >= 0 decreases list.len(kv) - i
 {
   match list.get(kv, i) {
     None => "",

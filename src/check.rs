@@ -10,7 +10,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-pub const EFFECTS: &[&str] = &["io", "net", "time"];
+pub const EFFECTS: &[&str] = &["io", "net", "time", "forever"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
 const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
 
@@ -254,7 +254,12 @@ impl<'a> Checker<'a> {
                 if let Some(u) = &f.uses {
                     for (i, (e, s)) in u.effects.iter().enumerate() {
                         if !EFFECTS.contains(&e.as_str()) {
-                            self.err("E0302", *s, format!("unknown effect `{}`; the effects are `io`, `net` and `time`", e), self.unknown_effect(u, i));
+                            self.err(
+                                "E0302",
+                                *s,
+                                format!("unknown effect `{}`; the effects are `io`, `net`, `time` and `forever`", e),
+                                self.unknown_effect(u, i),
+                            );
                         }
                     }
                 }
@@ -314,7 +319,7 @@ impl<'a> Checker<'a> {
             if let Item::Rule(r) = it {
                 let e = &r.effect.0;
                 if !EFFECTS.contains(&e.as_str()) {
-                    let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net` and `time`", r.name, e);
+                    let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net`, `time` and `forever`", r.name, e);
                     self.err("E0602", r.effect.1, msg, self.rule_effect(r));
                     continue;
                 }
@@ -419,6 +424,23 @@ impl<'a> Checker<'a> {
                     let msg = format!("`{}` clause calls `{}`, which uses `{}`; contracts must be effect-free", kw, call.callee, e);
                     self.err("E0402", call.span, msg, vec![self.drop_clause(kw, c)]);
                 }
+            }
+        }
+        if let Some(m) = &f.decreases {
+            let mut cx = FnCx { decl: None, item, ret: None, in_test: false, in_contract: true, calls: vec![] };
+            let t = self.expr(m, &mut env.clone(), &mut cx);
+            if !compat(&t, &Ty::Int) {
+                self.err("E0408", m.span, format!("`decreases` clause must have type `Int`, found `{}`", t), vec![self.drop_clause("decreases", m)]);
+            }
+            for call in &cx.calls {
+                if let Some(e) = call.effects.first() {
+                    let msg = format!("`decreases` clause calls `{}`, which uses `{}`; contracts must be effect-free", call.callee, e);
+                    self.err("E0402", call.span, msg, vec![self.drop_clause("decreases", m)]);
+                }
+            }
+            if let Some((_, s)) = f.uses.iter().flat_map(|u| &u.effects).find(|(e, _)| e == "forever") {
+                let msg = format!("`{}` says it may run forever, so it cannot also say what `decreases`", f.name);
+                self.err("E0410", *s, msg, vec![self.drop_clause("decreases", m)]);
             }
         }
         let mut cx = FnCx { decl: Some(f), item, ret: Some(ret.clone()), in_test: false, in_contract: false, calls: vec![] };

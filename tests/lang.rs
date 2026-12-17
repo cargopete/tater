@@ -390,3 +390,71 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+fn run_main_err(src: &str) -> Result<String, tato::diag::Diag> {
+    let (items, diags) = check_source(src);
+    assert!(diags.is_empty(), "{:?}", diags);
+    let items = items.unwrap();
+    Interp::new(src, &items).run_main().map(|v| v.to_string())
+}
+
+#[test]
+fn decreases_lets_a_shrinking_recursion_run() {
+    let src = "fn sum(l: List<Int>, i: Int) -> Int\n  requires i >= 0\n  decreases list.len(l) - i\n{ match list.get(l, i) { None => 0, Some(x) => x + sum(l, i + 1) } }\nfn main() -> Int { sum([1, 2, 3], 0) }";
+    assert_eq!(run_main_err(src).unwrap(), "6");
+}
+
+#[test]
+fn decreases_names_the_first_call_that_does_not_shrink() {
+    let src = "fn count(n: Int) -> Int decreases n { if n == 0 { 0 } else { count(n) } }\nfn main() -> Int { count(3) }";
+    let d = run_main_err(src).unwrap_err();
+    assert_eq!(d.code, "E0409");
+    assert!(d.message.contains("`decreases n` of `count` did not get smaller: it was 3 before this call and is 3 in it"), "{}", d.message);
+    assert!(d.notes[0].0.contains("recursive call here with n = 3"), "{:?}", d.notes);
+    // and not after 10000 calls
+    assert!(!d.message.contains("too deep"));
+}
+
+#[test]
+fn decreases_stays_at_or_above_zero() {
+    let d = run_main_err("fn f(n: Int) -> Int decreases n { if n == 0 { 0 } else { f(n - 2) } }\nfn main() -> Int { f(3) }").unwrap_err();
+    assert_eq!(d.code, "E0409");
+    assert!(d.message.contains("is -1, below zero"), "{}", d.message);
+}
+
+#[test]
+fn decreases_checks_mutual_recursion() {
+    let ok = "fn even(n: Int) -> Bool decreases n { if n == 0 { true } else { odd(n - 1) } }\nfn odd(n: Int) -> Bool decreases n { if n == 0 { false } else { even(n - 1) } }\nfn main() -> Bool { even(10) }";
+    assert_eq!(run_main_err(ok).unwrap(), "true");
+    let bad = "fn even(n: Int) -> Bool decreases n { if n == 0 { true } else { odd(n) } }\nfn odd(n: Int) -> Bool { even(n) }\nfn main() -> Bool { even(4) }";
+    assert_eq!(run_main_err(bad).unwrap_err().code, "E0409");
+}
+
+#[test]
+fn decreases_does_not_trip_on_calls_that_are_not_nested() {
+    let src = "fn f(n: Int) -> Int decreases n { n }\nfn main() -> Int { f(1) + f(5) + f(f(3)) }";
+    assert_eq!(run_main_err(src).unwrap(), "9");
+}
+
+#[test]
+fn decreases_is_checked_statically() {
+    assert_eq!(codes("fn f(n: Int) -> Int decreases true { n }"), vec!["E0408"]);
+    assert_eq!(codes("fn t() -> Int uses {time} { time.now() }\nfn f(n: Int) -> Int decreases t() { n }"), vec!["E0402"]);
+    assert_eq!(codes("fn f(n: Int) -> Int uses {forever} decreases n { f(n) }"), vec!["E0410"]);
+    assert_eq!(codes("fn f(n: Int) -> Int decreases n requires n >= 0 ensures result >= 0 { n }"), Vec::<&str>::new());
+}
+
+#[test]
+fn forever_is_an_effect_that_callers_must_declare() {
+    let loopy = "fn serve(n: Int) -> Int uses {forever} { serve(n + 1) }\n";
+    assert_eq!(codes(&format!("{}fn main() -> Int {{ serve(0) }}", loopy)), vec!["E0301"]);
+    assert!(codes(&format!("{}fn main() -> Int uses {{forever}} {{ serve(0) }}", loopy)).is_empty());
+}
+
+#[test]
+fn decreases_shows_in_view() {
+    let src = "fn f(n: Int) -> Int decreases n { if n == 0 { 0 } else { f(n - 1) } }\nfn main() -> Int { f(3) }";
+    let (items, diags) = check_source(src);
+    assert!(diags.is_empty());
+    assert!(tato::view::render(src, &items.unwrap(), false).contains("decreases n"));
+}

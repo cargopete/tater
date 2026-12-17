@@ -1,0 +1,1 @@
+fn serve(n: Int) -> Int uses {forever} decreases n { serve(n) }

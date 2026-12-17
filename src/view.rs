@@ -63,6 +63,9 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 for e in &f.ensures {
                     out.push_str(&format!("  ensures {}\n", src_of(src, e)));
                 }
+                if let Some(m) = &f.decreases {
+                    out.push_str(&format!("  decreases {}\n", src_of(src, m)));
+                }
                 out.push('\n');
             }
             Item::Rule(r) => {

@@ -83,6 +83,8 @@ pub struct Interp<'a> {
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
     depth: usize,
+    /// `decreases` values of the calls now active, innermost last.
+    measures: Vec<(&'a str, i64)>,
 }
 
 /// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
@@ -113,7 +115,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0, measures: vec![] }
     }
 
     fn emit(&mut self, line: String) {
@@ -195,6 +197,13 @@ impl<'a> Interp<'a> {
                 return Err(Ctrl::Fail(d));
             }
         }
+        let measured = match &f.decreases {
+            Some(m) => {
+                self.measure(f, m, &mut env, call_span, &shown)?;
+                true
+            }
+            None => false,
+        };
         self.depth += 1;
         let res = match self.eval(&f.body, &mut env) {
             Ok(v) => Ok(v),
@@ -202,6 +211,9 @@ impl<'a> Interp<'a> {
             Err(e) => Err(e),
         };
         self.depth -= 1;
+        if measured {
+            self.measures.pop();
+        }
         let res = res?;
         if !f.ensures.is_empty() {
             env.push(("result".into(), res.clone()));
@@ -214,6 +226,29 @@ impl<'a> Interp<'a> {
             }
         }
         Ok(res)
+    }
+
+    /// Checks `decreases` of `f` against the innermost active call of `f` (a direct or a mutual recursion) and pushes it.
+    fn measure(&mut self, f: &'a FnDecl, m: &Expr, env: &mut Vec<(String, Value)>, call_span: Span, shown: &[String]) -> Result<(), Ctrl> {
+        let now = match self.eval(m, env)? {
+            Value::Int(i) => i,
+            _ => return Err(fail("E0406", m.span, "`decreases` is not an Int")),
+        };
+        let what = self.text(m.span);
+        if now < 0 {
+            let d = Diag::new("E0409", m.span, format!("`decreases {}` of `{}` is {}, below zero", what, f.name, now))
+                .note(format!("called here with {}", shown.join(", ")), call_span);
+            return Err(Ctrl::Fail(d));
+        }
+        if let Some((_, before)) = self.measures.iter().rev().find(|(n, _)| *n == f.name) {
+            if now >= *before {
+                let msg = format!("`decreases {}` of `{}` did not get smaller: it was {} before this call and is {} in it", what, f.name, before, now);
+                let d = Diag::new("E0409", m.span, msg).note(format!("recursive call here with {}", shown.join(", ")), call_span);
+                return Err(Ctrl::Fail(d));
+            }
+        }
+        self.measures.push((&f.name, now));
+        Ok(())
     }
 
     fn eval(&mut self, e: &Expr, env: &mut Vec<(String, Value)>) -> R {
