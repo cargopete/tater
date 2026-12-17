@@ -33,3 +33,18 @@ jobs:
         run: cargo test --locked --release --all-features --test jit --test tots -- --nocapture
         env:
           TATO_FUZZ: 5000
+
+  standalone:
+    name: Standalone binary without Cargo
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --locked
+      - name: Compare with the interpreter in a clean Ubuntu container
+        run: |
+          target/debug/tato run examples/shop.tato > expected
+          target/debug/tato build examples/shop.tato -o shop
+          docker run --rm --network none -v "$PWD/shop:/shop:ro" ubuntu:24.04 /shop > actual
+          cmp expected actual

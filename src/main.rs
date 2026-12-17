@@ -1,3 +1,5 @@
+mod build;
+mod run;
 mod scaffold;
 
 use std::process::ExitCode;
@@ -9,6 +11,8 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
+  tato build <file or dir> -o <bin>
+                                 compile a standalone executable (requires rustc)
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
@@ -95,10 +99,21 @@ fn main() -> ExitCode {
         }
     };
     let path = std::path::Path::new(arg);
+    let entry;
+    if *cmd == "build" && !matches!(args.as_slice(), [_, _, flag, _] if flag == "-o") {
+        eprintln!("{}", USAGE);
+        return ExitCode::from(2);
+    }
+    let path = if *cmd == "build" && path.is_dir() {
+        entry = path.join("main.tato");
+        entry.as_path()
+    } else {
+        path
+    };
     let src = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("cannot read {}: {}", arg, e);
+            eprintln!("cannot read {}: {}", path.display(), e);
             return ExitCode::from(2);
         }
     };
@@ -172,7 +187,7 @@ fn main() -> ExitCode {
             }
             exit
         }
-        "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
+        "build" | "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
             // An MCP client reads stdout as protocol, `--json` or not.
             if mcp {
                 for d in &diags {
@@ -230,24 +245,17 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "build" => match build::compile(path, &file, &src, &items.unwrap(), &args[3]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("cannot build {}: {}", file, e);
+                ExitCode::FAILURE
+            }
+        },
         "run" => {
             let items = items.unwrap();
             let native = if has("--jit") { compile(&src, &items) } else { None };
-            let mut it = tato::interp::Interp::new(&src, &items);
-            it.echo = true;
-            it.native = native.as_deref();
-            match it.run_main() {
-                Ok(v) => {
-                    if v != tato::interp::Value::Unit {
-                        println!("=> {}", v.debug());
-                    }
-                    ExitCode::SUCCESS
-                }
-                Err(d) => {
-                    eprintln!("{}", render_human(&d, &file, &src));
-                    ExitCode::from(1)
-                }
-            }
+            run::run(&file, &src, &items, native.as_deref())
         }
         "test" => {
             let items = items.unwrap();
