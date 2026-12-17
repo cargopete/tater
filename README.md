@@ -152,6 +152,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
+| `tato test <file> --faults` | Also run each test once per effect call, failing that call with `Err`; `--fault=N --test=NAME` repeats one run |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |

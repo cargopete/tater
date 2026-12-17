@@ -12,6 +12,8 @@ usage:
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
+      [--faults]                 then run each test again once per effect call, failing that call with `Err`
+      [--fault=N] [--test=NAME]  repeat one fault run: call number N, of the test named NAME (all tests if absent)
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
@@ -251,9 +253,23 @@ fn main() -> ExitCode {
         }
         "test" => {
             let items = items.unwrap();
+            let lm = LineMap::new(&src);
+            let value = |k: &str| args.iter().find_map(|a| a.strip_prefix(k).map(str::to_string));
+            let only = match value("--fault=") {
+                None => None,
+                Some(n) => match n.parse::<usize>() {
+                    Ok(n) if n > 0 => Some(n),
+                    _ => {
+                        eprintln!("`--fault=` takes a call number, counting from 1\n\n{}", USAGE);
+                        return ExitCode::from(2);
+                    }
+                },
+            };
+            if has("--faults") || only.is_some() {
+                return fault_runs(&file, arg, &src, &items, only, value("--test="), json, &lm);
+            }
             let native = if has("--jit") { compile(&src, &items) } else { None };
             let results = tato::run_tests_with(&src, &items, native.as_deref());
-            let lm = LineMap::new(&src);
             let failed = results.iter().filter(|r| r.result.is_err()).count();
             let passed = results.len() - failed;
             for r in &results {
@@ -288,6 +304,87 @@ fn main() -> ExitCode {
             eprintln!("unknown command `{}`\n\n{}", cmd, USAGE);
             ExitCode::from(2)
         }
+    }
+}
+
+/// `tato test --faults`: each test as written, then once per effect call that can return `Err`, with that call failing.
+/// With `only`, just that call's fault run (and no plain run), to repeat one failure.
+#[allow(clippy::too_many_arguments)]
+fn fault_runs(file: &str, arg: &str, src: &str, items: &[tato::ast::Item], only: Option<usize>, name: Option<String>, json: bool, lm: &LineMap) -> ExitCode {
+    let tests: Vec<&tato::ast::Test> = items
+        .iter()
+        .filter_map(|it| match it {
+            tato::ast::Item::Test(t) if name.as_ref().is_none_or(|n| *n == t.name) => Some(t),
+            _ => None,
+        })
+        .collect();
+    if tests.is_empty() {
+        eprintln!("no test{} in {}", name.map(|n| format!(" named \"{}\"", n)).unwrap_or_default(), file);
+        return ExitCode::from(2);
+    }
+    let (mut runs, mut failed, mut plain_failed) = (0, 0, 0);
+    for t in tests {
+        let plain = if only.is_none() { Some(tato::run_tests_with(src, items, None).into_iter().find(|r| r.name == t.name).unwrap().result) } else { None };
+        let rep = tato::run_faults(src, items, t, only);
+        let total = rep.calls.len();
+        let at = |s: tato::diag::Span| {
+            let (l, c) = lm.line_col(s.start);
+            format!("{}:{}:{}", file, l, c)
+        };
+        let repeat = |n: usize| format!("tato test {} --fault={} '--test={}'", arg, n, t.name.replace('\'', "'\\''"));
+        let skipped: Vec<(usize, &tato::interp::EffectCall)> = rep.calls.iter().enumerate().map(|(i, c)| (i + 1, c)).filter(|(_, c)| !c.can_fail).collect();
+        let ran = rep.calls.iter().enumerate().filter(|(i, c)| c.can_fail && only.is_none_or(|o| o == i + 1)).count();
+        runs += ran;
+        failed += rep.failures.len();
+        if plain.as_ref().is_some_and(|r| r.is_err()) {
+            plain_failed += 1;
+        }
+        if json {
+            let skipped_j: Vec<_> = skipped.iter().map(|(n, c)| serde_json::json!({"call": n, "effect": c.name, "at": at(c.span)})).collect();
+            let failures_j: Vec<_> = rep
+                .failures
+                .iter()
+                .map(|(n, d)| serde_json::json!({"call": n, "of": total, "effect": rep.calls[n - 1].name, "at": at(rep.calls[n - 1].span), "diagnostic": to_json(d, file, lm), "repeat": repeat(*n)}))
+                .collect();
+            let status = if rep.failures.is_empty() && plain.as_ref().is_none_or(|r| r.is_ok()) { "pass" } else { "fail" };
+            let mut o =
+                serde_json::json!({"test": t.name, "status": status, "faults": {"calls": total, "runs": ran, "skipped": skipped_j, "failed": failures_j}});
+            if let Some(Err(d)) = &plain {
+                o["diagnostic"] = serde_json::to_value(to_json(d, file, lm)).unwrap();
+            }
+            println!("{}", o);
+            continue;
+        }
+        match &plain {
+            Some(Ok(())) => println!("test \"{}\" ... ok", t.name),
+            Some(Err(d)) => {
+                println!("test \"{}\" ... FAILED", t.name);
+                println!("{}", render_human(d, file, src));
+            }
+            None => {}
+        }
+        for (n, c) in &skipped {
+            println!("  skipped: call {} of {}, {} at {} (cannot return Err)", n, total, c.name, at(c.span));
+        }
+        for (n, d) in &rep.failures {
+            let c = &rep.calls[n - 1];
+            println!("  fault FAILED: call {} of {}, {} at {}, returned Err", n, total, c.name, at(c.span));
+            println!("{}", render_human(d, file, src));
+            println!("  repeat: {}", repeat(*n));
+        }
+        if rep.failures.is_empty() {
+            println!("  faults ok: {} of {} effect call(s) failed in turn", ran, total);
+        }
+    }
+    if json {
+        println!("{{\"summary\":{{\"fault_runs\":{},\"failed\":{},\"ok\":{}}}}}", runs, failed + plain_failed, failed + plain_failed == 0);
+    } else {
+        println!("fault result: {}. {} fault run(s); {} failed", if failed + plain_failed == 0 { "ok" } else { "FAILED" }, runs, failed + plain_failed);
+    }
+    if failed + plain_failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
     }
 }
 

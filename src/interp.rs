@@ -74,6 +74,16 @@ pub trait Native: Sync {
     fn call(&self, name: &str, args: &[Value], depth: usize, call_span: Span) -> Option<Result<Value, Diag>>;
 }
 
+/// One call to an effect (`io`, `net` or `time`) made while a test ran.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EffectCall {
+    /// `net.post`
+    pub name: String,
+    pub span: Span,
+    /// Whether the call returns a `Result`, so a fault can make it return `Err`. `time.now()` cannot.
+    pub can_fail: bool,
+}
+
 pub struct Interp<'a> {
     src: &'a str,
     fns: HashMap<String, &'a FnDecl>,
@@ -82,6 +92,10 @@ pub struct Interp<'a> {
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
+    /// Every effect call made so far, in the order they happened (1-based call numbers index this).
+    pub effect_calls: Vec<EffectCall>,
+    /// Make the effect call with this number return `Err`.
+    pub fault_at: Option<usize>,
     depth: usize,
 }
 
@@ -113,7 +127,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, effect_calls: vec![], fault_at: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -384,6 +398,13 @@ impl<'a> Interp<'a> {
     }
 
     fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
+        if crate::check::EFFECTS.contains(&ns) {
+            let can_fail = (ns, member) == ("net", "post");
+            self.effect_calls.push(EffectCall { name: format!("{}.{}", ns, member), span: e.span, can_fail });
+            if can_fail && self.fault_at == Some(self.effect_calls.len()) {
+                return Ok(Value::Variant("Err".into(), vec![Value::Text(format!("injected fault: {}.{} failed", ns, member))]));
+            }
+        }
         Ok(match (ns, member) {
             ("io", "print") => {
                 self.emit(vals[0].to_string());

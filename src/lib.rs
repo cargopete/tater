@@ -96,6 +96,44 @@ pub fn run_tests_with(src: &str, items: &[ast::Item], native: Option<&dyn interp
     out
 }
 
+/// What a fault run of one test found.
+pub struct FaultReport {
+    pub test: String,
+    /// Every effect call the unfaulted test made, in order; call numbers are positions here, from 1.
+    pub calls: Vec<interp::EffectCall>,
+    /// The faulted runs, as `(call number, failure)`. Only a broken contract or a run-time error counts.
+    pub failures: Vec<(usize, Diag)>,
+}
+
+/// A fault run fails on a broken contract or a run-time error. The test's own `assert`s describe the happy path, and a
+/// `?` in the test just passes the injected `Err` on, so neither counts.
+fn is_defect(d: &Diag) -> bool {
+    !matches!(d.code, "E0405" | "E0407")
+}
+
+/// Runs `t` once to count its effect calls, then again for each call that can return `Err`, failing that call.
+/// With `only`, runs just that call's fault and reports no other. Faults run on the interpreter, never native code.
+pub fn run_faults(src: &str, items: &[ast::Item], t: &ast::Test, only: Option<usize>) -> FaultReport {
+    let mut base = interp::Interp::new(src, items);
+    let _ = base.run_test(t);
+    let calls = base.effect_calls;
+    let mut failures = vec![];
+    for (i, c) in calls.iter().enumerate() {
+        let n = i + 1;
+        if !c.can_fail || only.is_some_and(|o| o != n) {
+            continue;
+        }
+        let mut it = interp::Interp::new(src, items);
+        it.fault_at = Some(n);
+        if let Err(d) = it.run_test(t) {
+            if is_defect(&d) {
+                failures.push((n, d));
+            }
+        }
+    }
+    FaultReport { test: t.name.clone(), calls, failures }
+}
+
 /// `tools/list`-shaped descriptors for every `tool` in a checked program.
 pub fn tool_schemas(items: &[ast::Item]) -> serde_json::Value {
     let types = schema::Types::new(items);
