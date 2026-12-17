@@ -1,0 +1,20 @@
+statechart Handshake {
+  initial Run
+  parallel Run {
+    state Client {
+      initial Idle
+      state Idle
+      state Waiting
+      state Done final
+      on hello: Idle -> Waiting
+      on ack: Waiting -> Done
+    }
+    state Server {
+      initial Listening
+      state Listening
+      state Answered final
+      on hello: Listening -> Answered
+      on ack: Listening -> Listening
+    }
+  }
+}

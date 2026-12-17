@@ -257,6 +257,27 @@ states (E0501), stuck non-final states (E0502), transitions out of final states 
 duplicate `(state, event)` pairs (E0504), violated `never A ~> B` properties with the
 offending path printed (E0505), and unknown states (E0506).
 
+**Statecharts** are machines with nested and parallel states. They are checked, not run.
+
+    statechart Handshake {
+      initial Run
+      parallel Run {
+        state Client { initial Idle  state Idle  state Waiting  state Done final
+                       on hello: Idle -> Waiting  on ack: Waiting -> Done }
+        state Server { initial Listening  state Listening  state Answered final
+                       on hello: Listening -> Answered }
+      }
+    }
+
+A state with substates has an `initial` one; a `parallel` state is in all its regions at once. Transitions may
+sit anywhere, name any state (names are unique chart-wide), and take `when guard`, an opaque name the checker
+assumes may hold. An event named in several regions of a parallel state is taken by all of them together, or by none.
+The checker explores every configuration: a reachable one where nothing can happen and something is not `final` is a
+deadlock (E0507), printed with the shortest trace. E0501, E0503, E0504, E0505 and E0506 mean what they mean for
+machines; E0508 is a missing or misplaced `initial`, E0509 a transition between regions, E0510 a chart too big to explore.
+Measured (release build, generated charts with nested states, one machine): 1,000 states in 11 ms, 10,000 in 111 ms
+(`cargo test --release --test statechart -- --ignored --nocapture`).
+
 **Tools** are functions declared with `tool` instead of `fn`. Inside tato they are ordinary
 functions; they are also exported across a JSON boundary, with a schema derived from their types.
 

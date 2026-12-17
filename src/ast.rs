@@ -103,6 +103,58 @@ pub struct Machine {
     pub doc: Vec<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SKind {
+    /// No substates.
+    Simple,
+    /// Exactly one substate is active at a time.
+    Compound,
+    /// Every substate (a region) is active at once.
+    Parallel,
+}
+
+/// A state of a statechart, with its substates.
+#[derive(Clone, Debug)]
+pub struct SState {
+    pub name: String,
+    pub span: Span,
+    /// The whole declaration, from `state` to its last token; the whole lines when it has them to itself.
+    pub decl: Span,
+    /// Where the body's `{` ends, or the end of the name when there is none.
+    pub open: usize,
+    pub kind: SKind,
+    /// The substate a compound state starts in, with the span of the whole `initial` line.
+    pub initial: Option<(String, Span)>,
+    pub is_final: bool,
+    pub children: Vec<SState>,
+}
+
+/// `on event: From -> To when guard`. Guards are opaque names; the checker takes them as possibly true.
+#[derive(Clone, Debug)]
+pub struct STrans {
+    pub event: String,
+    pub from: (String, Span),
+    pub to: (String, Span),
+    pub guard: Option<String>,
+    pub span: Span,
+    /// The whole line when the transition has it to itself, for taking it out.
+    pub line: Span,
+}
+
+/// A hierarchical machine: nested and parallel states. Its states are named once, chart-wide.
+#[derive(Clone, Debug)]
+pub struct Statechart {
+    pub name: String,
+    pub name_span: Span,
+    /// Where the body's `{` ends.
+    pub open: usize,
+    pub initial: Option<(String, Span)>,
+    pub states: Vec<SState>,
+    pub trans: Vec<STrans>,
+    pub nevers: Vec<Never>,
+    pub doc: Vec<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Rule {
     pub name: String,
@@ -124,6 +176,7 @@ pub enum Item {
     Type(TypeDecl),
     Fn(FnDecl),
     Machine(Machine),
+    Statechart(Statechart),
     Rule(Rule),
     Test(Test),
 }

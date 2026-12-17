@@ -1,0 +1,12 @@
+statechart Door {
+  initial Closed
+  state Closed
+  state Open {
+    state Still
+    state Moving
+    on push: Still -> Moving
+    on stop: Moving -> Still
+  }
+  on open: Closed -> Open
+  on close: Open -> Closed
+}

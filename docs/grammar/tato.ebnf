@@ -6,7 +6,7 @@
    UPPERCASE names are tokens and read characters. */
 
 program      ::= item*
-item         ::= DOC item | type_decl | fn_decl | machine_decl | rule_decl | test_decl
+item         ::= DOC item | type_decl | fn_decl | machine_decl | statechart_decl | rule_decl | test_decl
 
 type_decl    ::= "type" UIDENT "=" ( "{" field ( "," field )* ","? "}" | variant ( "|" variant )* )
 field        ::= IDENT ":" type
@@ -21,6 +21,12 @@ machine_decl ::= "machine" UIDENT "{" "states" states "initial" UIDENT "final" s
 states       ::= UIDENT ( "," UIDENT )*
 transition   ::= "on" IDENT ":" UIDENT "->" UIDENT
 never        ::= "never" UIDENT "~>" UIDENT
+
+/* `statechart`, `state`, `parallel` and `when` are words only here; anywhere else they are names, so they are tokens
+   and not keywords. */
+statechart_decl ::= STATECHART UIDENT "{" sc_line* "}"
+sc_line      ::= "initial" UIDENT | ( STATE | PARALLEL ) UIDENT "final"? ( "{" sc_line* "}" )? | sc_trans | never
+sc_trans     ::= "on" IDENT ":" UIDENT "->" UIDENT ( WHEN IDENT )?
 
 rule_decl    ::= "rule" STRING ":" "forbid" "effect" IDENT "in" STRING
 test_decl    ::= "test" STRING block
@@ -55,6 +61,10 @@ binding      ::= "_" | IDENT
    9223372036854775807. The exports encode both. */
 IDENT        ::= [a-z_] [a-z0-9_]*
 UIDENT       ::= [A-Z] [A-Za-z0-9]*
+STATECHART   ::= "statechart"
+STATE        ::= "state"
+PARALLEL     ::= "parallel"
+WHEN         ::= "when"
 INT          ::= [0-9]+
 STRING       ::= "\"" ( [^"\\\n] | "\\" [nt"\\] )* "\""
 DOC          ::= "///" [^\n]* "\n"

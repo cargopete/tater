@@ -100,6 +100,7 @@ impl Parser<'_> {
                 Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
                 Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
+                Tok::Ident(w) if w == "statechart" => Item::Statechart(self.statechart(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
                 _ => return self.err(Want::Item),
@@ -275,6 +276,88 @@ impl Parser<'_> {
         }
         self.bump();
         Ok(Machine { name, name_span, states, initial, finals, trans, nevers, doc })
+    }
+
+    /// `span` widened to the whole lines it is on, if nothing else is on them.
+    fn lines_of(&self, span: Span) -> Span {
+        let before = &self.src[..span.start];
+        let start = before.rfind('\n').map_or(0, |i| i + 1);
+        let after = &self.src[span.end..];
+        let end = after.find('\n').map_or(after.len(), |i| i + 1);
+        if before[start..].trim().is_empty() && after[..end].trim().is_empty() {
+            Span::new(start, span.end + end)
+        } else {
+            span
+        }
+    }
+
+    fn is_word(&self, w: &str) -> bool {
+        matches!(self.peek(), Tok::Ident(x) if x == w)
+    }
+
+    fn statechart(&mut self, doc: Vec<String>) -> PResult<Statechart> {
+        self.bump();
+        let (name, name_span) = self.uident()?;
+        let open = self.expect_p("{")?.end;
+        let (mut initial, mut states, mut trans, mut nevers) = (None, vec![], vec![], vec![]);
+        self.sc_body(&mut initial, &mut states, &mut trans, &mut nevers)?;
+        self.expect_p("}")?;
+        Ok(Statechart { name, name_span, open, initial, states, trans, nevers, doc })
+    }
+
+    /// The lines of a statechart or of a state with substates, up to its `}`. Transitions go in one flat list.
+    fn sc_body(&mut self, initial: &mut Option<(String, Span)>, states: &mut Vec<SState>, trans: &mut Vec<STrans>, nevers: &mut Vec<Never>) -> PResult<()> {
+        loop {
+            if self.is_kw("initial") {
+                let s = self.bump().span;
+                let (n, sp) = self.uident()?;
+                *initial = Some((n, s.to(sp)));
+            } else if self.is_word("state") || self.is_word("parallel") {
+                let parallel = self.is_word("parallel");
+                let start = self.bump().span;
+                let (name, span) = self.uident()?;
+                let is_final = self.is_kw("final");
+                if is_final {
+                    self.bump();
+                }
+                let (mut init, mut children, mut open) = (None, vec![], span.end);
+                if self.is_p("{") {
+                    open = self.bump().span.end;
+                    self.sc_body(&mut init, &mut children, trans, nevers)?;
+                    self.expect_p("}")?;
+                }
+                let kind = if parallel {
+                    SKind::Parallel
+                } else if children.is_empty() {
+                    SKind::Simple
+                } else {
+                    SKind::Compound
+                };
+                states.push(SState { name, span, decl: self.lines_of(start.to(self.prev_span())), open, kind, initial: init, is_final, children });
+            } else if self.is_kw("on") {
+                let s = self.bump().span;
+                let (event, _) = self.ident()?;
+                self.expect_p(":")?;
+                let from = self.uident()?;
+                self.expect_p("->")?;
+                let to = self.uident()?;
+                let mut guard = None;
+                if self.is_word("when") {
+                    self.bump();
+                    guard = Some(self.ident()?.0);
+                }
+                let span = s.to(self.prev_span());
+                trans.push(STrans { event, from, to, guard, span, line: self.lines_of(span) });
+            } else if self.is_kw("never") {
+                let s = self.bump().span;
+                let from = self.uident()?;
+                self.expect_p("~>")?;
+                let to = self.uident()?;
+                nevers.push(Never { from, to, span: s.to(self.prev_span()) });
+            } else {
+                return Ok(());
+            }
+        }
     }
 
     fn rule(&mut self, doc: Vec<String>) -> PResult<Rule> {

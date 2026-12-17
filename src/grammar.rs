@@ -213,6 +213,10 @@ fn sample(token: &str) -> &'static str {
         "INT" => "0",
         "STRING" => "\"\"",
         "DOC" => "///\n",
+        "STATECHART" => "statechart",
+        "STATE" => "state",
+        "PARALLEL" => "parallel",
+        "WHEN" => "when",
         t => panic!("no sample for token {}", t),
     }
 }

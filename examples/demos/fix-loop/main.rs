@@ -79,6 +79,11 @@ fn locked(src: &str, whole_fns: bool) -> Option<BTreeSet<String>> {
                     pins.insert(format!("{} {}", m.name, text(n.span)));
                 }
             }
+            Item::Statechart(sc) => {
+                for n in &sc.nevers {
+                    pins.insert(format!("{} {}", sc.name, text(n.span)));
+                }
+            }
             Item::Rule(r) => {
                 pins.insert(text(r.span));
             }

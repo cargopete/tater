@@ -2068,8 +2068,10 @@ impl<'a> Cx<'a> {
     /// replace more and more of the surroundings with a hole.
     fn last_resort(&self, want: Want, out: &mut Vec<Fix>) {
         let at = self.at;
-        let item = (0..at).rev().find(|i| self.any(*i, ITEMS) && self.opens_line(*i));
-        let starts = |i: usize| self.opens_line(i) && (self.any(i, ITEMS) || matches!(self.toks[i].tok, Tok::Doc(_)));
+        // `statechart` is a word, not a keyword, so a name of that spelling may also be a function's.
+        let is_item = |i: usize| self.any(i, ITEMS) || self.ident(i) && self.is(i, "statechart");
+        let item = (0..at).rev().find(|i| is_item(*i) && self.opens_line(*i));
+        let starts = |i: usize| self.opens_line(i) && (is_item(i) || matches!(self.toks[i].tok, Tok::Doc(_)));
         // An item that stands where more of the last one should be is not the one to remove.
         let next = (at..self.toks.len()).find(|i| self.eof(*i) || if *i == at { want != Want::Item && self.any(at, ITEMS) } else { starts(*i) });
         if let Want::Punct(t) | Want::Kw(t) = want {
