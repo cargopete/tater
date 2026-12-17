@@ -390,3 +390,81 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+const MARKED: &str = "effect search idempotent
+effect payments irreversible
+effect delete_file idempotent irreversible
+effect plain
+
+fn lookup() -> Int uses {search} { 1 }
+fn charge() -> Int uses {payments} { 2 }
+fn purge() -> Int uses {delete_file} { 3 }
+fn touch() -> Int uses {plain} { 4 }
+fn clock() -> Int uses {time} { time.now() }
+fn pay_all() -> Int uses {search, payments} { lookup() + charge() }
+";
+
+#[test]
+fn effect_marks_parse_alone_and_together() {
+    assert!(codes(MARKED).is_empty(), "{:?}", codes(MARKED));
+    let items = tato::parser::parse(MARKED).unwrap();
+    let t = tato::check::effect_table(&items);
+    assert_eq!((t["search"].idempotent, t["search"].irreversible), (true, false));
+    assert_eq!((t["payments"].idempotent, t["payments"].irreversible), (false, true));
+    assert_eq!((t["delete_file"].idempotent, t["delete_file"].irreversible), (true, true));
+    assert_eq!((t["plain"].idempotent, t["plain"].irreversible), (false, false));
+}
+
+#[test]
+fn unmarked_effects_are_never_repeated_or_started_early() {
+    let items = tato::parser::parse(MARKED).unwrap();
+    let r = tato::check::reach(MARKED, &items);
+    assert!(r.repeatable("lookup") && r.startable_early("lookup"));
+    assert!(!r.repeatable("charge") && !r.startable_early("charge"));
+    // Deleting twice is harmless, but a delete cannot be undone, so it is not started early.
+    assert!(r.repeatable("purge") && !r.startable_early("purge"));
+    assert!(!r.repeatable("touch") && !r.startable_early("touch"));
+    assert!(r.repeatable("clock"));
+    // One unrepeatable effect anywhere below makes the whole fn unrepeatable.
+    assert!(!r.repeatable("pay_all"));
+    assert_eq!(r.irreversible("pay_all"), vec!["payments".to_string()]);
+    assert_eq!(r.irreversible("purge"), vec!["delete_file".to_string()]);
+    assert!(r.irreversible("lookup").is_empty());
+}
+
+#[test]
+fn forbid_irreversible_is_transitive_and_shows_the_chain() {
+    let src = format!("{}rule \"drafts never charge\": forbid irreversible in \"draft_*\"\nfn draft_a() -> Int uses {{search, payments}} {{ pay_all() }}\nfn draft_b() -> Int uses {{search}} {{ lookup() }}\nfn draft_c() -> Int uses {{delete_file}} {{ purge() }}\nfn ship() -> Int uses {{payments}} {{ charge() }}\n", MARKED);
+    let d = check_source(&src).1;
+    assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), vec!["E0601", "E0601"], "{:?}", d.iter().map(|d| &d.message).collect::<Vec<_>>());
+    assert!(d[0].message.contains("fn `draft_a` has irreversible effect `payments` (transitively, via `pay_all`"), "{}", d[0].message);
+    assert!(d[1].message.contains("fn `draft_c` has irreversible effect `delete_file`"), "{}", d[1].message);
+    assert!(!d.iter().any(|d| d.message.contains("draft_b") || d.message.contains("`ship`")));
+}
+
+#[test]
+fn effect_declarations_are_checked() {
+    let dup = "effect a idempotent\neffect a\nfn f() -> Int uses {a} { 1 }\n";
+    assert_eq!(codes(dup), vec!["E0207"]);
+    // `uses` still rejects names nobody declared, and says what is available.
+    let d = check_source("effect a\nfn f() -> Int uses {b} { 1 }\n").1;
+    assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), vec!["E0302"]);
+    assert!(d[0].message.contains("`a`, `io`, `net` and `time`"), "{}", d[0].message);
+    // A rule can name a declared effect, and a built-in can be re-marked.
+    let ok = "effect io idempotent\neffect a\nrule \"r\": forbid effect a in \"g*\"\nfn f() -> Int uses {a} { 1 }\n";
+    assert!(codes(ok).is_empty());
+    let r = tato::check::reach(ok, &tato::parser::parse(ok).unwrap());
+    assert!(r.table["io"].repeatable());
+    // `forbid` takes `effect NAME` or `irreversible`, nothing else.
+    assert!(tato::parser::parse("rule \"r\": forbid idempotent in \"*\"").is_err());
+}
+
+#[test]
+fn view_shows_marks_and_who_reaches_an_irreversible_effect() {
+    let items = tato::parser::parse(MARKED).unwrap();
+    let v = tato::view::render(MARKED, &items, false);
+    assert!(v.contains("effect payments irreversible\n"));
+    assert!(v.contains("effect delete_file idempotent irreversible\n"));
+    assert!(v.contains("fn pay_all() -> Int  [uses {search, payments}]\n  reaches irreversible payments\n"), "{}", v);
+    assert!(v.contains("fn lookup() -> Int  [uses {search}]\n\n"));
+}

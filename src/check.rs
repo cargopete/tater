@@ -11,6 +11,69 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
+/// What a declared effect says about repeating and undoing it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EffectInfo {
+    pub idempotent: bool,
+    pub irreversible: bool,
+}
+
+impl EffectInfo {
+    /// May a runtime repeat the call, say after a crash? An unmarked effect may not.
+    pub fn repeatable(self) -> bool {
+        self.idempotent
+    }
+    /// May a runtime start the call before it is known to be needed? Never an irreversible one, and
+    /// never one that is not marked `idempotent`.
+    pub fn startable_early(self) -> bool {
+        self.idempotent && !self.irreversible
+    }
+}
+
+/// The marks of the built-in effects, until an `effect` item says otherwise. Reading the clock is repeatable.
+fn builtin_info(name: &str) -> EffectInfo {
+    EffectInfo { idempotent: name == "time", irreversible: false }
+}
+
+/// Every effect the file can use with its marks: the built-ins, then what `effect` items declare.
+/// A declared effect with no mark is unsafe to repeat.
+pub fn effect_table(items: &[Item]) -> BTreeMap<String, EffectInfo> {
+    let mut t: BTreeMap<String, EffectInfo> = EFFECTS.iter().map(|e| (e.to_string(), builtin_info(e))).collect();
+    for it in items {
+        if let Item::Effect(e) = it {
+            t.insert(e.name.clone(), EffectInfo { idempotent: e.idempotent, irreversible: e.irreversible });
+        }
+    }
+    t
+}
+
+/// What each fn can reach: its effects, its callees' effects and so on, with what a runtime may do about them.
+#[derive(Clone, Debug, Default)]
+pub struct EffectReach {
+    pub table: BTreeMap<String, EffectInfo>,
+    pub effects: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl EffectReach {
+    /// The irreversible effects `f` can reach.
+    pub fn irreversible(&self, f: &str) -> Vec<String> {
+        self.effects.get(f).into_iter().flatten().filter(|e| self.table.get(*e).is_some_and(|i| i.irreversible)).cloned().collect()
+    }
+    /// Can every effect of `f` be repeated? An effect with no mark cannot.
+    pub fn repeatable(&self, f: &str) -> bool {
+        self.effects.get(f).into_iter().flatten().all(|e| self.table.get(e).copied().unwrap_or_default().repeatable())
+    }
+    /// May `f` be started before it is known to be needed?
+    pub fn startable_early(&self, f: &str) -> bool {
+        self.effects.get(f).into_iter().flatten().all(|e| self.table.get(e).copied().unwrap_or_default().startable_early())
+    }
+}
+
+/// Which effects each fn of the file can reach.
+pub fn reach(src: &str, items: &[Item]) -> EffectReach {
+    analyze(src, items).2
+}
+
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
 const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
 
@@ -121,6 +184,9 @@ pub struct Checker<'a> {
     fn_order: Vec<&'a FnDecl>,
     sigs: HashMap<String, Sig>,
     rules: Vec<&'a Rule>,
+    /// The effects of the file and their marks.
+    effects: BTreeMap<String, EffectInfo>,
+    reach: BTreeMap<String, BTreeSet<String>>,
     /// The last variant of each sum type, where another could be added.
     /// Every item, to find the declaration behind a named type.
     items: &'a [Item],
@@ -139,6 +205,11 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
 
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    let (d, w, _) = analyze(src, items);
+    (d, w)
+}
+
+fn analyze(src: &str, items: &[Item]) -> (Vec<Diag>, usize, EffectReach) {
     let mut c = Checker {
         src,
         diags: vec![],
@@ -152,6 +223,8 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         variants: HashMap::new(),
         rules: items.iter().filter_map(|it| if let Item::Rule(r) = it { Some(r) } else { None }).collect(),
         items,
+        effects: effect_table(items),
+        reach: BTreeMap::new(),
         callers: OnceCell::new(),
         words: OnceCell::new(),
         free: RefCell::default(),
@@ -160,7 +233,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
     c.run(items);
     let mut d = c.diags;
     crate::diag::sort_diags(&mut d);
-    (d, c.work.get())
+    (d, c.work.get(), EffectReach { table: c.effects, effects: c.reach })
 }
 
 impl<'a> Checker<'a> {
@@ -170,6 +243,16 @@ impl<'a> Checker<'a> {
     }
 
     fn run(&mut self, items: &'a [Item]) {
+        // 0. effect declarations
+        let mut declared: BTreeSet<&str> = BTreeSet::new();
+        for it in items {
+            if let Item::Effect(e) = it {
+                if !declared.insert(&e.name) {
+                    let msg = format!("effect `{}` is defined more than once", e.name);
+                    self.err("E0207", e.name_span, msg, vec![self.rename(&e.name, e.name_span)]);
+                }
+            }
+        }
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
         for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
@@ -253,8 +336,8 @@ impl<'a> Checker<'a> {
                 }
                 if let Some(u) = &f.uses {
                     for (i, (e, s)) in u.effects.iter().enumerate() {
-                        if !EFFECTS.contains(&e.as_str()) {
-                            self.err("E0302", *s, format!("unknown effect `{}`; the effects are `io`, `net` and `time`", e), self.unknown_effect(u, i));
+                        if !self.effects.contains_key(e.as_str()) {
+                            self.err("E0302", *s, format!("unknown effect `{}`; the effects are {}", e, self.effect_list()), self.unknown_effect(u, i));
                         }
                     }
                 }
@@ -312,26 +395,50 @@ impl<'a> Checker<'a> {
         let eff = transitive_effects(&graph);
         for it in items {
             if let Item::Rule(r) = it {
-                let e = &r.effect.0;
-                if !EFFECTS.contains(&e.as_str()) {
-                    let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net` and `time`", r.name, e);
-                    self.err("E0602", r.effect.1, msg, self.rule_effect(r));
-                    continue;
-                }
-                for (name, set) in &eff {
-                    if !glob_match(&r.glob, name) || !set.contains(e) {
+                let names: Vec<String> = if r.by_mark {
+                    self.effects.iter().filter(|(_, i)| i.irreversible).map(|(n, _)| n.clone()).collect()
+                } else {
+                    let e = &r.effect.0;
+                    if !self.effects.contains_key(e.as_str()) {
+                        let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are {}", r.name, e, self.effect_list());
+                        self.err("E0602", r.effect.1, msg, self.rule_effect(r));
                         continue;
                     }
-                    let how = effect_chain(&graph, &eff, name, e);
-                    self.work.set(self.work.get() + how.len());
-                    let f = self.fns[name];
-                    let brings = |c: &&CallSite| c.effects.contains(e) || c.user && eff.get(&c.callee).is_some_and(|s| s.contains(e));
-                    let calls: Vec<Span> = sites[name.as_str()].iter().filter(brings).map(|c| c.span).collect();
-                    let msg = format!("fn `{}` has effect `{}` ({}), but rule \"{}\" forbids `{}` in \"{}\"", name, e, how, r.name, e, r.glob);
-                    let d = Diag::error("E0601", f.name_span, msg, self.forbidden(f, e, &calls));
-                    self.diags.push(d.note(format!("rule \"{}\" is declared here", r.name), r.span));
+                    vec![e.clone()]
+                };
+                for (name, set) in &eff {
+                    if !glob_match(&r.glob, name) {
+                        continue;
+                    }
+                    for e in names.iter().filter(|e| set.contains(*e)) {
+                        let how = effect_chain(&graph, &eff, name, e);
+                        self.work.set(self.work.get() + how.len());
+                        let f = self.fns[name];
+                        let brings = |c: &&CallSite| c.effects.contains(e) || c.user && eff.get(&c.callee).is_some_and(|s| s.contains(e));
+                        let calls: Vec<Span> = sites[name.as_str()].iter().filter(brings).map(|c| c.span).collect();
+                        let msg = if r.by_mark {
+                            format!(
+                                "fn `{}` has irreversible effect `{}` ({}), but rule \"{}\" forbids irreversible effects in \"{}\"",
+                                name, e, how, r.name, r.glob
+                            )
+                        } else {
+                            format!("fn `{}` has effect `{}` ({}), but rule \"{}\" forbids `{}` in \"{}\"", name, e, how, r.name, e, r.glob)
+                        };
+                        let d = Diag::error("E0601", f.name_span, msg, self.forbidden(f, e, &calls));
+                        self.diags.push(d.note(format!("rule \"{}\" is declared here", r.name), r.span));
+                    }
                 }
             }
+        }
+        self.reach = eff;
+    }
+
+    /// "`io`, `net` and `time`": the effects `uses` may name.
+    fn effect_list(&self) -> String {
+        let v: Vec<String> = self.effects.keys().map(|e| format!("`{}`", e)).collect();
+        match v.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {}", rest.join(", "), last),
+            _ => v.join(""),
         }
     }
 
@@ -432,7 +539,10 @@ impl<'a> Checker<'a> {
 
     /// The rule that forbids effect `e` in a fn called `name`.
     fn blocking(&self, name: &str, e: &str) -> Option<&'a Rule> {
-        self.rules.iter().find(|r| r.effect.0 == e && glob_match(&r.glob, name)).copied()
+        self.rules
+            .iter()
+            .find(|r| glob_match(&r.glob, name) && if r.by_mark { self.effects.get(e).is_some_and(|i| i.irreversible) } else { r.effect.0 == e })
+            .copied()
     }
 
     fn check_effects(&mut self, f: &FnDecl, calls: &[CallSite], graph: &Graph) {

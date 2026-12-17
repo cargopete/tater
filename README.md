@@ -304,6 +304,14 @@ revisions that open with `initialize`.
 whose name matches the glob (`*`, `?`) has effect E directly or transitively; the
 message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.post\``.
 
+**Marked effects** `effect NAME idempotent irreversible` declares an effect for `uses {NAME}` and says
+what a runtime may do with it. `idempotent`: the call can be repeated. `irreversible`: it cannot be
+undone (a delete is both). An effect with no mark is never repeated and never started early.
+`rule "name": forbid irreversible in "glob"` fails the build (E0601) for each irreversible effect a
+matching function reaches, with the chain. `tato view` lists the functions that reach one. The
+built-ins are unmarked, except `time`, which is idempotent; `effect io idempotent` re-marks one.
+See [`examples/effects.tato`](examples/effects.tato).
+
 ## Diagnostics
 
 `--json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,
