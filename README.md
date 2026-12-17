@@ -156,6 +156,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
+| `tato rename <file> <old> <new> [--dry-run] [--force]` | Rename a function, type, machine, field (`Type.field`), variant or state (`Type.Variant`) and every use the checker resolves to it, in code, contracts and tests. A field, local or string of the same name stays. A taken or wrongly cased new name changes nothing and exits 1, and so does a rename that moves a fn into or out of a `forbid` rule, unless `--force` is given |
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
