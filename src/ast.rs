@@ -103,10 +103,25 @@ pub struct Machine {
     pub doc: Vec<String>,
 }
 
+/// `effect NAME idempotent irreversible`: an effect and what is known about repeating and undoing it.
+#[derive(Clone, Debug)]
+pub struct EffectDecl {
+    pub name: String,
+    pub name_span: Span,
+    /// Calling it again with the same arguments does no more than calling it once.
+    pub idempotent: bool,
+    /// What it did cannot be taken back.
+    pub irreversible: bool,
+    pub span: Span,
+    pub doc: Vec<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Rule {
     pub name: String,
+    /// `forbid effect NAME` names an effect; `forbid irreversible` names a mark and holds `irreversible`.
     pub effect: (String, Span),
+    pub by_mark: bool,
     pub glob: String,
     pub span: Span,
     pub doc: Vec<String>,
@@ -125,6 +140,7 @@ pub enum Item {
     Fn(FnDecl),
     Machine(Machine),
     Rule(Rule),
+    Effect(EffectDecl),
     Test(Test),
 }
 

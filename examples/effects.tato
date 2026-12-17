@@ -1,0 +1,38 @@
+/// Looking a customer up can be repeated at will.
+effect search idempotent
+/// A charge cannot be taken back, and repeating it charges twice.
+effect payments irreversible
+/// Deleting an already deleted file does nothing more, and the file stays deleted.
+effect delete_file idempotent irreversible
+
+rule "drafts never charge": forbid irreversible in "draft_*"
+
+fn find_customer(id: Int) -> Int uses {search} {
+  id
+}
+
+fn charge(cents: Int) -> Int uses {payments} {
+  cents
+}
+
+fn purge(id: Int) -> Int uses {delete_file} {
+  id
+}
+
+fn checkout(id: Int) -> Int uses {search, payments} {
+  charge(find_customer(id))
+}
+
+fn draft_quote(id: Int) -> Int uses {search} {
+  find_customer(id)
+}
+
+test "checkout charges the customer's amount" {
+  assert(checkout(7) == 7);
+  ()
+}
+
+fn main() -> Result<Unit, Text> uses {io, search, payments} {
+  io.print("checkout total: " + text.from_int(checkout(7)));
+  Ok(())
+}

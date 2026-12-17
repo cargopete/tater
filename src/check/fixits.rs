@@ -1004,13 +1004,14 @@ impl Checker<'_> {
     pub(super) fn unknown_effect(&self, u: &Uses, i: usize) -> Vec<Fix> {
         let (name, span) = (&u.effects[i].0, u.effects[i].1);
         let listed = |e: &str| u.effects.iter().any(|(n, _)| n == e);
-        let mut v: Vec<Fix> = renames(span, effect_alias(name).into_iter().chain(self.near(name, EFFECTS.iter().copied())).filter(|e| !listed(e)));
+        let mut v: Vec<Fix> =
+            renames(span, effect_alias(name).into_iter().chain(self.near(name, self.effects.keys().map(|e| e.as_str()))).filter(|e| !listed(e)));
         v.push(Fix::suggested("remove it", vec![self.undeclare(u, i)]));
         v
     }
     pub(super) fn rule_effect(&self, r: &Rule) -> Vec<Fix> {
-        let guess = effect_alias(&r.effect.0).into_iter().chain(self.near(&r.effect.0, EFFECTS.iter().copied()));
-        let mut names: Vec<&str> = guess.chain(EFFECTS.iter().copied()).collect();
+        let guess = effect_alias(&r.effect.0).into_iter().chain(self.near(&r.effect.0, self.effects.keys().map(|e| e.as_str())));
+        let mut names: Vec<&str> = guess.chain(self.effects.keys().map(|e| e.as_str())).collect();
         let mut seen = BTreeSet::new();
         names.retain(|n| seen.insert(*n));
         renames(r.effect.1, names)

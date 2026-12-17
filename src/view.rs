@@ -27,6 +27,7 @@ pub fn mermaid(m: &Machine) -> String {
 pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
     let mut out = String::new();
     let mut tests = vec![];
+    let reach = crate::check::reach(src, items);
     for it in items {
         match it {
             Item::Type(t) => {
@@ -63,11 +64,22 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 for e in &f.ensures {
                     out.push_str(&format!("  ensures {}\n", src_of(src, e)));
                 }
+                let irr = reach.irreversible(&f.name);
+                if !irr.is_empty() {
+                    out.push_str(&format!("  reaches irreversible {}\n", irr.join(", ")));
+                }
                 out.push('\n');
+            }
+            Item::Effect(e) => {
+                docs(&mut out, &e.doc);
+                let marks = [(e.idempotent, " idempotent"), (e.irreversible, " irreversible")];
+                let marks: String = marks.iter().filter(|m| m.0).map(|m| m.1).collect();
+                out.push_str(&format!("effect {}{}\n\n", e.name, marks));
             }
             Item::Rule(r) => {
                 docs(&mut out, &r.doc);
-                out.push_str(&format!("rule \"{}\": forbid effect {} in \"{}\"\n\n", r.name, r.effect.0, r.glob));
+                let what = if r.by_mark { r.effect.0.clone() } else { format!("effect {}", r.effect.0) };
+                out.push_str(&format!("rule \"{}\": forbid {} in \"{}\"\n\n", r.name, what, r.glob));
             }
             Item::Machine(m) => {
                 docs(&mut out, &m.doc);

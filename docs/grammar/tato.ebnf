@@ -6,7 +6,7 @@
    UPPERCASE names are tokens and read characters. */
 
 program      ::= item*
-item         ::= DOC item | type_decl | fn_decl | machine_decl | rule_decl | test_decl
+item         ::= DOC item | type_decl | fn_decl | machine_decl | effect_decl | rule_decl | test_decl
 
 type_decl    ::= "type" UIDENT "=" ( "{" field ( "," field )* ","? "}" | variant ( "|" variant )* )
 field        ::= IDENT ":" type
@@ -22,7 +22,8 @@ states       ::= UIDENT ( "," UIDENT )*
 transition   ::= "on" IDENT ":" UIDENT "->" UIDENT
 never        ::= "never" UIDENT "~>" UIDENT
 
-rule_decl    ::= "rule" STRING ":" "forbid" "effect" IDENT "in" STRING
+effect_decl  ::= "effect" IDENT ( "idempotent" | "irreversible" )*
+rule_decl    ::= "rule" STRING ":" "forbid" ( "effect" IDENT | "irreversible" ) "in" STRING
 test_decl    ::= "test" STRING block
 
 /* A block is statements and an expression: `{ f(); }` is not a block, `{ f(); () }` is. An expression is read once

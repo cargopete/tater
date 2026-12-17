@@ -101,6 +101,7 @@ impl Parser<'_> {
                 Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
+                Tok::Kw("effect") => Item::Effect(self.effect_decl(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
                 _ => return self.err(Want::Item),
             };
@@ -277,16 +278,39 @@ impl Parser<'_> {
         Ok(Machine { name, name_span, states, initial, finals, trans, nevers, doc })
     }
 
+    fn effect_decl(&mut self, doc: Vec<String>) -> PResult<EffectDecl> {
+        let s = self.expect_kw("effect")?;
+        let (name, name_span) = self.ident()?;
+        let (mut idempotent, mut irreversible) = (false, false);
+        loop {
+            if self.is_kw("idempotent") {
+                self.bump();
+                idempotent = true;
+            } else if self.is_kw("irreversible") {
+                self.bump();
+                irreversible = true;
+            } else {
+                break;
+            }
+        }
+        Ok(EffectDecl { name, name_span, idempotent, irreversible, span: s.to(self.prev_span()), doc })
+    }
+
     fn rule(&mut self, doc: Vec<String>) -> PResult<Rule> {
         let s = self.expect_kw("rule")?;
         let name = self.string()?;
         self.expect_p(":")?;
         self.expect_kw("forbid")?;
-        self.expect_kw("effect")?;
-        let effect = self.ident()?;
+        let (effect, by_mark) = if self.is_kw("irreversible") {
+            let sp = self.bump().span;
+            (("irreversible".to_string(), sp), true)
+        } else {
+            self.expect_kw("effect")?;
+            (self.ident()?, false)
+        };
         self.expect_kw("in")?;
         let glob = self.string()?;
-        Ok(Rule { name, effect, glob, span: s.to(self.prev_span()), doc })
+        Ok(Rule { name, effect, by_mark, glob, span: s.to(self.prev_span()), doc })
     }
 
     fn test(&mut self) -> PResult<Test> {
