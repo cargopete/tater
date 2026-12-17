@@ -13,6 +13,14 @@ pub fn parse_tokens(src: &str, toks: Vec<Token>) -> Result<Vec<Item>, Diag> {
     Parser { src, toks, pos: 0 }.program()
 }
 
+/// The laws in `src` from byte `base` on. Everything before `base` is the program, which is skipped, so that
+/// spans stay valid in the one string that holds both.
+pub fn parse_laws(src: &str, base: usize) -> Result<Vec<Law>, Diag> {
+    let mut toks = lex(src)?;
+    toks.retain(|t| t.span.start >= base);
+    Parser { src, toks, pos: 0 }.laws()
+}
+
 struct Parser<'a> {
     src: &'a str,
     toks: Vec<Token>,
@@ -107,6 +115,48 @@ impl Parser<'_> {
             items.push(item);
         }
         Ok(items)
+    }
+
+    fn laws(&mut self) -> PResult<Vec<Law>> {
+        let mut laws = vec![];
+        while !matches!(self.peek(), Tok::Eof) {
+            if !matches!(self.peek(), Tok::Ident(w) if w == "law") {
+                return self.err(Want::Item);
+            }
+            let s = self.bump().span;
+            let name = self.string()?;
+            self.expect_p(":")?;
+            let body = match self.peek().clone() {
+                Tok::Kw("forbid") => {
+                    self.bump();
+                    self.expect_kw("effect")?;
+                    let effect = self.ident()?;
+                    self.expect_kw("in")?;
+                    let glob = self.string()?;
+                    LawBody::Forbid(Rule { name: name.clone(), effect, glob, span: s.to(self.prev_span()), doc: vec![] })
+                }
+                Tok::UIdent(_) => {
+                    let machine = self.uident()?;
+                    let n = self.expect_kw("never")?;
+                    let from = self.uident()?;
+                    self.expect_p("~>")?;
+                    let to = self.uident()?;
+                    LawBody::Never(machine, Never { from, span: n.to(to.1), to })
+                }
+                _ => {
+                    let f = self.ident()?;
+                    if self.is_kw("requires") {
+                        self.bump();
+                        LawBody::Requires(f, self.expr(false)?)
+                    } else {
+                        self.expect_kw("ensures")?;
+                        LawBody::Ensures(f, self.expr(false)?)
+                    }
+                }
+            };
+            laws.push(Law { name, span: s.to(self.prev_span()), body });
+        }
+        Ok(laws)
     }
 
     fn ty(&mut self) -> PResult<TypeExpr> {

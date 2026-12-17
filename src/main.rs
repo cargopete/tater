@@ -1,7 +1,7 @@
 mod scaffold;
 
 use std::process::ExitCode;
-use tato::diag::{render_human, render_json, to_json, Applicability, LineMap};
+use tato::diag::{render_human_in, render_json, render_json_in, to_json_in, Applicability, Layout, LineMap};
 
 const USAGE: &str = "tato v0.1: an agent-first language
 
@@ -9,6 +9,7 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
+      [--laws <file>]            also hold the program to the laws in a file it cannot edit (any command but `fix`)
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
@@ -26,7 +27,18 @@ usage:
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut laws_path = None;
+    if let Some(i) = args.iter().position(|a| a == "--laws" || a.starts_with("--laws=")) {
+        let a = args.remove(i);
+        match a.strip_prefix("--laws=").map(str::to_string).or_else(|| (i < args.len()).then(|| args.remove(i))) {
+            Some(p) => laws_path = Some(p),
+            None => {
+                eprintln!("`--laws` takes the path of a laws file\n\n{}", USAGE);
+                return ExitCode::from(2);
+            }
+        }
+    }
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
@@ -66,7 +78,7 @@ fn main() -> ExitCode {
             }
             None => {
                 eprintln!(
-                    "unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules, E07xx tools",
+                    "unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules, E07xx tools, E08xx laws",
                     arg
                 );
                 ExitCode::from(1)
@@ -95,6 +107,10 @@ fn main() -> ExitCode {
         }
     };
     let path = std::path::Path::new(arg);
+    if laws_path.is_some() && *cmd == "fix" {
+        eprintln!("`tato fix` does not take `--laws`: a fix edits the program, and the laws are not for it to change");
+        return ExitCode::from(2);
+    }
     let src = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
@@ -104,14 +120,34 @@ fn main() -> ExitCode {
     };
     let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
     let json = has("--json");
-    let (items, diags) = tato::check_source(&src);
+    let mut laws_file = String::new();
+    let (items, diags, src, lawful) = if let Some(lp) = &laws_path {
+        let laws_src = match std::fs::read_to_string(lp) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("cannot read {}: {}", lp, e);
+                return ExitCode::from(2);
+            }
+        };
+        laws_file = std::path::Path::new(lp).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| lp.clone());
+        let l = tato::laws::check(&src, &laws_src);
+        (l.items.clone(), l.diags.clone(), l.src.clone(), Some(l))
+    } else {
+        let (items, diags) = tato::check_source(&src);
+        (items, diags, src, None)
+    };
+    let lay = Layout { file: &file, src: &src, laws: lawful.as_ref().map(|l| (laws_file.as_str(), l.base)) };
+    let annotate = |d: tato::diag::Diag| match &lawful {
+        Some(l) => l.annotate(d),
+        None => d,
+    };
 
     let report = |diags: &[tato::diag::Diag]| {
         if json {
-            print!("{}", render_json(diags, &file, &src));
+            print!("{}", render_json_in(diags, &lay));
         } else {
             for d in diags {
-                eprintln!("{}", render_human(d, &file, &src));
+                eprintln!("{}", render_human_in(d, &lay));
             }
             eprintln!("{} error(s) in {}", diags.len(), file);
         }
@@ -120,7 +156,7 @@ fn main() -> ExitCode {
     match *cmd {
         "check" => {
             if json {
-                print!("{}", render_json(&diags, &file, &src));
+                print!("{}", render_json_in(&diags, &lay));
             } else if diags.is_empty() {
                 println!("ok: {} checks clean ({} items)", file, items.as_ref().map(|i| i.len()).unwrap_or(0));
             } else {
@@ -176,7 +212,7 @@ fn main() -> ExitCode {
             // An MCP client reads stdout as protocol, `--json` or not.
             if mcp {
                 for d in &diags {
-                    eprintln!("{}", render_human(d, &file, &src));
+                    eprintln!("{}", render_human_in(d, &lay));
                 }
             } else {
                 report(&diags);
@@ -221,10 +257,11 @@ fn main() -> ExitCode {
                     ExitCode::from(1)
                 }
                 Err(d) => {
+                    let d = annotate(d);
                     if json {
-                        print!("{}", render_json(&[d], &file, &src));
+                        print!("{}", render_json_in(&[d], &lay));
                     } else {
-                        eprintln!("{}", render_human(&d, &file, &src));
+                        eprintln!("{}", render_human_in(&d, &lay));
                     }
                     ExitCode::from(1)
                 }
@@ -244,7 +281,7 @@ fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(d) => {
-                    eprintln!("{}", render_human(&d, &file, &src));
+                    eprintln!("{}", render_human_in(&annotate(d), &lay));
                     ExitCode::from(1)
                 }
             }
@@ -260,7 +297,7 @@ fn main() -> ExitCode {
                 if json {
                     let mut o = serde_json::json!({"test": r.name, "status": if r.result.is_ok() {"pass"} else {"fail"}});
                     if let Err(d) = &r.result {
-                        o["diagnostic"] = serde_json::to_value(to_json(d, &file, &lm)).unwrap();
+                        o["diagnostic"] = serde_json::to_value(to_json_in(&annotate(d.clone()), &lay, &lm)).unwrap();
                     }
                     println!("{}", o);
                 } else {
@@ -268,7 +305,7 @@ fn main() -> ExitCode {
                         Ok(()) => println!("test \"{}\" ... ok", r.name),
                         Err(d) => {
                             println!("test \"{}\" ... FAILED", r.name);
-                            println!("{}", render_human(d, &file, &src));
+                            println!("{}", render_human_in(&annotate(d.clone()), &lay));
                         }
                     }
                 }

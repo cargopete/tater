@@ -9,6 +9,7 @@ pub mod grammar;
 pub mod interp;
 #[cfg(feature = "jit")]
 pub mod jit;
+pub mod laws;
 pub mod lexer;
 pub mod mcp;
 pub mod parser;

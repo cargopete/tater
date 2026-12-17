@@ -1,0 +1,3 @@
+law "withdraw never overdraws": withdraw ensures result.cents >= 0
+law "cancelled stays cancelled": Order never Cancelled ~> Shipped
+law "the core stays pure": forbid effect net in "ledger_*"

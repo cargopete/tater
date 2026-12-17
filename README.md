@@ -149,7 +149,7 @@ cargo test --all-features                             # the whole suite, with th
 | Command | Does |
 |---|---|
 | `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
-| `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
+| `tato check <file> [--json] [--laws <file>]` | Parse, type-check, effect-check, verify machines and rules, and the laws in a file the program cannot edit |
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
@@ -304,6 +304,23 @@ revisions that open with `initialize`.
 whose name matches the glob (`*`, `?`) has effect E directly or transitively; the
 message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.post\``.
 
+**Laws** A tot that can edit both the code and its contracts can always get to green by deleting the
+contract. `tato check ledger.tato --laws laws.tato` (also `test`, `run`, `call`, `view`) holds the program to
+guarantees stated in a second file that a human owns:
+
+```tato
+law "withdraw never overdraws": withdraw ensures result.cents >= 0
+law "cancelled stays cancelled": Order never Cancelled ~> Shipped
+law "the core stays pure": forbid effect net in "ledger_*"
+```
+
+A law is checked as if it were written in the program, and the program cannot loosen it: deleting its own
+`ensures`, `never` or `rule` changes nothing. A law about a fn, machine, state or glob that is gone is an
+error (E0801, E0802), so deleting the thing does not help either. Diagnostics point at both the law and the
+code that breaks it, and `tato fix` refuses `--laws`, since no fix may touch the laws file. Contract laws
+(`ensures`, `requires`) run when the code runs, so use `tato test --laws`. `examples/laws/` has a ledger and
+two changes that cheat their way past their own tests, and a laws file that stops them.
+
 ## Diagnostics
 
 `--json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,
@@ -336,7 +353,7 @@ With hundreds of errors in one file, or many megabytes of source, the compiler s
 after a fixed amount of work and offers the remaining fixes untried. `safe` is then not proven.
 
 Codes never change meaning. Ranges: `E01xx` syntax, `E02xx` types, `E03xx` effects,
-`E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules, `E07xx` tools. Every code has an
+`E04xx` contracts (static and runtime), `E05xx` machines, `E06xx` rules, `E07xx` tools, `E08xx` laws. Every code has an
 explain page, embedded in the binary (`tato explain <code>`) and mirrored in
 `docs/explain/<code>.md`; a test fails if any emitted code lacks one.
 
