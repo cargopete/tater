@@ -856,7 +856,20 @@ impl<'a> Checker<'a> {
                             env.push((n.clone(), t));
                         }
                         Stmt::Expr(x) => {
-                            self.expr(x, env, cx);
+                            if let Ty::Result(ok, er) = self.expr(x, env, cx) {
+                                let mut fixes = vec![];
+                                if !cx.in_contract
+                                    && !matches!(*ok, Ty::Result(_, _))
+                                    && (cx.in_test || matches!(&cx.ret, Some(Ty::Result(_, re)) if compat(&er, re)))
+                                {
+                                    fixes.push(Fix::suggested(
+                                        "propagate the error with `?`",
+                                        vec![Edit::insert(x.span.start, "("), Edit::insert(x.span.end, ")?")],
+                                    ));
+                                }
+                                fixes.push(Fix::suggested("explicitly discard the result", vec![Edit::insert(x.span.start, "let _ = ")]));
+                                self.err("E0211", x.span, "a `Result` must be handled or explicitly discarded with `let _ =`", fixes);
+                            }
                         }
                     }
                 }

@@ -390,3 +390,28 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+#[test]
+fn dropped_results_require_handling() {
+    for (ret, value, propagate) in [
+        ("Result<Unit, Text>", r#"Err("bad")"#, true),
+        ("Result<Unit, Int>", r#"Err("bad")"#, false),
+        ("Unit", r#"Err("bad")"#, false),
+        ("Result<Unit, Text>", "Ok(Ok(1))", false),
+    ] {
+        let tail = if ret == "Unit" { "()" } else { "Ok(())" };
+        let src = format!("fn f() -> {} {{ {}; {} }}", ret, value, tail);
+        let ds = check_source(&src).1;
+        assert_eq!(ds.len(), 1, "{:?}", ds);
+        assert_eq!(ds[0].code, "E0211");
+        assert_eq!(ds[0].fixes.iter().any(|f| f.title.contains("propagate")), propagate);
+        for fix in &ds[0].fixes {
+            let fixed = apply(&src, &[fix]).0;
+            assert!(check_source(&fixed).1.is_empty(), "{}", fixed);
+        }
+    }
+    let src = "test \"discard\" { let _ = 1; let _ = true; let _ = \"text\"; let _ = (); let _ = [1]; let _ = None; let _ = Err(1); Ok(1)?; () }";
+    assert!(check_source(src).1.is_empty());
+    let items = check_source(src).0.unwrap();
+    assert!(run_tests(src, &items).iter().all(|r| r.result.is_ok()));
+}
