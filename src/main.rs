@@ -9,7 +9,7 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
-  tato run <file> [--jit]        check, then run `main` with contracts enabled
+  tato run <file> [--jit] [--seed N] [--record FILE | --replay FILE]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
@@ -26,7 +26,49 @@ usage:
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut seed = None;
+    let mut record = None;
+    let mut replay = None;
+    let mut i = 0;
+    while i < args.len() {
+        if matches!(args[i].as_str(), "--seed" | "--record" | "--replay") {
+            let flag = args.remove(i);
+            if i == args.len() {
+                eprintln!("{} requires a value", flag);
+                return ExitCode::from(2);
+            }
+            let value = args.remove(i);
+            match flag.as_str() {
+                "--seed" => match value.parse::<u64>() {
+                    Ok(n) => seed = Some(n),
+                    Err(_) => {
+                        eprintln!("--seed requires a u64");
+                        return ExitCode::from(2);
+                    }
+                },
+                "--record" => record = Some(value),
+                _ => replay = Some(value),
+            }
+        } else {
+            i += 1;
+        }
+    }
+    if (record.is_some() && replay.is_some())
+        || (seed.is_some() && replay.is_some())
+        || ((seed.is_some() || record.is_some() || replay.is_some()) && args.first().map(String::as_str) != Some("run"))
+    {
+        eprintln!("rand flags require run; --replay cannot be combined with --seed or --record");
+        return ExitCode::from(2);
+    }
+    if let Some(path) = replay {
+        let journal = std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+        seed = journal.as_ref().filter(|j| j["format"] == "tato-rand-splitmix64-v1").and_then(|j| j["seed"].as_u64());
+        if seed.is_none() {
+            eprintln!("invalid rand journal");
+            return ExitCode::from(2);
+        }
+    }
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
@@ -234,6 +276,14 @@ fn main() -> ExitCode {
             let items = items.unwrap();
             let native = if has("--jit") { compile(&src, &items) } else { None };
             let mut it = tato::interp::Interp::new(&src, &items);
+            it.set_seed(seed.unwrap_or(0));
+            if let Some(path) = record {
+                let journal = serde_json::json!({"format": "tato-rand-splitmix64-v1", "seed": seed.unwrap_or(0)});
+                if let Err(e) = std::fs::write(path, journal.to_string()) {
+                    eprintln!("cannot write rand journal: {}", e);
+                    return ExitCode::from(2);
+                }
+            }
             it.echo = true;
             it.native = native.as_deref();
             match it.run_main() {
