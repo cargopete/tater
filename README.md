@@ -154,6 +154,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
+| `tato errors [--json]` | All diagnostic codes with summary, phase and fix availability |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
@@ -402,3 +403,10 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+`tato errors --json` emits one array, ordered by code, conforming to
+[`docs/errors.schema.json`](docs/errors.schema.json). Each entry has `code`, `slug`,
+`summary`, `phase` (`compile` or `runtime`) and `has_fix`.
+The phase identifies where the diagnostic originates; `has_fix` means a source
+fix is offered, not that it is safe to apply automatically. Runtime entry-point
+errors can offer a source fix too.
