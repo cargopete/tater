@@ -156,6 +156,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
+| `tato edit <file> <item> [--expect <hash> --with <new.tato>] [--dry-run]` | With no flags, print the item's text and hash as JSON. With `--expect` and `--with`, replace that one item, but only if it still has that hash (FNV-1a over its exact bytes, docs included) and the file still checks; otherwise nothing is written, the exit code is 1 and the reply carries the current text and hash. Edits take turns on a `<file>.lock`; every byte outside the item is kept. `--dry-run` lists the functions that would stop checking |
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |

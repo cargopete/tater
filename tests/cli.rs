@@ -184,3 +184,102 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+fn item_hash(path: &std::path::Path, item: &str) -> String {
+    let (c, out, _) = tato(&["edit", path.to_str().unwrap(), item]);
+    assert_eq!(c, 0);
+    serde_json::from_str::<serde_json::Value>(&out).unwrap()["hash"].as_str().unwrap().to_string()
+}
+
+fn edit_with(path: &std::path::Path, item: &str, hash: &str, text: &str, extra: &[&str]) -> (i32, serde_json::Value) {
+    let w = path.with_file_name(format!("with-{}-{}.tato", item, std::process::id()));
+    std::fs::write(&w, text).unwrap();
+    let mut a = vec!["edit", path.to_str().unwrap(), item, "--expect", hash, "--with", w.to_str().unwrap()];
+    a.extend_from_slice(extra);
+    let (c, out, _) = tato(&a);
+    (c, serde_json::from_str(&out).unwrap_or_else(|_| panic!("not json: {}", out)))
+}
+
+const NEW_PRICE: &str =
+    "/// Total price for a line item.\nfn price_total(unit: Money, qty: Int) -> Money\n  requires qty > 0\n{ Money { cents: unit.cents * qty + 1 } }";
+
+#[test]
+fn edit_replaces_one_item_and_leaves_every_other_byte() {
+    let p = tmp_copy("examples/shop.tato", "edit-ok");
+    let before = std::fs::read_to_string(&p).unwrap();
+    let h = item_hash(&p, "price_total");
+    let (c, r) = edit_with(&p, "price_total", &h, NEW_PRICE, &[]);
+    assert_eq!(c, 0, "{}", r);
+    assert_eq!(r["ok"], true);
+    let after = std::fs::read_to_string(&p).unwrap();
+    let old = before.find("/// Total price").unwrap();
+    let end = before.find("fn charge").unwrap() - 2;
+    assert_eq!(after, format!("{}{}{}", &before[..old], NEW_PRICE, &before[end..]));
+    // The reply's hash is the one the file now has.
+    assert_eq!(r["hash"], item_hash(&p, "price_total").as_str());
+}
+
+#[test]
+fn a_stale_hash_changes_nothing_and_returns_the_current_item() {
+    let p = tmp_copy("examples/shop.tato", "edit-stale");
+    let h = item_hash(&p, "price_total");
+    assert_eq!(edit_with(&p, "price_total", &h, NEW_PRICE, &[]).0, 0);
+    let moved = std::fs::read_to_string(&p).unwrap();
+    let (c, r) = edit_with(&p, "price_total", &h, "fn price_total(unit: Money, qty: Int) -> Money { unit }", &[]);
+    assert_eq!(c, 1);
+    assert_eq!(r["error"], "stale");
+    assert_eq!(r["hash"], item_hash(&p, "price_total").as_str());
+    assert_eq!(r["text"], NEW_PRICE);
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), moved);
+}
+
+#[test]
+fn an_edit_that_breaks_a_caller_is_refused_and_dry_run_lists_it() {
+    let p = tmp_copy("examples/shop.tato", "edit-breaks");
+    let before = std::fs::read_to_string(&p).unwrap();
+    let h = item_hash(&p, "charge");
+    let bad = "fn charge(amount: Money) -> Int { 1 }";
+    let (c, r) = edit_with(&p, "charge", &h, bad, &["--dry-run"]);
+    assert_eq!(c, 1);
+    assert_eq!(r["would_break"], serde_json::json!(["checkout"]));
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), before);
+    let (c, r) = edit_with(&p, "charge", &h, bad, &[]);
+    assert_eq!((c, r["error"].as_str()), (1, Some("breaks")));
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), before);
+    // A dry run of a good edit says so, and still writes nothing.
+    let (c, r) = edit_with(&p, "price_total", &item_hash(&p, "price_total"), NEW_PRICE, &["--dry-run"]);
+    assert_eq!((c, r["would_break"].as_array().unwrap().len()), (0, 0));
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), before);
+}
+
+#[test]
+fn of_two_racing_edits_of_one_function_one_wins_and_of_two_functions_both() {
+    let p = tmp_copy("examples/shop.tato", "edit-race");
+    let h = item_hash(&p, "price_total");
+    let go = |n: usize| {
+        let p = p.clone();
+        let h = h.clone();
+        std::thread::spawn(move || edit_with(&p, "price_total", &h, &NEW_PRICE.replace("+ 1", &format!("+ {}", n + 1)), &[]).0)
+    };
+    let codes: Vec<i32> = (0..6).map(go).collect::<Vec<_>>().into_iter().map(|t| t.join().unwrap()).collect();
+    assert_eq!(codes.iter().filter(|c| **c == 0).count(), 1, "{:?}", codes);
+    assert_eq!(codes.iter().filter(|c| **c == 1).count(), 5, "{:?}", codes);
+
+    let p = tmp_copy("examples/shop.tato", "edit-race2");
+    let (ha, hb) = (item_hash(&p, "price_total"), item_hash(&p, "charge"));
+    let (pa, pb) = (p.clone(), p.clone());
+    let a = std::thread::spawn(move || edit_with(&pa, "price_total", &ha, NEW_PRICE, &[]).0);
+    let b = std::thread::spawn(move || {
+        edit_with(
+            &pb,
+            "charge",
+            &hb,
+            "fn charge(amount: Money) -> Result<Unit, Text> uses {net} {\n  net.post(\"https://pay.example/v2\", amount.cents)\n}",
+            &[],
+        )
+        .0
+    });
+    assert_eq!((a.join().unwrap(), b.join().unwrap()), (0, 0));
+    let s = std::fs::read_to_string(&p).unwrap();
+    assert!(s.contains("+ 1") && s.contains("pay.example/v2"));
+}

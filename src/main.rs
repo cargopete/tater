@@ -18,6 +18,10 @@ usage:
   tato fix <file>                apply every `safe` fix in place, until none is left
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
       [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
+  tato edit <file> <item>        print the item's text and hash, as JSON: the hash to pass to --expect
+  tato edit <file> <item> --expect <hash> --with <new.tato>
+                                 replace one item, only if it still has the hash you read; else nothing is written
+      [--dry-run]                list every function that would stop checking, and write nothing
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
@@ -30,6 +34,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("edit") {
+        return edit_cmd(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -340,4 +347,109 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+/// `tato edit <file> <item> --expect <hash> --with <file> [--dry-run]`. The reply is one JSON object on stdout.
+fn edit_cmd(args: &[String]) -> ExitCode {
+    let (mut pos, mut expect, mut with, mut dry) = (vec![], None, None, false);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--expect" => expect = it.next(),
+            "--with" => with = it.next(),
+            "--dry-run" => dry = true,
+            _ => pos.push(a.as_str()),
+        }
+    }
+    if let (&[file, name], None, None, false) = (pos.as_slice(), expect, with, dry) {
+        return edit_show(file, name);
+    }
+    let (&[file, name], Some(expect), Some(with)) = (pos.as_slice(), expect, with) else {
+        eprintln!("usage: tato edit <file> <item> --expect <hash> --with <new.tato> [--dry-run]\n\n{}", USAGE);
+        return ExitCode::from(2);
+    };
+    let path = std::path::Path::new(file);
+    let fname = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| file.to_string());
+    let new_text = match std::fs::read_to_string(with) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("cannot read {}: {}", with, e);
+            return ExitCode::from(2);
+        }
+    };
+    // The read, the check and the write all happen under the lock, so the second of two edits sees the first.
+    let _lock = match tato::edit::Lock::take(path) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("{}", e);
+            return ExitCode::from(2);
+        }
+    };
+    let src = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("cannot read {}: {}", file, e);
+            return ExitCode::from(2);
+        }
+    };
+    use tato::edit::Refusal;
+    match tato::edit::edit(&fname, &src, name, expect, &new_text, dry) {
+        Ok(done) => {
+            if !dry {
+                if let Err(e) = tato::edit::write_atomic(path, &done.new_src) {
+                    eprintln!("cannot write {}: {}", file, e);
+                    return ExitCode::from(2);
+                }
+            }
+            let ok = done.broken.is_empty();
+            let mut r = serde_json::json!({"ok": ok, "dry_run": dry, "item": name, "old_hash": done.old_hash, "hash": done.new_hash, "written": !dry});
+            if dry {
+                r["would_break"] = done.broken.clone().into();
+                r["diagnostics"] = done.diagnostics.into();
+            }
+            println!("{}", r);
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
+        Err(e) => {
+            let r = match e {
+                Refusal::Stale { text, hash } => serde_json::json!({"ok": false, "error": "stale", "item": name, "hash": hash, "text": text}),
+                Refusal::Breaks { broken, diagnostics } => {
+                    serde_json::json!({"ok": false, "error": "breaks", "item": name, "would_break": broken, "diagnostics": diagnostics})
+                }
+                Refusal::NotFound(names) => serde_json::json!({"ok": false, "error": "not-found", "item": name, "items": names}),
+                Refusal::Ambiguous => serde_json::json!({"ok": false, "error": "ambiguous", "item": name}),
+                Refusal::Syntax(m) => serde_json::json!({"ok": false, "error": "syntax", "message": m}),
+            };
+            println!("{}", r);
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn edit_show(file: &str, name: &str) -> ExitCode {
+    let Ok(src) = std::fs::read_to_string(file) else {
+        eprintln!("cannot read {}", file);
+        return ExitCode::from(2);
+    };
+    let fname = std::path::Path::new(file).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| file.to_string());
+    match tato::edit::index(&fname, &src) {
+        Err(m) => {
+            eprintln!("{}", m);
+            ExitCode::from(1)
+        }
+        Ok(idx) => match idx.iter().find(|(n, _, _)| n == name) {
+            Some((n, r, h)) => {
+                println!("{}", serde_json::json!({"item": n, "hash": h, "text": &src[r.start..r.end]}));
+                ExitCode::SUCCESS
+            }
+            None => {
+                eprintln!("no item `{}` in {}; items: {}", name, fname, idx.iter().map(|i| i.0.as_str()).collect::<Vec<_>>().join(", "));
+                ExitCode::from(1)
+            }
+        },
+    }
 }

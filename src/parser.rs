@@ -10,13 +10,21 @@ pub fn parse(src: &str) -> Result<Vec<Item>, Diag> {
 }
 
 pub fn parse_tokens(src: &str, toks: Vec<Token>) -> Result<Vec<Item>, Diag> {
-    Parser { src, toks, pos: 0 }.program()
+    Parser { src, toks, pos: 0, ranges: vec![] }.program()
+}
+
+/// The items and, for each, the byte range it occupies: its doc comments through its last token.
+pub fn parse_ranges(src: &str) -> Result<Vec<(Item, Span)>, Diag> {
+    let mut p = Parser { src, toks: lex(src)?, pos: 0, ranges: vec![] };
+    let items = p.program()?;
+    Ok(items.into_iter().zip(p.ranges).collect())
 }
 
 struct Parser<'a> {
     src: &'a str,
     toks: Vec<Token>,
     pos: usize,
+    ranges: Vec<Span>,
 }
 
 type PResult<T> = Result<T, Diag>;
@@ -84,6 +92,7 @@ impl Parser<'_> {
     fn program(&mut self) -> PResult<Vec<Item>> {
         let mut items = vec![];
         loop {
+            let start = self.toks[self.pos].span.start;
             let mut doc = vec![];
             while let Tok::Doc(d) = self.peek().clone() {
                 doc.push(d);
@@ -105,6 +114,7 @@ impl Parser<'_> {
                 _ => return self.err(Want::Item),
             };
             items.push(item);
+            self.ranges.push(Span::new(start, self.prev_span().end));
         }
         Ok(items)
     }
