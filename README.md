@@ -151,7 +151,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
-| `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
+| `tato test <file> [--json] [--jit] [--update]` | Check, then run every `test` block. `--update` writes the actual value into each `snapshot(x)` call, printing old and new; exit 2 when `CI` is set |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
@@ -237,6 +237,7 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | Name | Type | Effect |
 |---|---|---|
 | `assert(c)` | `Bool -> Unit` (fails with E0405) | |
+| `snapshot(x)`, `snapshot(x, expected)` | `any -> Unit`; fails with E0405 and a line diff unless `x == expected`; `tato test --update` writes `x` as the second argument | |
 | `is_err(r)`, `is_ok(r)` | `Result<_, _> -> Bool` | |
 | `Ok(x)`, `Err(e)`, `Some(x)`, `None` | constructors | |
 | `todo()` | never returns (runtime E0406) | |

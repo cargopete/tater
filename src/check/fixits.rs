@@ -443,7 +443,7 @@ impl Checker<'_> {
         let Call { e, callee, args, ts } = call;
         let mut v = self.library_call(n, call);
         let names: Vec<&str> = self.fn_order.iter().map(|f| f.name.as_str()).collect();
-        v.extend(renames(callee, self.near(n, names.into_iter().chain(["assert", "is_ok", "is_err"]))));
+        v.extend(renames(callee, self.near(n, names.into_iter().chain(["assert", "snapshot", "is_ok", "is_err"]))));
         v.extend(self.stubs(n, args, ts, cx, if self.slice(callee) == n { vec![] } else { vec![Edit::replace(callee, n)] }));
         v.push(hole(e.span));
         v
