@@ -1,3 +1,4 @@
+mod package;
 mod scaffold;
 
 use std::process::ExitCode;
@@ -8,6 +9,8 @@ const USAGE: &str = "tato v0.1: an agent-first language
 usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
+  tato lock [dir]                resolve dependencies and write tato.lock
+  tato build [dir]               check the locked project offline
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
@@ -32,12 +35,19 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
-    let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
+    let mut pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
+    if matches!(pos.as_slice(), ["build" | "lock" | "test" | "check" | "run"]) {
+        pos.push(".");
+    }
     let (Some(cmd), Some(arg)) = (pos.first(), pos.get(1)) else {
         eprintln!("{}", USAGE);
         return ExitCode::from(2);
     };
+    if matches!(*cmd, "build" | "lock") && (pos.len() != 2 || flags.iter().any(|f| !matches!((*cmd, *f), ("build", "--json" | "--offline")))) {
+        eprintln!("{}", USAGE);
+        return ExitCode::from(2);
+    }
     if *cmd == "new" {
         if pos.len() > 2 {
             eprintln!("`tato new` takes one name\n\n{}", USAGE);
@@ -95,16 +105,32 @@ fn main() -> ExitCode {
         }
     };
     let path = std::path::Path::new(arg);
-    let src = match std::fs::read_to_string(path) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("cannot read {}: {}", arg, e);
-            return ExitCode::from(2);
+    let project = matches!(*cmd, "build" | "lock") || (matches!(*cmd, "check" | "test" | "run") && path.is_dir());
+    let (src, policies, file) = if project {
+        let project = match package::load(path, *cmd == "lock") {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("package error: {e}");
+                return ExitCode::from(1);
+            }
+        };
+        if *cmd == "lock" {
+            println!("wrote tato.lock");
+            return ExitCode::SUCCESS;
         }
+        (project.src, project.policies, format!("{arg}/tato.toml (linked program)"))
+    } else {
+        let src = match std::fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("cannot read {}: {}", arg, e);
+                return ExitCode::from(2);
+            }
+        };
+        (src, vec![], path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string()))
     };
-    let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
     let json = has("--json");
-    let (items, diags) = tato::check_source(&src);
+    let (items, diags) = tato::check_project(&src, &policies);
 
     let report = |diags: &[tato::diag::Diag]| {
         if json {
@@ -118,7 +144,7 @@ fn main() -> ExitCode {
     };
 
     match *cmd {
-        "check" => {
+        "build" | "check" => {
             if json {
                 print!("{}", render_json(&diags, &file, &src));
             } else if diags.is_empty() {

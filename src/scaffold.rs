@@ -27,7 +27,8 @@ pub fn create(path: &Path) -> Result<(), String> {
         _ => format!("cannot create {}: {}", path.display(), e),
     })?;
     let readme = README.replacen("hello-tot", name, 1);
-    for (file, text) in [("main.tato", MAIN), ("README.md", readme.as_str()), (".gitignore", GITIGNORE)] {
+    let manifest = format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nentry = \"main.tato\"\neffects = [\"io\"]\n");
+    for (file, text) in [("tato.toml", manifest.as_str()), ("main.tato", MAIN), ("README.md", readme.as_str()), (".gitignore", GITIGNORE)] {
         let p = path.join(file);
         fs::write(&p, text).map_err(|e| format!("cannot write {}: {}", p.display(), e))?;
     }

@@ -19,7 +19,7 @@ tot triage(t: Ticket) -> Lane uses {model, orders} {
 
 That is where it is going. `tot`, `think` and user-declared effects are on the [roadmap](docs/roadmap.md)
 and do not parse yet. What runs today is the core underneath them: a static checker and a tree-walking
-interpreter, in one Rust crate (deps: `serde`, `serde_json`).
+interpreter, in one Rust crate. See [packages](docs/packages.md) for locked, offline builds.
 
 Inspired by the ideas of Lauren Tan, in particular that the language you
 choose is a form of agent harness. tato is an independent project, with no affiliation.

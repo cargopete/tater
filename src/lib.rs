@@ -23,11 +23,16 @@ use diag::{Applicability, Diag};
 
 /// Parse + check. Returns the AST (if it parsed) and sorted diagnostics, each with its fixes best first.
 pub fn check_source(src: &str) -> (Option<Vec<ast::Item>>, Vec<Diag>) {
+    check_project(src, &[])
+}
+
+/// Check a linked program against its packages' effect declarations.
+pub fn check_project(src: &str, policies: &[check::Policy]) -> (Option<Vec<ast::Item>>, Vec<Diag>) {
     match parser::parse(src) {
         Err(_) => (None, recover::diagnose(src, None)),
         Ok(items) => {
-            let found = check::check(src, &items);
-            let d = if found.is_empty() { found } else { recover::diagnose(src, Some(found)) };
+            let found = check::check_project(src, &items, policies).0;
+            let d = if found.is_empty() || !policies.is_empty() { found } else { recover::diagnose(src, Some(found)) };
             (Some(items), d)
         }
     }

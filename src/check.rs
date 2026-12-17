@@ -139,6 +139,17 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
 
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    check_project(src, items, &[])
+}
+
+/// Byte offset of a package entry in the linked program and its effect ceiling.
+pub struct Policy {
+    pub start: usize,
+    pub name: String,
+    pub effects: Vec<String>,
+}
+
+pub fn check_project(src: &str, items: &[Item], policies: &[Policy]) -> (Vec<Diag>, usize) {
     let mut c = Checker {
         src,
         diags: vec![],
@@ -157,7 +168,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         free: RefCell::default(),
         work: Cell::new(0),
     };
-    c.run(items);
+    c.run(items, policies);
     let mut d = c.diags;
     crate::diag::sort_diags(&mut d);
     (d, c.work.get())
@@ -169,7 +180,7 @@ impl<'a> Checker<'a> {
         self.diags.push(Diag::error(code, span, msg, fixes));
     }
 
-    fn run(&mut self, items: &'a [Item]) {
+    fn run(&mut self, items: &'a [Item], policies: &[Policy]) {
         // 1. collect type names
         let mut type_names: BTreeMap<String, Span> = BTreeMap::new();
         for b in ["Int", "Bool", "Text", "Unit", "Option", "Result", "List"] {
@@ -273,6 +284,7 @@ impl<'a> Checker<'a> {
         // fn -> (user callees, effects of its own host calls, declared effects)
         let mut graph: Graph = BTreeMap::new();
         let mut sites: BTreeMap<&str, Vec<CallSite>> = BTreeMap::new();
+        let mut tests = vec![];
         let mut test_names: BTreeSet<String> = BTreeSet::new();
         for it in items {
             match it {
@@ -301,6 +313,9 @@ impl<'a> Checker<'a> {
                     let mut cx = FnCx { decl: None, item: t.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
                     let mut env = vec![];
                     self.expr(&t.body, &mut env, &mut cx);
+                    if !policies.is_empty() {
+                        tests.push((t, cx.calls));
+                    }
                 }
                 _ => {}
             }
@@ -310,6 +325,38 @@ impl<'a> Checker<'a> {
         }
         // 6. rules
         let eff = transitive_effects(&graph);
+        if let Some(root) = policies.first() {
+            let violation = |span: Span, name: &str, effect: &String, chain: &str| {
+                let owner = policies.iter().rev().find(|p| p.start <= span.start).unwrap_or(root);
+                if let Some(policy) = [root, owner].into_iter().find(|p| !p.effects.contains(effect)) {
+                    let msg = format!("package `{}` forbids `{effect}`: {}.{name} {chain}", policy.name, owner.name);
+                    return Some(msg);
+                }
+                None
+            };
+            for (name, set) in &eff {
+                for e in set {
+                    let f = self.fns[name];
+                    if let Some(msg) = violation(f.name_span, name, e, &effect_chain(&graph, &eff, name, e)) {
+                        let calls: Vec<_> = sites[name.as_str()]
+                            .iter()
+                            .filter(|c| c.effects.contains(e) || c.user && eff.get(&c.callee).is_some_and(|s| s.contains(e)))
+                            .map(|c| c.span)
+                            .collect();
+                        self.err("E0601", f.name_span, msg, self.forbidden(f, e, &calls));
+                    }
+                }
+            }
+            for (test, calls) in tests {
+                for call in calls {
+                    for e in &call.effects {
+                        if let Some(msg) = violation(call.span, &test.name, e, &format!("-> {}", call.callee)) {
+                            self.err("E0601", call.span, msg, vec![hole(call.span)]);
+                        }
+                    }
+                }
+            }
+        }
         for it in items {
             if let Item::Rule(r) = it {
                 let e = &r.effect.0;
