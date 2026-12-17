@@ -3,6 +3,7 @@
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
 use std::collections::HashMap;
+use std::io::{self, Write};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -116,33 +117,44 @@ impl<'a> Interp<'a> {
         Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
     }
 
-    fn emit(&mut self, line: String) {
+    fn emit(&mut self, line: String, span: Span) -> Result<(), Ctrl> {
         if self.echo {
-            println!("{}", line);
+            let mut out = io::stdout().lock();
+            writeln!(out, "{}", line).and_then(|_| out.flush()).map_err(|e| fail("E0406", span, e.to_string()))?;
+        } else {
+            self.output.push(line);
         }
-        self.output.push(line);
+        Ok(())
     }
 
     /// Run `main`. Returns its value, or a diagnostic.
     pub fn run_main(&mut self) -> Result<Value, Diag> {
-        big_stack(|| self.run_main_inner())
+        self.run_main_with_args(&[])
     }
 
-    fn run_main_inner(&mut self) -> Result<Value, Diag> {
+    pub fn run_main_with_args(&mut self, args: &[String]) -> Result<Value, Diag> {
+        big_stack(|| self.run_main_inner(args))
+    }
+
+    fn run_main_inner(&mut self, args: &[String]) -> Result<Value, Diag> {
         let Some(f) = self.fns.get("main").copied() else {
             let gap = if self.src.is_empty() || self.src.ends_with('\n') { "\n" } else { "\n\n" };
             let add = vec![Edit::insert(self.src.len(), format!("{}fn main() -> Unit {{ () }}\n", gap))];
             let msg = "no `fn main()` to run; add `fn main() -> Unit { ... }`";
             return Err(Diag::error("E0210", Span::default(), msg, vec![Fix::suggested("add an empty `main`", add)]));
         };
-        if !f.params.is_empty() {
+        let params = if f.params.is_empty() {
+            vec![]
+        } else if f.params.len() == 1 && f.params[0].ty.to_string() == "List<Text>" && f.ret.name == "Int" {
+            vec![Value::List(args.iter().cloned().map(Value::Text).collect())]
+        } else {
             let (first, last) = (&f.params[0], &f.params[f.params.len() - 1]);
             let lets: String = f.params.iter().map(|p| format!(" let {}: {} = todo();", p.name, self.text(p.ty.span))).collect();
             let edits = vec![Edit::delete(first.span.to(last.ty.span)), Edit::insert(f.body.span.start + 1, lets)];
             let fix = Fix::suggested("give the parameters values inside `main`", edits);
-            return Err(Diag::error("E0210", f.name_span, "`main` must take no parameters", vec![fix]));
-        }
-        match self.call_fn(f, vec![], f.name_span) {
+            return Err(Diag::error("E0210", f.name_span, "expected `main()` or `main(args: List<Text>) -> Int`", vec![fix]));
+        };
+        match self.call_fn(f, params, f.name_span) {
             Ok(Value::Variant(n, args)) if n == "Err" => {
                 Err(Diag::new("E0406", f.name_span, format!("`main` returned Err({})", args.first().map(|v| v.debug()).unwrap_or_default())))
             }
@@ -342,6 +354,25 @@ impl<'a> Interp<'a> {
     }
 
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Expr], env: &mut Vec<(String, Value)>) -> R {
+        // The first argument binds a fresh Text in the body, which runs once per line.
+        if let ExprKind::Field(base, member) = &callee.kind {
+            if matches!(&base.kind, ExprKind::Var(ns) if ns == "io") && member == "each_line" {
+                let [Expr { kind: ExprKind::Var(name), .. }, body] = args else {
+                    return Err(fail("E0406", e.span, "invalid line handler"));
+                };
+                if !self.echo {
+                    return Err(fail("E0406", e.span, "stdin is only available in tato run"));
+                }
+                for line in io::stdin().lines() {
+                    let line = line.map_err(|err| fail("E0406", e.span, err.to_string()))?;
+                    env.push((name.clone(), Value::Text(line)));
+                    let result = self.eval(body, env);
+                    env.pop();
+                    result?;
+                }
+                return Ok(Value::Unit);
+            }
+        }
         let mut vals = vec![];
         for a in args {
             vals.push(self.eval(a, env)?);
@@ -386,11 +417,23 @@ impl<'a> Interp<'a> {
     fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
         Ok(match (ns, member) {
             ("io", "print") => {
-                self.emit(vals[0].to_string());
+                self.emit(vals[0].to_string(), e.span)?;
+                Value::Unit
+            }
+            ("cli", "parse") => match parse_flags(vals) {
+                Ok(v) => Value::Variant("Ok".into(), vec![v]),
+                Err(msg) => Value::Variant("Err".into(), vec![Value::Text(msg)]),
+            },
+            ("io", "error") => {
+                if self.echo {
+                    writeln!(io::stderr(), "{}", vals[0]).map_err(|err| fail("E0406", e.span, err.to_string()))?;
+                } else {
+                    self.output.push(vals[0].to_string());
+                }
                 Value::Unit
             }
             ("net", "post") => {
-                self.emit(format!("[net.post stub] would POST {} to {}", vals[1].debug(), vals[0]));
+                self.emit(format!("[net.post stub] would POST {} to {}", vals[1].debug(), vals[0]), e.span)?;
                 Value::Variant("Ok".into(), vec![Value::Unit])
             }
             ("time", "now") => {
@@ -426,4 +469,31 @@ impl<'a> Interp<'a> {
             _ => return Err(fail("E0406", e.span, format!("unknown host binding {}.{}", ns, member))),
         })
     }
+}
+
+fn parse_flags(mut vals: Vec<Value>) -> Result<Value, String> {
+    let (Some(Value::Record(name, mut fields)), Some(Value::List(args))) = (vals.pop(), vals.pop()) else {
+        return Err("expected arguments and a defaults record".into());
+    };
+    let mut args = args.into_iter();
+    while let Some(Value::Text(arg)) = args.next() {
+        let flag = arg.strip_prefix("--").ok_or("expected a --flag")?;
+        let (key, inline) = flag.split_once('=').map_or((flag, None), |(k, v)| (k, Some(v.to_owned())));
+        let (_, field) = fields.iter_mut().find(|(k, _)| k == key).ok_or_else(|| format!("unknown flag --{key}"))?;
+        let value = match inline {
+            Some(v) => v,
+            None if matches!(field, Value::Bool(_)) => "true".into(),
+            None => match args.next() {
+                Some(Value::Text(v)) if !v.starts_with("--") => v,
+                _ => return Err(format!("missing value for --{key}")),
+            },
+        };
+        *field = match field {
+            Value::Text(_) => Value::Text(value),
+            Value::Bool(_) => Value::Bool(value.parse().map_err(|_| format!("expected Bool for --{key}"))?),
+            Value::Int(_) => Value::Int(value.parse().map_err(|_| format!("expected Int for --{key}"))?),
+            _ => return Err(format!("unsupported type for --{key}")),
+        };
+    }
+    Ok(Value::Record(name, fields))
 }
