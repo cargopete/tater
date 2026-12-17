@@ -1,0 +1,70 @@
+concept: Domain model | the bakery's nouns as types: a cake line and a price in whole cents
+concept: Pricing function | a pure calculation from quantity and unit price to a total
+concept: Volume discount | a rule that large quantities earn a percentage off
+concept: State machine | the order moves Received, Baking, Delivered or Cancelled, and only along allowed steps
+concept: Terminal state | Delivered and Cancelled are final, so nothing changes after them
+concept: Invariant | a guarantee that must hold on every path: a cancelled order is never delivered
+concept: Effect boundary | pricing may not reach the network, which tato enforces with a rule
+--- file main.tato
+type Cents = { value: Int }
+
+machine Order {
+  states Received, Baking, Delivered, Cancelled
+  initial Received
+  final Delivered, Cancelled
+  on bake: Received -> Baking
+  on deliver: Baking -> Delivered
+  on cancel: Received -> Cancelled
+  never Cancelled ~> Delivered
+}
+
+rule "pricing stays pure": forbid effect net in "price_*"
+
+/// Percent off for a quantity: 10 from ten cakes up, otherwise nothing.
+fn price_discount(qty: Int) -> Int
+  requires qty > 0
+  ensures result >= 0
+{
+  if qty >= 10 { 10 } else { 0 }
+}
+
+/// What the customer pays: unit price times quantity, less the volume discount.
+fn price_total(unit: Cents, qty: Int) -> Cents
+  requires qty > 0
+  requires unit.value >= 0
+  ensures result.value >= 0
+{
+  let gross = unit.value * qty;
+  Cents { value: gross - gross * price_discount(qty) / 100 }
+}
+
+/// Take an order from received to delivered.
+fn fulfil(order: Order) -> Result<Order, Text> {
+  let baking = Order.bake(order)?;
+  Order.deliver(baking)
+}
+
+fn main() -> Unit uses {io} {
+  io.print(price_total(Cents { value: 450 }, 12));
+  match fulfil(Order.Received) {
+    Ok(end) => io.print(end),
+    Err(why) => io.print(why)
+  }
+}
+
+test "small orders pay full price" {
+  assert(price_total(Cents { value: 450 }, 2) == Cents { value: 900 })
+}
+
+test "ten cakes earn the discount" {
+  assert(price_total(Cents { value: 100 }, 10) == Cents { value: 900 })
+}
+
+test "an order is delivered after baking" {
+  assert(fulfil(Order.Received)? == Order.Delivered)
+}
+
+test "a cancelled order cannot be baked" {
+  let cancelled = Order.cancel(Order.Received)?;
+  assert(is_err(Order.bake(cancelled)))
+}

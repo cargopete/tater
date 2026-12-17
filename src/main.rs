@@ -22,6 +22,10 @@ usage:
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
+  tato yap [rant-file]           turn a plain-language rant (a file, or stdin) into named concepts and a checked .tato program
+      [--reply <file>]           use this recorded model reply (default: the staged bakery reply, offline)
+      [--model <cmd>]            ask a live model instead: `sh -c <cmd>` gets the prompt on stdin, its stdout is the reply
+      [--out <dir>]              also write the generated files there
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -30,6 +34,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("yap") {
+        return yap(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -340,4 +347,115 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+const STAGED_RANT: &str = include_str!("../examples/yap/rant.txt");
+const STAGED_REPLY: &str = include_str!("../examples/yap/reply.txt");
+
+fn yap(args: &[String]) -> ExitCode {
+    use std::io::{Read, Write};
+    let usage = |why: String| {
+        eprintln!("{}\n\n{}", why, USAGE);
+        ExitCode::from(2)
+    };
+    let (mut rant_file, mut reply, mut model, mut out) = (None, None, None, None);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--reply" | "--model" | "--out" => {
+                let Some(v) = it.next() else { return usage(format!("{} needs a value", a)) };
+                let slot = match a.as_str() {
+                    "--reply" => &mut reply,
+                    "--model" => &mut model,
+                    _ => &mut out,
+                };
+                *slot = Some(v.clone());
+            }
+            f if f.starts_with("--") => return usage(format!("unknown flag `{}`", f)),
+            _ if rant_file.is_none() => rant_file = Some(a.clone()),
+            _ => return usage("`tato yap` takes one rant file".into()),
+        }
+    }
+    if reply.is_some() && model.is_some() {
+        return usage("--reply and --model are two ways to get the reply; pick one".into());
+    }
+    let mut rant = String::new();
+    let read = match &rant_file {
+        Some(f) => std::fs::read_to_string(f).map(|s| rant = s).map_err(|e| format!("cannot read {}: {}", f, e)),
+        None => std::io::stdin().read_to_string(&mut rant).map(|_| ()).map_err(|e| format!("cannot read stdin: {}", e)),
+    };
+    if let Err(e) = read {
+        eprintln!("{}", e);
+        return ExitCode::from(2);
+    }
+    if rant.trim().is_empty() {
+        eprintln!("the rant is empty");
+        return ExitCode::from(2);
+    }
+    let text = if let Some(cmd) = &model {
+        let child = std::process::Command::new("sh").args(["-c", cmd]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn();
+        let mut child = match child {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("cannot start the model command: {}", e);
+                return ExitCode::from(2);
+            }
+        };
+        let prompt = tato::yap::prompt(&rant);
+        let mut stdin = child.stdin.take().unwrap();
+        let writer = std::thread::spawn(move || {
+            let _ = stdin.write_all(prompt.as_bytes());
+        });
+        let o = child.wait_with_output();
+        let _ = writer.join();
+        match o {
+            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).into_owned(),
+            Ok(o) => {
+                eprintln!("the model command failed ({})", o.status);
+                return ExitCode::from(1);
+            }
+            Err(e) => {
+                eprintln!("the model command failed: {}", e);
+                return ExitCode::from(1);
+            }
+        }
+    } else if let Some(f) = &reply {
+        match std::fs::read_to_string(f) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("cannot read {}: {}", f, e);
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        eprintln!(
+            "staged: no model was asked; this is the recorded reply to the bakery rant in examples/yap/ (use --model <cmd> or --reply <file> for another)"
+        );
+        if rant.trim() != STAGED_RANT.trim() {
+            eprintln!("staged: your rant differs from the bakery rant, so the reply below does not answer it");
+        }
+        STAGED_REPLY.to_string()
+    };
+    let parsed = match tato::yap::parse_reply(&text) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("bad reply: {}", e);
+            return ExitCode::from(1);
+        }
+    };
+    if let Err(e) = tato::yap::verify(&parsed) {
+        eprintln!("{}\nthe generated program does not check; nothing was written", e);
+        return ExitCode::from(1);
+    }
+    print!("{}", tato::yap::render(&parsed));
+    if let Some(dir) = out {
+        let dir = std::path::Path::new(&dir);
+        let written = std::fs::create_dir_all(dir).and_then(|_| parsed.files.iter().try_for_each(|(n, s)| std::fs::write(dir.join(n), s)));
+        if let Err(e) = written {
+            eprintln!("cannot write to {}: {}", dir.display(), e);
+            return ExitCode::from(2);
+        }
+        eprintln!("wrote {} file(s) to {}; try `tato check`, `tato test`, `tato run` on them", parsed.files.len(), dir.display());
+    }
+    ExitCode::SUCCESS
 }
