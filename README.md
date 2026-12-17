@@ -402,3 +402,18 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+### Encoding
+
+The pure `encoding` bindings need no effects. `base64_encode(text)`,
+`hex_encode(text)` and `url_encode(text)` return `Text`; their corresponding
+`*_decode(text)` functions return `Result<Text, Text>`. Base64 uses the
+standard RFC 4648 alphabet and required padding; hex output is lowercase and
+decoding accepts either case. URL encoding escapes UTF-8 bytes except
+`A-Z a-z 0-9 - . _ ~`, using uppercase percent escapes. URL decoding preserves
+literal `+` (it is not form decoding). Malformed encodings and decoded bytes
+that are not valid UTF-8 return `Err`.
+
+`encoding.utf8_encode(text) -> List<Int>` exposes the UTF-8 bytes.
+`encoding.utf8_decode(bytes) -> Result<Text, Text>` rejects integers outside
+0 through 255 and invalid UTF-8.
