@@ -16,7 +16,8 @@ const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.ge
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
-    ["assert", "is_err", "is_ok", "todo"].contains(&name) || HOST_NS.contains(&name)
+    ["assert", "assert_eq", "assert_ne", "assert_ok", "assert_err", "assert_some", "assert_none", "assert_contains", "is_err", "is_ok", "todo"].contains(&name)
+        || HOST_NS.contains(&name)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -933,10 +934,34 @@ impl<'a> Checker<'a> {
                     self.args(e, callee, n, args, &[Ty::Bool], &[], env, cx);
                     Ty::Unit
                 }
-                "is_err" | "is_ok" => {
+                "assert_eq" | "assert_ne" | "assert_contains" => {
+                    let ts = self.args(e, callee, n, args, &[Ty::Unknown, Ty::Unknown], &[], env, cx);
+                    if let [first, second] = ts.as_slice() {
+                        let want = match (n.as_str(), first) {
+                            ("assert_contains", Ty::List(el)) => el.as_ref(),
+                            ("assert_contains", Ty::Text) => &Ty::Text,
+                            ("assert_contains", _) => {
+                                self.expect(first, &Ty::List(Box::new(second.clone())), &args[0], "container of `assert_contains` (List or Text)", cx);
+                                return Ty::Unit;
+                            }
+                            _ => first,
+                        };
+                        self.expect(second, want, &args[1], &format!("argument 2 of `{}`", n), cx);
+                    }
+                    Ty::Unit
+                }
+                "assert_some" | "assert_none" => {
+                    self.args(e, callee, n, args, &[Ty::Option(Box::new(Ty::Unknown))], &[], env, cx);
+                    Ty::Unit
+                }
+                "is_err" | "is_ok" | "assert_ok" | "assert_err" => {
                     let w = [Ty::Result(Box::new(Ty::Unknown), Box::new(Ty::Unknown))];
                     self.args(e, callee, n, args, &w, &[], env, cx);
-                    Ty::Bool
+                    if n.starts_with("assert_") {
+                        Ty::Unit
+                    } else {
+                        Ty::Bool
+                    }
                 }
                 "todo" => {
                     self.args(e, callee, n, args, &[], &[], env, cx);

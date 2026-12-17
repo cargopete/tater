@@ -184,3 +184,20 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn record_assertion_diff_and_json_schema() {
+    let path = "tests/runtime/assertions.tato";
+    let (c, out, _) = tato(&["test", path]);
+    assert_eq!(c, 1);
+    assert_eq!(out, include_str!("golden/assertions.txt"));
+
+    let (c, out, _) = tato(&["test", path, "--json"]);
+    assert_eq!(c, 1);
+    let schema = serde_json::from_str(include_str!("schema/assertion-failure.json")).unwrap();
+    let failure: serde_json::Value = serde_json::from_str(out.lines().next().unwrap()).unwrap();
+    jsonschema::validator_for(&schema).unwrap().validate(&failure).unwrap();
+    assert_eq!(failure["actual"], r#"Order { id: 1, items: ["tea"] }"#);
+    assert_eq!(failure["expected"], r#"Order { id: 1, items: ["coffee"] }"#);
+    assert_eq!(failure["diff"], r#"$.items[0]: expected "coffee", got "tea""#);
+}
