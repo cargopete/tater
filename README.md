@@ -212,7 +212,7 @@ test "paid orders ship, cancelled orders do not" {
 (The `//` comments above are for this README only; tato itself rejects `//` with E0104.)
 
 **Types.** `Int` (i64, overflow is a runtime error), `Bool`, `Text`, `Unit`, records,
-sum types, machines, and built-in `Option<T>`, `Result<T, E>`, `List<T>`. No `any`, no
+sum types, machines, and built-in `Option<T>`, `Result<T, E>`, `List<T>`, `Map<K, V>`, `Set<T>` and `Pair<K, V>`. No `any`, no
 `null`, no user generics, no implicit conversions. Signatures are fully annotated;
 `let` types are inferred (optionally annotated). `None`, `Ok(x)`, `Err(e)` and `[]`
 leave one side of their type open until it meets a known type (a deliberate v0.1
@@ -248,8 +248,35 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `list.push(l, x)` | `(List<T>, T) -> List<T>` (returns a new list) | |
 | `text.from_int(n)`, `text.len(t)` | `Int -> Text`, `Text -> Int` | |
 
-Lists are processed by recursion over an index with `list.get`; see
-`examples/events.tato`, which replays a list of events through the `Order` machine.
+**Collections** return new values. See [the runnable examples](examples/collections.tato).
+All indices start at zero.
+
+- `list.concat(xs, ys)`, `list.reverse(xs)` and `list.flatten(xss)` combine, reverse or
+  flatten one level. `list.slice(xs, start, end)` clamps both bounds and excludes the end.
+  `list.take(xs, n)` and `list.drop(xs, n)` clamp the count. `list.set(xs, i, x)` leaves
+  the list unchanged for an invalid index. `list.range(start, end)` counts up by one,
+  excluding the end. Reversed intervals are empty.
+- `list.contains(xs, x)` returns a Bool. `list.index_of(xs, x)` returns the first index
+  as an `Option<Int>`. `list.unique(xs)` keeps first occurrences in input order.
+- `list.sort(xs)` orders Int, Text or Bool values. `list.sort_by_key(rows, "rank")`
+  stably sorts records by a literal field name with one of those types. `list.min(xs)`
+  and `list.max(xs)` return options, with `None` for empty input. `list.sum(xs)` uses
+  checked Int addition starting at zero.
+- `list.zip(keys, values)` stops at the shorter input and returns a list of
+  `Pair<K, V>` records with fields `.key` and `.value`. `list.enumerate(xs)` pairs
+  each element with its index as the key.
+- `map.empty()` starts a map with Int or Text keys. Use `map.put(m, k, v)`,
+  `map.remove(m, k)`, `map.has(m, k)`, `map.get(m, k)` (an option) and `map.len(m)`.
+  `map.keys(m)`, `map.values(m)` and `map.to_list(m)` (pairs) follow ascending key
+  order. Later entries win in `map.from_list(pairs)` and the right map wins in
+  `map.merge(left, right)`.
+- Sets support `set.empty()`, `set.add(s, x)`, `set.remove(s, x)`, `set.has(s, x)`,
+  `set.union(a, b)`, `set.intersect(a, b)`, `set.difference(a, b)` and `set.to_list(s)`
+  in deterministic sorted order.
+
+At tool boundaries maps are JSON objects. Text keys are unchanged and Int keys use
+canonical signed decimal strings such as `"-2"` or `"0"`. Sets are arrays with unique
+elements, emitted in sorted order. Pairs are objects with required `key` and `value` fields.
 
 **Machines** generate a sum type (states are its variants, `Order.Draft` or bare
 `Draft` in patterns) and one function per event. The checker rejects unreachable

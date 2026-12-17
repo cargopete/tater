@@ -1,4 +1,4 @@
-def sorted_ints(xs: list[int]) -> list[int]:
+def ascending(xs: list[int]) -> list[int]:
     return sorted(xs)
 
 

@@ -258,3 +258,34 @@ fn tools_are_ordinary_functions_inside_tato() {
     assert!(tato::run_tests(src, &items)[0].result.is_ok());
     assert!(tato::view::render(src, &items, false).contains("tool double(x: Int) -> Int  [pure]"));
 }
+
+#[test]
+fn collection_tool_boundaries() {
+    let path = "examples/collections.tato";
+    let table = json!({"z":1,"a":2});
+    let (code, out, err) = tato(&["call", path, "counts", &json!({"table":table}).to_string()]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(serde_json::from_str::<Json>(&out).unwrap(), table);
+    let (code, out, err) = tato(&["call", path, "members", r#"{"groups":{"-2":["z","a"]}}"#]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(serde_json::from_str::<Json>(&out).unwrap(), json!({"-2":["a","z"]}));
+    for input in [r#"{"groups":{"01":[]}}"#, r#"{"groups":{"1":["a","a"]}}"#] {
+        assert_ne!(tato(&["call", path, "members", input]).0, 0);
+    }
+}
+
+#[test]
+fn collection_type_errors() {
+    for src in [
+        "fn f(m: Map<Bool, Int>) -> Int { 1 }",
+        "fn f() -> Int { map.len(map.put(map.empty(), true, 1)) }",
+        "fn f() -> Bool { set.has(set.add(set.empty(), 1), false) }",
+        "fn f() -> List<Int> { list.concat([1], [true]) }",
+        "fn f() -> List<Int> { list.sort_by_key([1], \"name\") }",
+        "fn f() -> Int { list.sum([true]) }",
+        "fn f() -> Map<Int, Int> { map.from_list(list.zip([true], [1])) }",
+        "fn f() -> List<List<Int>> { list.sort([[1]]) }",
+    ] {
+        assert!(codes(src).iter().any(|c| matches!(*c, "E0201" | "E0206")), "{src}");
+    }
+}

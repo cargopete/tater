@@ -69,8 +69,12 @@ fn promote(track: Track, title: Text) -> Result<Track, Text> {
   the function, whose error type must be the same.
 - **Records** are built with every field written as `name: value`. There is no shorthand and no update
   syntax. Read a field with `track.title`.
-- **Built-ins, all of them.** `[a, b]`, `[]`, `list.len(xs)`, `list.get(xs, i)` (an `Option`, `None` when
+- **Built-ins.** `[a, b]`, `[]`, `list.len(xs)`, `list.get(xs, i)` (an `Option`, `None` when
   `i` is out of range), `list.push(xs, x)` (a new list), `text.len(t)`, `text.from_int(n)`, `is_ok(r)`,
-  `is_err(r)`.
+  `is_err(r)`. Use `list.sort(xs)` for ascending order or `list.sort_by_key(rows, "field")`
+  for records. Lists also support concat, slice, set, reverse, contains, index_of, unique, take,
+  drop, flatten, zip, enumerate, range, sum, min and max. `Map<K, V>` takes Int or Text keys.
+  `map.put(map.empty(), k, v)` returns a new map and `map.get(m, k)` returns an option.
+  `set.add(set.empty(), x)` builds a singleton `Set<T>`.
 - **Comments.** Only `///` on the line above a `type` or `fn`. `//`, `/* */` and any comment inside a
   function are errors.

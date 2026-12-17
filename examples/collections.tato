@@ -1,0 +1,119 @@
+type Row = { rank: Int, name: Text }
+
+/// Return a table of counts unchanged.
+tool counts(table: Map<Text, Int>) -> Map<Text, Int> {
+  table
+}
+
+/// Return the sorted members for each numeric key.
+tool members(groups: Map<Int, Set<Text>>) -> Map<Int, Set<Text>> {
+  groups
+}
+
+test "list operations preserve the input" {
+  let xs = [3, 1, 3];
+  assert(list.concat(xs, [2]) == [3, 1, 3, 2]);
+  assert(list.slice(xs, 1, 9) == [1, 3]);
+  assert(list.slice(xs, 2, 1) == []);
+  assert(list.set(xs, 1, 4) == [3, 4, 3]);
+  assert(list.set(xs, -1, 4) == xs);
+  assert(list.reverse([1, 2]) == [2, 1]);
+  assert(list.sort(xs) == [1, 3, 3]);
+  assert(list.contains(xs, 1));
+  assert(list.index_of(xs, 3) == Some(0));
+  assert(list.unique(xs) == [3, 1]);
+  assert(list.take(xs, 2) == [3, 1]);
+  assert(list.drop(xs, 2) == [3]);
+  assert(list.flatten([[3], [], [1, 3]]) == xs);
+  assert(list.range(-1, 2) == [-1, 0, 1]);
+  assert(list.sum(xs) == 7);
+  assert(list.min(xs) == Some(1));
+  assert(list.max(xs) == Some(3));
+  assert(xs == [3, 1, 3])
+}
+
+test "stable record sorting" {
+  let a = Row { rank: 2, name: "a" };
+  let b = Row { rank: 1, name: "b" };
+  let c = Row { rank: 2, name: "c" };
+  assert(list.sort_by_key([a, b, c], "rank") == [b, a, c])
+}
+
+test "empty lists" {
+  assert(list.concat([], []) == []);
+  assert(list.slice([], 0, 1) == []);
+  assert(list.set([], 0, 1) == []);
+  assert(list.reverse([]) == []);
+  assert(list.sort([]) == []);
+  assert(list.sort_by_key([], "rank") == []);
+  assert(!list.contains([], 1));
+  assert(list.index_of([], 1) == None);
+  assert(list.unique([]) == []);
+  assert(list.take([], 2) == []);
+  assert(list.drop([], 2) == []);
+  assert(list.flatten([]) == []);
+  assert(list.zip([], []) == []);
+  assert(list.enumerate([]) == []);
+  assert(list.range(2, 1) == []);
+  assert(list.sum([]) == 0);
+  assert(list.min([]) == None);
+  assert(list.max([]) == None)
+}
+
+test "maps iterate by key and later values win" {
+  let m = map.put(map.put(map.empty(), "z", 1), "a", 2);
+  assert(map.keys(m) == ["a", "z"]);
+  assert(map.values(m) == [2, 1]);
+  assert(map.len(m) == 2);
+  assert(map.get(m, "z") == Some(1));
+  assert(map.has(m, "a"));
+  assert(!map.has(map.remove(m, "a"), "a"));
+  let pairs: List<Pair<Text, Int>> = list.zip(["a", "z", "unused"], [2, 1]);
+  assert(map.to_list(m) == pairs);
+  assert(map.from_list(pairs) == m);
+  let newer = map.from_list(list.zip(["z", "z"], [3, 4]));
+  assert(map.values(map.merge(m, newer)) == [2, 4]);
+  let numbered = list.enumerate(["a", "b"]);
+  assert(numbered == list.zip([0, 1], ["a", "b"]));
+  assert(match list.get(numbered, 1) {
+    Some(p) => p.key == 1 && p.value == "b",
+    None => false
+  })
+}
+
+test "empty maps" {
+  let m: Map<Int, Text> = map.empty();
+  assert(map.keys(m) == []);
+  assert(map.values(m) == []);
+  assert(map.len(m) == 0);
+  assert(map.get(m, 1) == None);
+  assert(!map.has(m, 1));
+  assert(map.remove(m, 1) == m);
+  assert(map.from_list([]) == m);
+  assert(map.to_list(m) == []);
+  assert(map.merge(m, m) == m)
+}
+
+test "set algebra" {
+  let s: Set<Int> = set.empty();
+  assert(!set.has(s, 1));
+  assert(set.remove(s, 1) == s);
+  assert(set.to_list(s) == []);
+  assert(set.union(s, s) == s);
+  assert(set.intersect(s, s) == s);
+  assert(set.difference(s, s) == s);
+  let a = set.add(set.add(s, 3), 1);
+  let b = set.add(set.add(s, 2), 3);
+  assert(set.add(a, 1) == a);
+  assert(set.has(a, 3));
+  assert(set.to_list(set.remove(a, 1)) == [3]);
+  assert(set.to_list(set.union(a, b)) == [1, 2, 3]);
+  assert(set.to_list(set.intersect(a, b)) == [3]);
+  assert(set.to_list(set.difference(a, b)) == [1])
+}
+
+fn main() -> Result<Unit, Text> uses {io} {
+  let table = map.from_list(list.zip(["z", "a"], [1, 2]));
+  io.print(map.keys(table));
+  Ok(())
+}
