@@ -110,7 +110,9 @@ fn fix_dry_run_then_in_place() {
     assert!(out.contains("applied 1 safe edit(s)"));
     let (c, _, _) = tato(&["check", ps]);
     assert_eq!(c, 0);
-    assert_eq!(std::fs::read_to_string(&p).unwrap(), std::fs::read_to_string(root().join("examples/shop.tato")).unwrap());
+    // The example adds the `calls` contract to the spec's sample.
+    let example = std::fs::read_to_string(root().join("examples/shop.tato")).unwrap();
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), example.replace("\n  ensures calls(net.post) <= 1\n{\n", " {\n"));
     let _ = std::fs::remove_dir_all(p.parent().unwrap());
 }
 

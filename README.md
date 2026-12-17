@@ -197,7 +197,9 @@ fn charge(amount: Money) -> Result<Unit, Text> uses {net} {   // effects in the 
   net.post("https://pay.example/charge", amount.cents)
 }
 
-fn checkout(order: Order, unit: Money, qty: Int) -> Result<Order, Text> uses {net} {
+fn checkout(order: Order, unit: Money, qty: Int) -> Result<Order, Text> uses {net}
+  ensures calls(net.post) <= 1              // host calls made while it ran, through callees too
+{
   charge(price_total(unit, qty))?;          // `?` propagates Err
   Order.pay(order)                          // generated: Order.pay(s: Order) -> Result<Order, Text>
 }

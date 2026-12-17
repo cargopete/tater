@@ -357,6 +357,7 @@ impl Cx<'_> {
                 return Ok((Ty::Unit, Kind::Assert(cond, self.trap("E0405", args[0].span, msg, TrapKind::Plain))));
             }
             "todo" => return Ok((Ty::Never, Kind::Trap(self.trap("E0406", e.span, "reached `todo()`", TrapKind::Plain)))),
+            "calls" if !self.lw.fns.contains_key("calls") => return no(e.span, "`calls` counts host calls, which native code cannot make"),
             "is_ok" | "is_err" => return no(e.span, format!("`{}` needs `Result`, which needs a heap", n)),
             _ => {}
         }

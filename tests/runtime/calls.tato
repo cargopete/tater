@@ -1,0 +1,36 @@
+fn post(n: Int) -> Result<Unit, Text> uses {net} { net.post("u", n) }
+
+fn once() -> Result<Unit, Text> uses {net}
+  ensures calls(net.post) <= 1
+{ post(1) }
+
+fn twice() -> Result<Unit, Text> uses {net}
+  ensures calls(net.post) <= 1
+{
+  post(1)?;
+  post(2)
+}
+
+fn drain(n: Int) -> Result<Unit, Text> uses {net}
+  ensures calls(net.post) == n
+{
+  if n == 0 { Ok(()) } else {
+    post(n)?;
+    drain(n - 1)
+  }
+}
+
+fn chatty() -> Unit uses {io, net}
+  ensures calls(io.print) == 2
+{
+  io.print("a");
+  io.print("b")
+}
+
+fn caller() -> Result<Unit, Text> uses {net} { twice() }
+
+test "one post is within the bound" { assert(is_ok(once())) }
+test "two posts break it" { assert(is_ok(twice())) }
+test "each recursive call counts alone" { assert(is_ok(drain(3))) }
+test "other host calls count separately" { assert(chatty() == ()) }
+test "a failing callee fails through its caller" { assert(is_ok(caller())) }
