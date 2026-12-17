@@ -150,6 +150,7 @@ cargo test --all-features                             # the whole suite, with th
 |---|---|
 | `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
+| `tato build <file or directory> -o <bin>` | Check and compile a standalone host executable with rustc |
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
@@ -162,6 +163,12 @@ cargo test --all-features                             # the whole suite, with th
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
+
+`tato build examples/hello-tot -o hello` reads the directory's `main.tato`. You can also pass a
+single file. Building needs `rustc` and a host linker. Copy `hello` to a compatible system and
+run `./hello` without tato, Rust or the source file. The binary **contains the source** for
+the embedded interpreter and diagnostics. The build lists which functions compiled and why
+others use the interpreter. See [backend choice and measurements](bench/results/standalone.md).
 
 `--jit` is a spike, and only there if you build with `--features jit`. It compiles functions over
 `Int`, `Bool` and payload-free enums, and interprets the rest; output and diagnostics are the same
