@@ -402,3 +402,13 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+`tato audit file.tato` lists the trust gaps left by a clean check: `todo()` holes
+and stubbed `net.post` calls. Reachable gaps have a witness call chain from each
+entry point (`main`, tests and tools); unreachable gaps are listed separately.
+The analysis includes contracts and conservatively follows calls in every branch,
+so reachable means possible in the call graph, not proven to execute. Recursive
+calls terminate the walk, and shared paths produce one witness per entry point.
+`--json` emits the same findings with locations and chains. `--deny todo` exits 1
+when a hole is reachable; unreachable holes and host stubs alone do not fail it.
+Invalid source still fails checking before an audit report is produced.

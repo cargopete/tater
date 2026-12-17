@@ -1,6 +1,7 @@
 //! tato: a small agent-first language. Checker, interpreter, JIT, test runner, human view and fixer.
 
 pub mod ast;
+pub mod audit;
 pub mod check;
 pub mod diag;
 pub mod explain;
