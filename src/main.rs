@@ -12,6 +12,8 @@ usage:
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
+      --record <journal>         (run, test, call) append every effect call and its result to a journal
+      --replay <journal>         (run, test, call) serve effect results from a journal; not with --record
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
   tato explain <code>            long-form explanation of a diagnostic code
@@ -26,7 +28,14 @@ usage:
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let (record, replay) = match (take_value(&mut args, "--record"), take_value(&mut args, "--replay")) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("{}\n\n{}", e, USAGE);
+            return ExitCode::from(2);
+        }
+    };
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
@@ -103,6 +112,14 @@ fn main() -> ExitCode {
         }
     };
     let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
+    if record.is_some() && replay.is_some() {
+        eprintln!("--record and --replay cannot be used together\n\n{}", USAGE);
+        return ExitCode::from(2);
+    }
+    if (record.is_some() || replay.is_some()) && !matches!(*cmd, "run" | "test" | "call") {
+        eprintln!("--record and --replay are for `run`, `test` and `call`\n\n{}", USAGE);
+        return ExitCode::from(2);
+    }
     let json = has("--json");
     let (items, diags) = tato::check_source(&src);
 
@@ -201,12 +218,16 @@ fn main() -> ExitCode {
         }
         "call" => {
             let items = items.unwrap();
+            let journal = match open_journal(&record, &replay) {
+                Ok(j) => j,
+                Err(c) => return c,
+            };
             let names: Vec<&str> = tato::tools(&items).map(|f| f.name.as_str()).collect();
             let Some(tool) = pos.get(2).and_then(|n| tato::tools(&items).find(|f| f.name == *n)) else {
                 eprintln!("usage: tato call <file> <tool> [json]; tools in {}: {}", file, if names.is_empty() { "none".to_string() } else { names.join(", ") });
                 return ExitCode::from(2);
             };
-            let call = tato::call_tool(&src, &items, tool, pos.get(3).copied().unwrap_or("{}"));
+            let call = tato::call_tool_journal(&src, &items, tool, pos.get(3).copied().unwrap_or("{}"), journal);
             for line in &call.output {
                 eprintln!("{}", line);
             }
@@ -232,10 +253,15 @@ fn main() -> ExitCode {
         }
         "run" => {
             let items = items.unwrap();
+            let journal = match open_journal(&record, &replay) {
+                Ok(j) => j,
+                Err(c) => return c,
+            };
             let native = if has("--jit") { compile(&src, &items) } else { None };
             let mut it = tato::interp::Interp::new(&src, &items);
             it.echo = true;
             it.native = native.as_deref();
+            it.journal = journal;
             match it.run_main() {
                 Ok(v) => {
                     if v != tato::interp::Value::Unit {
@@ -251,8 +277,12 @@ fn main() -> ExitCode {
         }
         "test" => {
             let items = items.unwrap();
+            let journal = match open_journal(&record, &replay) {
+                Ok(j) => j,
+                Err(c) => return c,
+            };
             let native = if has("--jit") { compile(&src, &items) } else { None };
-            let results = tato::run_tests_with(&src, &items, native.as_deref());
+            let results = tato::run_tests_journal(&src, &items, native.as_deref(), journal);
             let lm = LineMap::new(&src);
             let failed = results.iter().filter(|r| r.result.is_err()).count();
             let passed = results.len() - failed;
@@ -287,6 +317,42 @@ fn main() -> ExitCode {
         _ => {
             eprintln!("unknown command `{}`\n\n{}", cmd, USAGE);
             ExitCode::from(2)
+        }
+    }
+}
+
+/// Removes `--name <value>` or `--name=<value>` from `args`.
+fn take_value(args: &mut Vec<String>, name: &str) -> Result<Option<String>, String> {
+    let mut found = None;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == name {
+            if i + 1 >= args.len() {
+                return Err(format!("{} takes a journal file", name));
+            }
+            found = Some(args.remove(i + 1));
+            args.remove(i);
+        } else if let Some(v) = args[i].strip_prefix(&format!("{}=", name)) {
+            found = Some(v.to_string());
+            args.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+    Ok(found)
+}
+
+fn open_journal(record: &Option<String>, replay: &Option<String>) -> Result<Option<tato::journal::Shared>, ExitCode> {
+    let j = match (record, replay) {
+        (Some(p), _) => tato::journal::Journal::record(p),
+        (_, Some(p)) => tato::journal::Journal::replay(p),
+        _ => return Ok(None),
+    };
+    match j {
+        Ok(j) => Ok(Some(j)),
+        Err(e) => {
+            eprintln!("{}", e);
+            Err(ExitCode::from(2))
         }
     }
 }

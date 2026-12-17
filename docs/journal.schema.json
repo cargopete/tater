@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tatolang.dev/journal.schema.json",
+  "title": "tato journal line",
+  "description": "One line of a journal written by `--record`: the header on line 1, then one entry per effect call.",
+  "oneOf": [
+    {
+      "title": "header",
+      "type": "object",
+      "properties": { "tato_journal": { "const": 1 } },
+      "required": ["tato_journal"],
+      "additionalProperties": false
+    },
+    {
+      "title": "entry",
+      "type": "object",
+      "properties": {
+        "seq": { "type": "integer", "minimum": 0 },
+        "call": { "enum": ["net.post", "time.now"] },
+        "args": { "type": "array" },
+        "result": {}
+      },
+      "required": ["seq", "call", "args", "result"],
+      "additionalProperties": false
+    }
+  ]
+}
