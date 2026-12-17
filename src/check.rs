@@ -2,6 +2,7 @@
 //! machines (E05xx) and rules (E06xx).
 
 mod fixits;
+mod statechart;
 
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
@@ -267,6 +268,13 @@ impl<'a> Checker<'a> {
         for it in items {
             if let Item::Machine(m) = it {
                 self.check_machine(m);
+            }
+        }
+        for it in items {
+            if let Item::Statechart(sc) = it {
+                let (diags, work) = statechart::check(self.src, sc);
+                self.diags.extend(diags);
+                self.work.set(self.work.get() + work);
             }
         }
         // 5. bodies + effects

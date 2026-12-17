@@ -103,6 +103,24 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 }
                 out.push('\n');
             }
+            Item::Statechart(sc) => {
+                docs(&mut out, &sc.doc);
+                out.push_str(&format!("statechart {}\n", sc.name));
+                fn show(out: &mut String, ss: &[crate::ast::SState], depth: usize) {
+                    for s in ss {
+                        let kind = if s.kind == crate::ast::SKind::Parallel { "parallel" } else { "state" };
+                        let fin = if s.is_final { " final" } else { "" };
+                        out.push_str(&format!("{}{} {}{}\n", "  ".repeat(depth), kind, s.name, fin));
+                        show(out, &s.children, depth + 1);
+                    }
+                }
+                show(&mut out, &sc.states, 1);
+                for t in &sc.trans {
+                    let g = t.guard.as_ref().map(|g| format!(" when {}", g)).unwrap_or_default();
+                    out.push_str(&format!("  on {}: {} -> {}{}\n", t.event, t.from.0, t.to.0, g));
+                }
+                out.push('\n');
+            }
             Item::Test(t) => tests.push(t.name.clone()),
         }
     }

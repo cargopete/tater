@@ -1,0 +1,17 @@
+statechart Job {
+  initial Run
+  parallel Run {
+    state Fetch {
+      initial Wait
+      state Wait
+      state Got final
+      on got: Wait -> Got
+    }
+    state Parse {
+      initial Raw
+      state Raw
+      state Tree final
+      on got: Raw -> Tree
+    }
+  }
+}
