@@ -20,13 +20,70 @@ usage:
       [--dry-run] [--json]       print a diff instead of writing; report as NDJSON
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
+  tato eval <file> [--json]      score the file's `eval` items; exit 1 when one is below its `pass` percentage
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
+
+`run`, `test`, `call`, `eval` and `mcp serve` take `--host <command>`: the process that answers the file's `extern fn`s.
+With `--record <journal>` every request and reply is also written to a journal, and `--replay <journal>` (instead of
+`--host`) answers from one, so a run needs neither the network nor a key
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // Taken out first: its value is neither a flag nor a positional argument.
+    let mut host = None;
+    let mut options = vec![];
+    for name in ["--host", "--record", "--replay"] {
+        if let Some(i) = args.iter().position(|a| a == name) {
+            let value = args.get(i + 1).filter(|c| !c.is_empty() && !c.starts_with("--")).cloned();
+            let takes = matches!(args.first().map(String::as_str), Some("run" | "test" | "call" | "mcp" | "eval"));
+            let Some(value) = value.filter(|_| takes) else {
+                eprintln!(
+                    "`{}` takes a {}, and goes with `run`, `test`, `call`, `eval` or `mcp serve`\n\n{}",
+                    name,
+                    if name == "--host" { "command" } else { "file" },
+                    USAGE
+                );
+                return ExitCode::from(2);
+            };
+            args.drain(i..i + 2);
+            options.push((name, value));
+        }
+    }
+    let option = |name: &str| options.iter().find(|(n, _)| *n == name).map(|(_, v)| v.clone());
+    if option("--replay").is_some() && (option("--record").is_some() || option("--host").is_some())
+        || option("--record").is_some() && option("--host").is_none()
+    {
+        eprintln!(
+            "`--replay <journal>` answers from a journal and takes no `--host` or `--record`; `--record <journal>` needs a `--host` to record\n\n{}",
+            USAGE
+        );
+        return ExitCode::from(2);
+    }
+    if let Some(path) = option("--replay") {
+        match tato::host::Host::replay(&path) {
+            Ok(h) => host = Some(h),
+            Err(e) => {
+                eprintln!("{}", e);
+                return ExitCode::from(2);
+            }
+        }
+    } else if let Some(command) = option("--host") {
+        tato::host::forward_signals();
+        let h = tato::host::Host::new(command);
+        match match option("--record") {
+            Some(path) => h.record(&path),
+            None => Ok(h),
+        } {
+            Ok(h) => host = Some(h),
+            Err(e) => {
+                eprintln!("{}", e);
+                return ExitCode::from(2);
+            }
+        }
+    }
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
@@ -66,7 +123,7 @@ fn main() -> ExitCode {
             }
             None => {
                 eprintln!(
-                    "unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules, E07xx tools",
+                    "unknown code `{}`; codes are E01xx syntax, E02xx types, E03xx effects, E04xx contracts, E05xx machines, E06xx rules, E07xx tools and hosts, E08xx evals",
                     arg
                 );
                 ExitCode::from(1)
@@ -183,13 +240,15 @@ fn main() -> ExitCode {
             }
             ExitCode::from(1)
         }
-        "mcp" => match tato::mcp::serve(&file, &src, &items.unwrap(), std::io::stdin().lock(), std::io::stdout().lock(), std::io::stderr()) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("mcp: {}", e);
-                ExitCode::from(1)
+        "mcp" => {
+            match tato::mcp::serve_hosted(&file, &src, &items.unwrap(), host.as_ref(), std::io::stdin().lock(), std::io::stdout().lock(), std::io::stderr()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("mcp: {}", e);
+                    ExitCode::from(1)
+                }
             }
-        },
+        }
         "view" => {
             print!("{}", tato::view::render(&src, items.as_ref().unwrap(), has("--mermaid")));
             ExitCode::SUCCESS
@@ -206,7 +265,7 @@ fn main() -> ExitCode {
                 eprintln!("usage: tato call <file> <tool> [json]; tools in {}: {}", file, if names.is_empty() { "none".to_string() } else { names.join(", ") });
                 return ExitCode::from(2);
             };
-            let call = tato::call_tool(&src, &items, tool, pos.get(3).copied().unwrap_or("{}"));
+            let call = tato::call_tool_hosted(&src, &items, tool, pos.get(3).copied().unwrap_or("{}"), host.as_ref());
             for line in &call.output {
                 eprintln!("{}", line);
             }
@@ -230,11 +289,34 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "eval" => {
+            let items = items.unwrap();
+            let results = tato::eval::run_evals(&src, &items, host.as_ref());
+            if results.is_empty() {
+                eprintln!("{} has no `eval`", file);
+                return ExitCode::from(2);
+            }
+            let ok = results.iter().all(|r| r.ok());
+            if json {
+                let evals: Vec<_> = results.iter().map(tato::eval::to_json).collect();
+                println!("{}", serde_json::json!({"evals": evals, "ok": ok}));
+            } else {
+                for r in &results {
+                    print!("{}", tato::eval::render(r));
+                }
+            }
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
         "run" => {
             let items = items.unwrap();
             let native = if has("--jit") { compile(&src, &items) } else { None };
             let mut it = tato::interp::Interp::new(&src, &items);
             it.echo = true;
+            it.host = host.as_ref();
             it.native = native.as_deref();
             match it.run_main() {
                 Ok(v) => {
@@ -252,7 +334,7 @@ fn main() -> ExitCode {
         "test" => {
             let items = items.unwrap();
             let native = if has("--jit") { compile(&src, &items) } else { None };
-            let results = tato::run_tests_with(&src, &items, native.as_deref());
+            let results = tato::run_tests_hosted(&src, &items, native.as_deref(), host.as_ref());
             let lm = LineMap::new(&src);
             let failed = results.iter().filter(|r| r.result.is_err()).count();
             let passed = results.len() - failed;

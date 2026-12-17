@@ -52,6 +52,9 @@ path = "examples/demos/million-tots/main.rs"
 name = "tato"
 path = "src/lib.rs"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # Both only for `benches/tots.rs`: peak memory, and something to compare with.
 [dev-dependencies]
 libc = "0.2"

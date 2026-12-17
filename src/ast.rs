@@ -113,19 +113,105 @@ pub struct Rule {
 }
 
 #[derive(Clone, Debug)]
+pub struct EffectDecl {
+    pub name: String,
+    pub name_span: Span,
+    pub span: Span,
+    pub doc: Vec<String>,
+}
+
+/// One `extern_fn = replacement` of a test's `using` clause.
+#[derive(Clone, Debug)]
+pub struct Swap {
+    pub target: (String, Span),
+    pub with: (String, Span),
+}
+
+#[derive(Clone, Debug)]
+pub struct Using {
+    pub swaps: Vec<Swap>,
+    /// span of `using {...}`
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
 pub struct Test {
     pub name: String,
+    pub using: Option<Using>,
     pub body: Expr,
     pub span: Span,
+}
+
+/// One `(input, expected)` of an `eval`.
+#[derive(Clone, Debug)]
+pub struct EvalCase {
+    pub input: Expr,
+    pub expected: Expr,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub enum EvalValue {
+    Cases(Vec<EvalCase>, Span),
+    Expr(Expr),
+}
+
+/// `key: value` in an `eval`, with the comma that follows it.
+#[derive(Clone, Debug)]
+pub struct EvalEntry {
+    pub key: String,
+    pub key_span: Span,
+    pub value: EvalValue,
+    pub span: Span,
+}
+
+/// `eval "name" { run: f, cases: [(input, expected), ...], pass: 90 }`: scores `f` over the cases. The parser takes
+/// any entries, so that it and the grammar agree; the checker holds them to `run`, `cases` and `pass`, once each.
+#[derive(Clone, Debug)]
+pub struct Eval {
+    pub name: String,
+    pub name_span: Span,
+    pub entries: Vec<EvalEntry>,
+    pub span: Span,
+    pub doc: Vec<String>,
+}
+
+impl Eval {
+    fn entry(&self, key: &str) -> Option<&EvalValue> {
+        self.entries.iter().find(|e| e.key == key).map(|e| &e.value)
+    }
+    /// The function to score, if `run` is a name.
+    pub fn run(&self) -> Option<(&str, Span)> {
+        match self.entry("run") {
+            Some(EvalValue::Expr(Expr { kind: ExprKind::Var(n), span })) => Some((n, *span)),
+            _ => None,
+        }
+    }
+    pub fn cases(&self) -> Option<(&[EvalCase], Span)> {
+        match self.entry("cases") {
+            Some(EvalValue::Cases(c, s)) => Some((c, *s)),
+            _ => None,
+        }
+    }
+    pub fn pass(&self) -> Option<&Expr> {
+        match self.entry("pass") {
+            Some(EvalValue::Expr(e)) => Some(e),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
 pub enum Item {
     Type(TypeDecl),
     Fn(FnDecl),
+    /// An `extern fn`. Its `body` is an empty placeholder where the declaration ends.
+    Extern(FnDecl),
+    Effect(EffectDecl),
     Machine(Machine),
     Rule(Rule),
     Test(Test),
+    Eval(Eval),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

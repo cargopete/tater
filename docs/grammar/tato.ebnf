@@ -6,7 +6,7 @@
    UPPERCASE names are tokens and read characters. */
 
 program      ::= item*
-item         ::= DOC item | type_decl | fn_decl | machine_decl | rule_decl | test_decl
+item         ::= DOC item | type_decl | fn_decl | extern_decl | effect_decl | machine_decl | rule_decl | test_decl | eval_decl
 
 type_decl    ::= "type" UIDENT "=" ( "{" field ( "," field )* ","? "}" | variant ( "|" variant )* )
 field        ::= IDENT ":" type
@@ -14,6 +14,8 @@ variant      ::= UIDENT ( "(" type ( "," type )* ")" )?
 type         ::= UIDENT ( "<" type ( "," type )* ">" )?
 
 fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* )? ")" "->" type uses? contract* block
+extern_decl  ::= "extern" "fn" IDENT "(" ( field ( "," field )* )? ")" "->" type uses?
+effect_decl  ::= "effect" IDENT
 uses         ::= "uses" "{" ( IDENT ( "," IDENT )* )? "}"
 contract     ::= ( "requires" | "ensures" ) head
 
@@ -23,7 +25,16 @@ transition   ::= "on" IDENT ":" UIDENT "->" UIDENT
 never        ::= "never" UIDENT "~>" UIDENT
 
 rule_decl    ::= "rule" STRING ":" "forbid" "effect" IDENT "in" STRING
-test_decl    ::= "test" STRING block
+test_decl    ::= "test" STRING using? block
+using        ::= "using" "{" swap ( "," swap )* "}"
+swap         ::= IDENT "=" IDENT
+
+/* The entries are `run: fn_name`, `cases: [ (input, expected), ... ]` and `pass: percent`, each once. The parser
+   holds them to that. */
+eval_decl    ::= "eval" STRING "{" eval_entry ( "," eval_entry )* ","? "}"
+eval_entry   ::= IDENT ":" ( case_list | expr )
+case_list    ::= "[" case ( "," case )* ","? "]"
+case         ::= "(" expr "," expr ")"
 
 /* A block is statements and an expression: `{ f(); }` is not a block, `{ f(); () }` is. An expression is read once
    here and what follows tells which it was. With `statement* expr` it is read as both, and an engine that keeps every

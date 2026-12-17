@@ -3,9 +3,11 @@
 pub mod ast;
 pub mod check;
 pub mod diag;
+pub mod eval;
 pub mod explain;
 pub mod fix;
 pub mod grammar;
+pub mod host;
 pub mod interp;
 #[cfg(feature = "jit")]
 pub mod jit;
@@ -85,11 +87,17 @@ pub fn run_tests(src: &str, items: &[ast::Item]) -> Vec<TestOutcome> {
 
 /// As `run_tests`, with compiled functions for the interpreter to use.
 pub fn run_tests_with(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>) -> Vec<TestOutcome> {
+    run_tests_hosted(src, items, native, None)
+}
+
+/// As `run_tests_with`, with a host to answer the `extern fn`s that no `using` replaces.
+pub fn run_tests_hosted(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>, host: Option<&host::Host>) -> Vec<TestOutcome> {
     let mut out = vec![];
     for it in items {
         if let ast::Item::Test(t) = it {
             let mut i = interp::Interp::new(src, items);
             i.native = native;
+            i.host = host;
             out.push(TestOutcome { name: t.name.clone(), result: i.run_test(t) });
         }
     }
@@ -125,7 +133,13 @@ pub struct ToolCall {
 /// Decode `input` (a JSON object of arguments), run the tool with contracts on, encode the result.
 /// Bad input is E0703; contract and runtime failures are the usual E04xx diagnostics.
 pub fn call_tool(src: &str, items: &[ast::Item], tool: &ast::FnDecl, input: &str) -> ToolCall {
+    call_tool_hosted(src, items, tool, input, None)
+}
+
+/// As `call_tool`, with a host to answer `extern fn` calls.
+pub fn call_tool_hosted(src: &str, items: &[ast::Item], tool: &ast::FnDecl, input: &str, host: Option<&host::Host>) -> ToolCall {
     let mut it = interp::Interp::new(src, items);
+    it.host = host;
     let result = run_tool(&mut it, items, tool, input);
     ToolCall { result, output: it.output }
 }

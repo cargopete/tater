@@ -136,7 +136,7 @@ impl Checker<'_> {
         &self.src[s.start..s.end]
     }
     /// The candidates that `name` could be a slip for, closest first.
-    fn near<'n>(&self, name: &str, candidates: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
+    pub(super) fn near<'n>(&self, name: &str, candidates: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
         let mut v: Vec<(usize, &str)> = vec![];
         let (most, mut work) = (((name.len() + 1) / 3).max(1), self.work.get());
         // With thousands of wrong names in a file of thousands of names, the first ones will have to do.
@@ -999,24 +999,32 @@ impl Checker<'_> {
         self.work.set(self.work.get() + 64 * lacking.len());
         let what = if effects.len() == 1 { "effect" } else { "effects" };
         let whom = if lacking.len() == 1 { "" } else { " and its callers" };
-        Fix::safe(format!("declare the {} on `{}`{}", what, f.name, whom), lacking.iter().map(|(g, e)| self.declare(g, e)).collect())
+        let named = match effects {
+            [e] if !EFFECTS.contains(e) => format!(" `{}`", e),
+            _ => String::new(),
+        };
+        Fix::safe(format!("declare the {}{} on `{}`{}", what, named, f.name, whom), lacking.iter().map(|(g, e)| self.declare(g, e)).collect())
     }
     pub(super) fn unknown_effect(&self, u: &Uses, i: usize) -> Vec<Fix> {
         let (name, span) = (&u.effects[i].0, u.effects[i].1);
         let listed = |e: &str| u.effects.iter().any(|(n, _)| n == e);
-        let mut v: Vec<Fix> = renames(span, effect_alias(name).into_iter().chain(self.near(name, EFFECTS.iter().copied())).filter(|e| !listed(e)));
+        let mut v: Vec<Fix> = renames(span, effect_alias(name).into_iter().chain(self.near(name, self.effects.iter().copied())).filter(|e| !listed(e)));
         v.push(Fix::suggested("remove it", vec![self.undeclare(u, i)]));
         v
     }
     pub(super) fn rule_effect(&self, r: &Rule) -> Vec<Fix> {
-        let guess = effect_alias(&r.effect.0).into_iter().chain(self.near(&r.effect.0, EFFECTS.iter().copied()));
-        let mut names: Vec<&str> = guess.chain(EFFECTS.iter().copied()).collect();
+        let guess = effect_alias(&r.effect.0).into_iter().chain(self.near(&r.effect.0, self.effects.iter().copied()));
+        let mut names: Vec<&str> = guess.chain(self.effects.iter().copied()).collect();
         let mut seen = BTreeSet::new();
         names.retain(|n| seen.insert(*n));
         renames(r.effect.1, names)
     }
     /// `f` may not have effect `e`: take out the calls that bring it in. The rule is the spec, so it stays.
     pub(super) fn forbidden(&self, f: &FnDecl, e: &str, calls: &[Span]) -> Vec<Fix> {
+        // An extern's effects are all that is known of it, so they are not for dropping.
+        if self.externs.contains(f.name.as_str()) {
+            return vec![self.rename(&f.name, f.name_span)];
+        }
         let (mut edits, mut holes): (Vec<Edit>, bool) = (vec![], false);
         for c in calls {
             // A call in the arguments of another goes with it.
@@ -1035,6 +1043,48 @@ impl Checker<'_> {
             _ if holes => vec![Fix::suggested("leave a hole for each call that brings it in, and pass what they gave as a parameter", edits)],
             _ => vec![Fix::suggested("remove each call that brings it in", edits)],
         }
+    }
+
+    pub(super) fn duplicate_effect(&self, d: &EffectDecl) -> Vec<Fix> {
+        let remove = vec![self.cut(d.span)];
+        if d.doc.is_empty() {
+            vec![Fix::safe("remove this declaration", remove)]
+        } else {
+            vec![self.rename(&d.name, d.name_span)]
+        }
+    }
+    pub(super) fn extern_doc(&self, f: &FnDecl) -> Vec<Fix> {
+        let kw = self.src[..f.name_span.start].rfind("extern").unwrap_or(f.name_span.start);
+        let line = self.src[..kw].rfind('\n').map_or(0, |i| i + 1);
+        let indent: String = self.src[line..kw].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+        let doc = format!("{}/// Describe what the host does for `{}`.\n", indent, f.name);
+        vec![Fix::suggested(format!("add a `///` doc above `{}`", f.name), vec![Edit::insert(line, doc)])]
+    }
+    pub(super) fn extern_effect(&self, f: &FnDecl) -> Vec<Fix> {
+        // The effect most recently declared is the likeliest to be the one this is for.
+        let e = self.effects.last().copied().filter(|e| !EFFECTS.contains(e)).unwrap_or("io");
+        vec![Fix::suggested(format!("declare `uses {{{}}}`", e), vec![self.declare(f, &[e])])]
+    }
+    /// Entry `i` of a `using` clause is wrong: the name that was meant, or the clause without it.
+    pub(super) fn bad_using(&self, u: &Using, i: usize) -> Vec<Fix> {
+        let s = &u.swaps[i];
+        let taken = |n: &str| u.swaps.iter().any(|p| p.target.0 == n);
+        let mut v = if !self.externs.contains(s.target.0.as_str()) {
+            renames(s.target.1, self.near(&s.target.0, self.externs.iter().copied().filter(|n| !taken(n))))
+        } else if !self.fns.contains_key(&s.with.0) {
+            renames(s.with.1, self.near(&s.with.0, self.fn_order.iter().map(|f| f.name.as_str()).filter(|n| !self.externs.contains(n))))
+        } else {
+            vec![]
+        };
+        let edit = if u.swaps.len() == 1 {
+            self.cut(u.span)
+        } else if i == 0 {
+            Edit::delete(Span::new(s.target.1.start, u.swaps[1].target.1.start))
+        } else {
+            Edit::delete(Span::new(u.swaps[i - 1].with.1.end, s.with.1.end))
+        };
+        v.push(Fix::suggested("remove the replacement", vec![edit]));
+        v
     }
 
     // ---- E04xx: contracts ----

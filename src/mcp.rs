@@ -1,7 +1,8 @@
 //! `tato mcp serve`: a file's tools over the MCP stdio transport, JSON-RPC 2.0, one message per line.
 
 use crate::diag::render_human;
-use crate::{ast, call_tool, tool_schemas, tools, ToolResult};
+use crate::host::Host;
+use crate::{ast, call_tool_hosted, tool_schemas, tools, ToolResult};
 use serde_json::{json, Value as Json};
 use std::io::{self, BufRead, Write};
 
@@ -10,7 +11,20 @@ const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11
 
 /// Answers requests from `input` on `output` until `input` ends. What tools print goes to `log`.
 /// Assumes the program checked clean.
-pub fn serve(file: &str, src: &str, items: &[ast::Item], mut input: impl BufRead, mut output: impl Write, mut log: impl Write) -> io::Result<()> {
+pub fn serve(file: &str, src: &str, items: &[ast::Item], input: impl BufRead, output: impl Write, log: impl Write) -> io::Result<()> {
+    serve_hosted(file, src, items, None, input, output, log)
+}
+
+/// As `serve`, with a host to answer `extern fn` calls.
+pub fn serve_hosted(
+    file: &str,
+    src: &str,
+    items: &[ast::Item],
+    host: Option<&Host>,
+    mut input: impl BufRead,
+    mut output: impl Write,
+    mut log: impl Write,
+) -> io::Result<()> {
     let mut line = vec![];
     loop {
         line.clear();
@@ -20,14 +34,14 @@ pub fn serve(file: &str, src: &str, items: &[ast::Item], mut input: impl BufRead
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        if let Some(reply) = handle(file, src, items, &line, &mut log)? {
+        if let Some(reply) = handle(file, src, items, host, &line, &mut log)? {
             writeln!(output, "{}", reply)?;
             output.flush()?;
         }
     }
 }
 
-fn handle(file: &str, src: &str, items: &[ast::Item], line: &[u8], log: &mut impl Write) -> io::Result<Option<Json>> {
+fn handle(file: &str, src: &str, items: &[ast::Item], host: Option<&Host>, line: &[u8], log: &mut impl Write) -> io::Result<Option<Json>> {
     let msg: Json = match serde_json::from_slice(line) {
         Ok(m) => m,
         Err(e) => return Ok(Some(error(Json::Null, -32700, format!("parse error: {}", e)))),
@@ -61,7 +75,7 @@ fn handle(file: &str, src: &str, items: &[ast::Item], line: &[u8], log: &mut imp
                 return Ok(Some(error(id, -32602, format!("unknown tool `{}`", name))));
             };
             let args = params.get("arguments").map_or_else(|| "{}".to_string(), Json::to_string);
-            let call = call_tool(src, items, tool, &args);
+            let call = call_tool_hosted(src, items, tool, &args, host);
             for printed in &call.output {
                 writeln!(log, "{}", printed)?;
             }

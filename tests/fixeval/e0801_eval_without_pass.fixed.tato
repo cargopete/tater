@@ -1,0 +1,7 @@
+fn twice(n: Int) -> Int { n + n }
+
+eval "twice" {
+  run: twice,
+  cases: [(1, 2), (5, 10)],
+  pass: 100,
+}

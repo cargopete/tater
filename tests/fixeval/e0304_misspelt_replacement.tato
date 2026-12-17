@@ -1,0 +1,8 @@
+effect orders
+
+/// Fetch the total of one order, in cents.
+extern fn fetch(id: Int) -> Int uses {orders}
+
+fn fake_fetch(id: Int) -> Int { id }
+
+test "reads" using { fetch = fake_fetc } { assert(fetch(3) == 3) }

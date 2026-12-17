@@ -1,0 +1,12 @@
+effect model
+
+type Lane = Billing | Bug | Other
+
+/// Decide which queue a ticket belongs in.
+extern fn classify(subject: Text) -> Lane uses {model}
+
+fn handle_ticket(subject: Text) -> Lane uses {model} {
+  classify(subject)
+}
+
+rule "handlers stay offline": forbid effect model in "handle_*"

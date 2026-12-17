@@ -65,6 +65,15 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 }
                 out.push('\n');
             }
+            Item::Effect(d) => {
+                docs(&mut out, &d.doc);
+                out.push_str(&format!("effect {}\n\n", d.name));
+            }
+            Item::Extern(f) => {
+                docs(&mut out, &f.doc);
+                let ps: Vec<String> = f.params.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
+                out.push_str(&format!("extern fn {}({}) -> {}  [uses {{{}}}]\n\n", f.name, ps.join(", "), f.ret, f.declared_effects().join(", ")));
+            }
             Item::Rule(r) => {
                 docs(&mut out, &r.doc);
                 out.push_str(&format!("rule \"{}\": forbid effect {} in \"{}\"\n\n", r.name, r.effect.0, r.glob));
@@ -103,13 +112,14 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 }
                 out.push('\n');
             }
-            Item::Test(t) => tests.push(t.name.clone()),
+            Item::Test(t) => tests.push(format!("test \"{}\"", t.name)),
+            Item::Eval(e) => tests.push(format!("eval \"{}\"{}", e.name, e.run().map(|r| format!(" (run {})", r.0)).unwrap_or_default())),
         }
     }
     if !tests.is_empty() {
         out.push_str("tests\n");
         for t in tests {
-            out.push_str(&format!("  test \"{}\"\n", t));
+            out.push_str(&format!("  {}\n", t));
         }
     }
     out

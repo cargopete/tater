@@ -99,9 +99,12 @@ impl Parser<'_> {
             let item = match self.peek() {
                 Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
                 Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
+                Tok::Kw("extern") => Item::Extern(self.extern_decl(doc)?),
+                Tok::Kw("effect") => Item::Effect(self.effect_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
+                Tok::Kw("eval") => Item::Eval(self.eval(doc)?),
                 _ => return self.err(Want::Item),
             };
             items.push(item);
@@ -177,9 +180,22 @@ impl Parser<'_> {
         Ok(Variant { name, fields, span: s.to(end) })
     }
 
-    fn fn_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
-        let tool = self.is_kw("tool");
-        self.bump();
+    fn effect_decl(&mut self, doc: Vec<String>) -> PResult<EffectDecl> {
+        let s = self.expect_kw("effect")?;
+        let (name, name_span) = self.ident()?;
+        Ok(EffectDecl { name, name_span, span: s.to(name_span), doc })
+    }
+
+    fn extern_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
+        self.expect_kw("extern")?;
+        self.expect_kw("fn")?;
+        let (name, name_span, params, ret, uses) = self.signature()?;
+        let body = Expr { kind: ExprKind::Unit, span: Span::at(self.prev_span().end) };
+        Ok(FnDecl { tool: false, name, name_span, params, ret, uses, requires: vec![], ensures: vec![], body, doc })
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn signature(&mut self) -> PResult<(String, Span, Vec<Param>, TypeExpr, Option<Uses>)> {
         let (name, name_span) = self.ident()?;
         self.expect_p("(")?;
         let mut params = vec![];
@@ -208,6 +224,13 @@ impl Parser<'_> {
             let e = self.expect_p("}")?;
             uses = Some(Uses { effects, span: s.to(e) });
         }
+        Ok((name, name_span, params, ret, uses))
+    }
+
+    fn fn_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
+        let tool = self.is_kw("tool");
+        self.bump();
+        let (name, name_span, params, ret, uses) = self.signature()?;
         let mut requires = vec![];
         let mut ensures = vec![];
         loop {
@@ -292,12 +315,84 @@ impl Parser<'_> {
     fn test(&mut self) -> PResult<Test> {
         let s = self.expect_kw("test")?;
         let name = self.string()?;
+        let mut using = None;
+        if self.is_kw("using") {
+            let start = self.bump().span;
+            self.expect_p("{")?;
+            let mut swaps = vec![self.swap()?];
+            while self.is_p(",") {
+                self.bump();
+                swaps.push(self.swap()?);
+            }
+            let end = self.expect_p("}")?;
+            using = Some(Using { swaps, span: start.to(end) });
+        }
         if !self.is_p("{") {
             return self.err(Want::Body("to start the test body"));
         }
         let body = self.block()?;
         let span = s.to(body.span);
-        Ok(Test { name, body, span })
+        Ok(Test { name, using, body, span })
+    }
+
+    fn eval(&mut self, doc: Vec<String>) -> PResult<Eval> {
+        let s = self.expect_kw("eval")?;
+        let name_span = self.toks[self.pos].span;
+        let name = self.string()?;
+        self.expect_p("{")?;
+        let mut entries = vec![];
+        loop {
+            let (key, key_span) = self.ident()?;
+            self.expect_p(":")?;
+            // `[(` opens a list of cases, or a list whose first item is in parentheses.
+            let at = self.pos;
+            let value = match self.cases() {
+                Ok((c, s)) if self.is_p(",") || self.is_p("}") => EvalValue::Cases(c, s),
+                Err(e) if key == "cases" => return Err(e),
+                _ => {
+                    self.pos = at;
+                    EvalValue::Expr(self.expr(false)?)
+                }
+            };
+            let comma = self.is_p(",");
+            if comma {
+                self.bump();
+            }
+            entries.push(EvalEntry { key, key_span, value, span: key_span.to(self.prev_span()) });
+            if self.is_p("}") {
+                break;
+            }
+            if !comma {
+                return self.err(Want::Punct(","));
+            }
+        }
+        let end = self.bump().span;
+        Ok(Eval { name, name_span, entries, span: s.to(end), doc })
+    }
+
+    fn cases(&mut self) -> PResult<(Vec<EvalCase>, Span)> {
+        let start = self.expect_p("[")?;
+        let mut cases = vec![];
+        // At least one, or `[]` would be a list of cases and an empty list both.
+        while cases.is_empty() || !self.is_p("]") {
+            let open = self.expect_p("(")?;
+            let input = self.expr(false)?;
+            self.expect_p(",")?;
+            let expected = self.expr(false)?;
+            let close = self.expect_p(")")?;
+            cases.push(EvalCase { input, expected, span: open.to(close) });
+            if !self.is_p("]") {
+                self.expect_p(",")?;
+            }
+        }
+        let end = self.bump().span;
+        Ok((cases, start.to(end)))
+    }
+
+    fn swap(&mut self) -> PResult<Swap> {
+        let target = self.ident()?;
+        self.expect_p("=")?;
+        Ok(Swap { target, with: self.ident()? })
     }
 
     fn block(&mut self) -> PResult<Expr> {

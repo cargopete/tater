@@ -1,0 +1,14 @@
+effect orders
+
+/// Fetch the price of one order, in cents.
+extern fn fetch_order(id: Int) -> Int uses {orders}
+
+fn load(id: Int) -> Int uses {orders} {
+  fetch_order(id)
+}
+
+fn price_of(id: Int) -> Int uses {orders} {
+  load(id)
+}
+
+rule "pricing stays pure": forbid effect orders in "price_*"

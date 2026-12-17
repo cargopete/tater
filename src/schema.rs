@@ -101,6 +101,14 @@ impl<'a> Types<'a> {
         body
     }
 
+    /// The JSON Schema of values of type `t`, with the declarations it refers to under `$defs`.
+    pub fn type_schema(&self, t: &TypeExpr) -> Json {
+        let mut defs = Defs::new();
+        let mut out = self.schema(t, &mut defs);
+        with_defs(&mut out, defs);
+        out
+    }
+
     /// An MCP-shaped tool descriptor: `name`, `description`, `inputSchema`, and
     /// `outputSchema` when the (Ok) result is a record, since MCP requires an object there.
     pub fn tool_descriptor(&self, f: &FnDecl) -> Json {

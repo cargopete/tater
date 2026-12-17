@@ -1,0 +1,35 @@
+/// Reading orders from the outside world.
+effect orders
+
+type Order = { id: Int, customer: Text, cents: Int }
+
+/// Fetch one order by id from the order system.
+extern fn fetch_order(id: Int) -> Order uses {orders}
+
+fn summary(id: Int) -> Text uses {orders} {
+  let o = fetch_order(id);
+  "order " + text.from_int(o.id) + ": " + o.customer + " owes " + text.from_int(o.cents) + " cents"
+}
+
+fn main() -> Unit uses {io, orders} {
+  io.print(summary(1001));
+  io.print(summary(1002))
+}
+
+rule "pricing stays offline": forbid effect orders in "price_*"
+
+fn price_with_tax(cents: Int) -> Int {
+  cents + cents / 5
+}
+
+fn fake_order(id: Int) -> Order {
+  Order { id: id, customer: "test", cents: 100 }
+}
+
+test "summary reads the order" using { fetch_order = fake_order } {
+  assert(summary(7) == "order 7: test owes 100 cents")
+}
+
+test "pricing needs nothing from outside" {
+  assert(price_with_tax(100) == 120)
+}
