@@ -1,0 +1,11 @@
+fn clamp(x: Int, lo: Int, hi: Int) -> Int requires lo <= hi {
+    if x < lo { lo } else { if x > hi { hi + 1 } else { x } }
+}
+
+verify "clamp stays within its bounds" (x: Int, lo: Int, hi: Int) requires lo <= hi {
+    clamp(x, lo, hi) >= lo && clamp(x, lo, hi) <= hi
+}
+
+verify "nothing satisfies this" (x: Int) requires x > 1000000 {
+    true
+}

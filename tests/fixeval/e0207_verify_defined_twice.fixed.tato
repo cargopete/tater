@@ -1,0 +1,3 @@
+verify "holds" (x: Int) { x == x }
+
+verify "holds 2" (x: Int) { x + 0 == x }

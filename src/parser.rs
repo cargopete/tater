@@ -102,6 +102,7 @@ impl Parser<'_> {
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
+                Tok::Kw("verify") => Item::Verify(self.verify()?),
                 _ => return self.err(Want::Item),
             };
             items.push(item);
@@ -287,6 +288,32 @@ impl Parser<'_> {
         self.expect_kw("in")?;
         let glob = self.string()?;
         Ok(Rule { name, effect, glob, span: s.to(self.prev_span()), doc })
+    }
+
+    fn verify(&mut self) -> PResult<Verify> {
+        let s = self.expect_kw("verify")?;
+        let name = self.string()?;
+        self.expect_p("(")?;
+        let mut params = vec![];
+        if !self.is_p(")") {
+            params.push(self.field()?);
+            while self.is_p(",") {
+                self.bump();
+                params.push(self.field()?);
+            }
+        }
+        self.expect_p(")")?;
+        let mut requires = vec![];
+        while self.is_kw("requires") {
+            self.bump();
+            requires.push(self.expr(true)?);
+        }
+        if !self.is_p("{") {
+            return self.err(Want::Body("to start the verify body"));
+        }
+        let body = self.block()?;
+        let span = s.to(body.span);
+        Ok(Verify { name, params, requires, body, span })
     }
 
     fn test(&mut self) -> PResult<Test> {

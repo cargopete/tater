@@ -274,6 +274,7 @@ impl<'a> Checker<'a> {
         let mut graph: Graph = BTreeMap::new();
         let mut sites: BTreeMap<&str, Vec<CallSite>> = BTreeMap::new();
         let mut test_names: BTreeSet<String> = BTreeSet::new();
+        let mut verify_names: BTreeSet<String> = BTreeSet::new();
         for it in items {
             match it {
                 Item::Fn(f) => {
@@ -296,11 +297,17 @@ impl<'a> Checker<'a> {
                 }
                 Item::Test(t) => {
                     if !test_names.insert(t.name.clone()) {
-                        self.err("E0207", t.span, format!("test \"{}\" is defined more than once", t.name), self.duplicate_test(t));
+                        self.err("E0207", t.span, format!("test \"{}\" is defined more than once", t.name), self.duplicate_test(t.span, &t.name));
                     }
                     let mut cx = FnCx { decl: None, item: t.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
                     let mut env = vec![];
                     self.expr(&t.body, &mut env, &mut cx);
+                }
+                Item::Verify(v) => {
+                    if !verify_names.insert(v.name.clone()) {
+                        self.err("E0207", v.span, format!("verify \"{}\" is defined more than once", v.name), self.duplicate_test(v.span, &v.name));
+                    }
+                    self.check_verify(v, &type_names);
                 }
                 _ => {}
             }
@@ -383,6 +390,35 @@ impl<'a> Checker<'a> {
             n => {
                 self.err("E0203", t.span, format!("unknown type `{}`; there is no `any`, `null` or user generics", n), self.unknown_type(t, names));
                 Ty::Unknown
+            }
+        }
+    }
+
+    /// A `verify` block: typed parameters, `requires` that filter inputs, and a body that is a `Bool` and has no effects,
+    /// as it runs once per generated input.
+    fn check_verify(&mut self, v: &'a Verify, type_names: &BTreeMap<String, Span>) {
+        let mut env: Env = vec![];
+        let mut seen = BTreeSet::new();
+        for p in &v.params {
+            if !seen.insert(&p.name) {
+                self.err("E0207", p.span, format!("parameter `{}` is defined more than once", p.name), vec![self.rename(&p.name, p.span)]);
+            }
+            let ty = self.resolve(&p.ty, type_names);
+            env.push((p.name.clone(), ty));
+        }
+        let clauses = v.requires.iter().map(|c| ("requires", c)).chain(std::iter::once(("verify", &v.body)));
+        for (kw, c) in clauses {
+            let (whole, c) = (c, if kw == "requires" { c } else { tail(c) });
+            let mut cx = FnCx { decl: None, item: v.span, ret: None, in_test: true, in_contract: false, calls: vec![] };
+            let t = self.expr(whole, &mut env.clone(), &mut cx);
+            if !compat(&t, &Ty::Bool) {
+                let mut fixes = self.convert(c, &t, &Ty::Bool, &cx, false);
+                if kw == "requires" {
+                    fixes.pop();
+                    fixes.push(self.drop_clause(kw, c));
+                }
+                let what = if kw == "requires" { "a `requires` clause" } else { "the body of a `verify` block" };
+                self.err("E0408", c.span, format!("{} of verify \"{}\" must have type `Bool`, found `{}`", what, v.name, t), fixes);
             }
         }
     }
