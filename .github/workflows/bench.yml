@@ -54,3 +54,44 @@ jobs:
         with:
           name: tato-bench-${{ matrix.os }}
           path: bench/out/latest.*
+
+  compile:
+    name: Compile throughput
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Prepare base commit with the same benchmark and inputs
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git worktree add /tmp/tato-base "$BASE"
+          cp -R benches/compile.rs benches/compile_support /tmp/tato-base/benches/
+          cp examples/raft/raft.tato /tmp/tato-base/examples/raft/raft.tato
+          cp examples/nuthatch/indexer.tato /tmp/tato-base/examples/nuthatch/indexer.tato
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("/tmp/tato-base/Cargo.toml")
+          if 'name = "compile"' not in p.read_text():
+              p.write_text(p.read_text() + '\n[[bench]]\nname = "compile"\nharness = false\n')
+          PY
+      - name: Measure and store baseline
+        working-directory: /tmp/tato-base
+        run: cargo bench --locked --bench compile --features jit | tee "$GITHUB_WORKSPACE/compile-baseline.log"
+        env:
+          COMPILE_RESULT: ${{ github.workspace }}/compile-baseline.json
+      - name: Measure current commit and reject regressions over 10%
+        run: cargo bench --locked --bench compile --features jit | tee compile-current.log
+        env:
+          COMPILE_RESULT: compile-current.json
+          COMPILE_BASELINE: compile-baseline.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: compile-${{ github.sha }}
+          path: compile-*.*
+          if-no-files-found: error

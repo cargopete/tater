@@ -79,3 +79,20 @@ solutions contain functions only; the harness puts the generated types in front.
 .venv/bin/ruff format --check . && .venv/bin/ruff check . && .venv/bin/mypy --strict tatobench
 .venv/bin/python -m unittest discover -t . -s tests
 ```
+
+## Compile regression gate
+
+`COMPILE_RESULT=compile.json cargo bench --bench compile --features jit` measures warm,
+single-threaded release compilation of raft, indexer and a deterministic 100,000-line corpus.
+It prints hardware and median lines/s from seven samples of at least 100 ms each, after warmup.
+Line counts include every source line. Parsing, checking an existing AST, their combined cost,
+code generation, and the complete pipeline are reported separately. Without `--features jit`,
+only front-end phases run. JIT measurements include its supported subset and fallback decisions;
+they do not imply that every example function becomes native code.
+
+The compile job in `bench.yml` measures the PR base (previous commit for pushes) on the same
+runner using identical benchmark code and inputs, stores that baseline, then compares the current
+commit. Any phase losing more than 10% throughput fails. Missing or invalid baseline measurements
+fail rather than silently passing. Both JSON measurements and logs are retained in a commit-named
+artifact, including on failure. Shared-runner noise can still require a rerun; these are regression
+measurements, not laptop performance claims.
