@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
+    Regex(crate::regex::Compiled),
     Int(i64),
     Bool(bool),
     Text(String),
@@ -18,6 +19,7 @@ pub enum Value {
 impl std::fmt::Display for Value {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
+            Value::Regex(r) => write!(f, "Regex({:?})", r.0.as_str()),
             Value::Int(i) => write!(f, "{}", i),
             Value::Bool(b) => write!(f, "{}", b),
             Value::Text(s) => write!(f, "{}", s),
@@ -384,6 +386,9 @@ impl<'a> Interp<'a> {
     }
 
     fn host(&mut self, e: &Expr, ns: &str, member: &str, mut vals: Vec<Value>) -> R {
+        if ns == "regex" {
+            return crate::regex::call(member, &vals).ok_or_else(|| fail("E0406", e.span, "bad regex call"));
+        }
         Ok(match (ns, member) {
             ("io", "print") => {
                 self.emit(vals[0].to_string());

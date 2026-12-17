@@ -888,6 +888,7 @@ dependencies = [
  "crossbeam-deque",
  "jsonschema",
  "libc",
+ "regex",
  "serde",
  "serde_json",
  "tokio",

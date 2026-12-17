@@ -402,3 +402,27 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+### Regular expressions
+
+The pure `regex` namespace uses Rust's linear-time regex engine.
+`regex.compile(pattern: Text) -> Result<Regex, Text>` compiles once; copying a
+`Regex` shares the compiled engine. Invalid patterns return the engine's message
+in `Err`. Literal parameters are not yet supported; patterns may be any `Text`.
+
+All operations take the compiled `Regex` followed by input `Text`:
+
+| Operation | Return |
+| --- | --- |
+| `regex.is_match(r, text)` | `Bool` |
+| `regex.find(r, text)` | `Option<Match>` |
+| `regex.find_all(r, text)` | `List<Match>` |
+| `regex.captures(r, text)` | `Option<List<Option<Text>>>` |
+| `regex.split(r, text)` | `List<Text>` |
+| `regex.replace_all(r, text, replacement)` | `Text` |
+
+`Match` has `text: Text`, `start: Int`, and `end: Int`: offsets are UTF-8
+bytes, with an exclusive end. Searches return non-overlapping matches.
+Captures describe the first match, with the whole match at index zero and
+`None` for unmatched groups. Splitting preserves empty pieces. Replacement
+supports `$1`, `${name}`, and `$$` for a literal dollar sign.
