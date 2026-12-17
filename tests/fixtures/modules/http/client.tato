@@ -1,0 +1,4 @@
+use domain.price
+use std.math
+
+pub fn total() -> Int { std.math.double(domain.price.base()) }

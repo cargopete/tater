@@ -1,0 +1,2 @@
+use std.math
+pub fn total() -> Int { std.math.double(1) }

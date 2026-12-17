@@ -357,10 +357,32 @@ tato grammar gbnf > tato.gbnf
 llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -st -n 1000 -p "Write a ..."
 ```
 
+## Multi-file programs
+
+Start the entry file with one `use` per module. Paths are relative to the entry
+file's directory, even inside another module. For example, `use http.client`
+loads `http/client.tato`. Call its public functions by their full names.
+
+```tato
+use http.client
+
+fn main() -> Int { http.client.total() }
+```
+
+In `http/client.tato`, write `pub fn total() -> Int { 42 }`. Functions, tools,
+types and machines are private by default. Import each dependency directly.
+Aliases, wildcard imports and cycles are errors. `use std.math` looks for
+`math.tato` under `TATO_STD`, which defaults to the project's `std/` directory.
+
+Try `tato view tests/fixtures/modules/main.tato` to see imports and public
+items, then run the same file with `tato run`. The library's in-memory
+`tato::project::Cache` can be reused across edits. It hashes each module's
+source and dependency hashes and counts successful cache hits and fresh checks.
+Separate CLI invocations start with an empty cache.
+
 ## Non-goals for v0.1
 
-No user generics, traits, closures or higher-order functions; no mutation or loops; no
-modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
+No user generics, traits, closures or higher-order functions; no mutation or loops; no JS/WASM backend; no SMT or static contract proving; no formatter,
 LSP or concurrency; no FFI beyond the host bindings.
 
 ## Benchmarks

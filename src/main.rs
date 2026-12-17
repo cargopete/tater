@@ -104,7 +104,44 @@ fn main() -> ExitCode {
     };
     let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
     let json = has("--json");
-    let (items, diags) = tato::check_source(&src);
+    let (src, items, diags, files) = if matches!(*cmd, "check" | "view" | "run" | "test" | "jit") && tato::project::is_project(&src) {
+        match tato::project::Cache::default().check(path, src) {
+            Ok(project) => {
+                if *cmd == "view" {
+                    for (name, module) in &project.modules {
+                        println!(
+                            "module {name}\n  imports: {}\n  public: {}",
+                            module.imports.join(", "),
+                            module.public.iter().cloned().collect::<Vec<_>>().join(", ")
+                        );
+                    }
+                }
+                (project.source, Some(project.items), vec![], Some(project.files))
+            }
+            Err(failure) => {
+                let file = failure.path.to_string_lossy();
+                if json {
+                    print!("{}", render_json(&failure.diagnostics, &file, &failure.source));
+                } else {
+                    for d in &failure.diagnostics {
+                        eprintln!("{}", render_human(d, &file, &failure.source));
+                    }
+                }
+                return ExitCode::from(1);
+            }
+        }
+    } else {
+        let (items, diags) = tato::check_source(&src);
+        (src, items, diags, None)
+    };
+
+    let runtime_error = |d: &tato::diag::Diag| {
+        let local = files.as_ref().map(|map| map.failure(&src, vec![d.clone()]));
+        match local {
+            Some(f) => render_human(&f.diagnostics[0], &f.path.to_string_lossy(), &f.source),
+            None => render_human(d, &file, &src),
+        }
+    };
 
     let report = |diags: &[tato::diag::Diag]| {
         if json {
@@ -244,7 +281,7 @@ fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(d) => {
-                    eprintln!("{}", render_human(&d, &file, &src));
+                    eprintln!("{}", runtime_error(&d));
                     ExitCode::from(1)
                 }
             }
@@ -260,7 +297,12 @@ fn main() -> ExitCode {
                 if json {
                     let mut o = serde_json::json!({"test": r.name, "status": if r.result.is_ok() {"pass"} else {"fail"}});
                     if let Err(d) = &r.result {
-                        o["diagnostic"] = serde_json::to_value(to_json(d, &file, &lm)).unwrap();
+                        o["diagnostic"] = if let Some(map) = &files {
+                            let f = map.failure(&src, vec![d.clone()]);
+                            serde_json::to_value(to_json(&f.diagnostics[0], &f.path.to_string_lossy(), &LineMap::new(&f.source))).unwrap()
+                        } else {
+                            serde_json::to_value(to_json(d, &file, &lm)).unwrap()
+                        };
                     }
                     println!("{}", o);
                 } else {
@@ -268,7 +310,7 @@ fn main() -> ExitCode {
                         Ok(()) => println!("test \"{}\" ... ok", r.name),
                         Err(d) => {
                             println!("test \"{}\" ... FAILED", r.name);
-                            println!("{}", render_human(d, &file, &src));
+                            println!("{}", runtime_error(d));
                         }
                     }
                 }
