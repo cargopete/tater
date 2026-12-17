@@ -12,6 +12,10 @@ default = ["tots"]
 jit = ["dep:cranelift-codegen", "dep:cranelift-frontend", "dep:cranelift-jit", "dep:cranelift-module", "dep:cranelift-native"]
 # `tato::tots`: the green-task runtime.
 tots = ["dep:bumpalo", "dep:crossbeam-deque"]
+# C ABI for embedding the checker in other languages (see examples/embed/).
+ffi = []
+# WebAssembly build of the same C ABI exports: cargo build --lib --target wasm32-wasip2 --features wasm.
+wasm = ["ffi"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -51,6 +55,7 @@ path = "examples/demos/million-tots/main.rs"
 [lib]
 name = "tato"
 path = "src/lib.rs"
+crate-type = ["rlib", "cdylib", "staticlib"]
 
 # Both only for `benches/tots.rs`: peak memory, and something to compare with.
 [dev-dependencies]

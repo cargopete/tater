@@ -304,6 +304,28 @@ revisions that open with `initialize`.
 whose name matches the glob (`*`, `?`) has effect E directly or transitively; the
 message prints the call chain, e.g. `via \`lookup\` -> \`fetch_rate\` -> \`net.post\``.
 
+### Embed the checker in another language
+
+The checker and tool runner are a Rust library too, **unstable until 1.0** (the CLI and its NDJSON
+are the stable interface). Documented entry points: `check_source`, `check_json`, `fix_source`,
+`line_diff`, `run_tests`, `run_tests_with`, `tool_schemas`, `tools` and `call_tool`; see
+`cargo doc --open` and [examples/embed/README.md](examples/embed/README.md).
+
+Other languages use the C ABI, built with `--features ffi`:
+
+```sh
+cargo build --release --features ffi          # target/release/libtato.so and libtato.a
+cc -Iexamples/embed examples/embed/check.c target/release/libtato.a \
+   -lpthread -ldl -lm -o target/embed-check
+./target/embed-check tests/golden/shop.tato   # the same NDJSON as `tato check --json`
+```
+
+`tato.h` declares `tato_check_json(src)` (file name `"<embedded>"`), `tato_check_json_file(file,
+src)`, `tato_free`, and `tato_alloc` / `tato_dealloc` for Wasm callers. The same exports build for
+WebAssembly with `cargo build --lib --release --target wasm32-wasip2 --features wasm` (feature `wasm`
+enables `ffi`). `examples/embed/run.sh` builds the C program and diffs its output with `tato check
+--json`.
+
 ## Diagnostics
 
 `--json` writes NDJSON: one diagnostic per line in deterministic order (by byte offset,
@@ -394,11 +416,13 @@ src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
 src/mcp.rs     `tato mcp serve`: the tools over MCP stdio
+src/ffi.rs     C ABI (feature `ffi`) and WebAssembly exports (feature `wasm`)
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)
+               embed/ (C ABI example and header: `tato check --json` from C)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
                nuthatch/ (indexer + order-lifecycle alert showcase, broken_demo fixture; see PHASE2.md)
 benches/       jit.rs, tots.rs: plain programs that print what they measured and on what machine
-tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
+tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, embed.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
