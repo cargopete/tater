@@ -1,0 +1,9 @@
+fn dead(value: Option<Int>, unused: Int) -> Int {
+  let forgotten = 1;
+  match value {
+    Some(n) => n,
+    Some(m) => 2,
+    None => 0,
+    _ => 3
+  }
+}

@@ -2,6 +2,7 @@
 //! machines (E05xx) and rules (E06xx).
 
 mod fixits;
+mod unused;
 
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
@@ -158,6 +159,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         work: Cell::new(0),
     };
     c.run(items);
+    c.diags.extend(unused::check(src, items));
     let mut d = c.diags;
     crate::diag::sort_diags(&mut d);
     (d, c.work.get())
@@ -1097,6 +1099,13 @@ impl<'a> Checker<'a> {
         let mut wild = false;
         let mut out = Ty::Never;
         for (i, arm) in arms.iter().enumerate() {
+            let unreachable = wild
+                || variants.as_ref().is_some_and(|vs| vs.iter().all(|(n, _)| covered.contains(n)))
+                || matches!(&arm.pat, Pattern::Ctor(n, ..) if covered.contains(n));
+            if unreachable {
+                let span = Span::new(arms[i - 1].body.span.end, arm.body.span.end);
+                self.err("E0211", arm.pat.span(), "match arm cannot be reached", vec![Fix::suggested("remove the arm", vec![Edit::delete(span)])]);
+            }
             let mark = env.len();
             match &arm.pat {
                 Pattern::Wild(_) => wild = true,

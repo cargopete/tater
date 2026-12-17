@@ -1,4 +1,4 @@
 fn first(xs: List<Int>) -> Int {
-  let pick = todo();
+  let _pick = todo();
   list.len(xs)
 }

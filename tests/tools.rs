@@ -146,7 +146,7 @@ type Shape = Dot | Circle(Int) | Rect(Int, Int)
 type Tree = Leaf(Int) | Node(Tree, Tree)
 type Thing = { name: Text, tags: List<Text>, shape: Shape, light: Light, maybe: Option<Int>, outcome: Result<Int, Text>, tree: Tree, flag: Bool, nothing: Unit }
 /// Echo a thing back.
-tool echo(thing: Thing, extra: Option<Shape>) -> Thing { thing }
+tool echo(thing: Thing, extra: Option<Shape>) -> Thing { let _extra = extra; thing }
 "#;
 
 fn base() -> Json {
@@ -242,13 +242,13 @@ fn tool_needs_a_doc() {
 
 #[test]
 fn tool_types_must_have_one_json_form() {
-    assert_eq!(codes("/// d\ntool f(x: Option<Option<Int>>) -> Int { 0 }"), vec!["E0702"]);
-    assert_eq!(codes("/// d\ntool f(x: Int) -> Option<Unit> { None }"), vec!["E0702"]);
+    assert_eq!(codes("/// d\ntool f(_x: Option<Option<Int>>) -> Int { 0 }"), vec!["E0702"]);
+    assert_eq!(codes("/// d\ntool f(_x: Int) -> Option<Unit> { None }"), vec!["E0702"]);
     // Reached through a record field and a variant payload.
-    assert_eq!(codes("type R = { a: List<Option<Option<Int>>> }\n/// d\ntool f(r: R) -> Int { 0 }"), vec!["E0702"]);
+    assert_eq!(codes("type R = { a: List<Option<Option<Int>>> }\n/// d\ntool f(_r: R) -> Int { 0 }"), vec!["E0702"]);
     assert_eq!(codes("type S = A(Option<Unit>) | B\n/// d\ntool f() -> Result<Int, S> { Ok(0) }"), vec!["E0702"]);
     // Plain fns are not on the JSON boundary.
-    assert!(codes("fn f(x: Option<Option<Int>>) -> Int { 0 }").is_empty());
+    assert!(codes("fn f(_x: Option<Option<Int>>) -> Int { 0 }").is_empty());
 }
 
 #[test]

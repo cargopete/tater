@@ -474,7 +474,7 @@ impl Checker<'_> {
             };
             used.push(p);
         }
-        let params: Vec<String> = used.iter().zip(ts).map(|(p, t)| format!("{}: {}", p, written(t))).collect();
+        let params: Vec<String> = used.iter().zip(ts).map(|(p, t)| format!("_{}: {}", p, written(t))).collect();
         let mut rets = vec![Ty::Int, Ty::Bool, Ty::Text, Ty::Unit];
         rets.extend(cx.ret.clone());
         rets.extend(ts.first().cloned());

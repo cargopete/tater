@@ -53,6 +53,7 @@ tool quote_refund(order: Order, lines: List<Line>, unit_cents: Int) -> Result<Re
 tool add_note(order_id: Int, note: Text) -> Result<Unit, Text> uses {net}
   requires text.len(note) > 0
 {
+  let _order_id = order_id;
   net.post("https://support.example/orders/notes", note)
 }
 
