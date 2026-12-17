@@ -14,6 +14,7 @@ usage:
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
+  tato errors [--json]          catalogue of diagnostic codes, phases and fixes
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file>                apply every `safe` fix in place, until none is left
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
@@ -34,6 +35,14 @@ fn main() -> ExitCode {
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
+    if pos.first() == Some(&"errors") {
+        if pos.len() != 1 || flags.iter().any(|f| *f != "--json") {
+            eprintln!("usage: tato errors [--json]");
+            return ExitCode::from(2);
+        }
+        print!("{}", tato::explain::render_catalogue(has("--json")));
+        return ExitCode::SUCCESS;
+    }
     let (Some(cmd), Some(arg)) = (pos.first(), pos.get(1)) else {
         eprintln!("{}", USAGE);
         return ExitCode::from(2);
