@@ -5,6 +5,8 @@ use serde_json::Value as Json;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+#[cfg(unix)]
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -29,6 +31,35 @@ struct Proc {
     requests: Option<Sender<String>>,
     replies: Receiver<Vec<u8>>,
     next: u64,
+    killed: bool,
+}
+
+/// The process group of the running host, for the signal handler. 0 when there is none.
+#[cfg(unix)]
+static GROUP: AtomicI32 = AtomicI32::new(0);
+
+/// A host has its own process group, so the terminal's Ctrl-C does not reach it: pass on the signals that end tato.
+/// Changes process-wide handlers, so it is for the binary to call.
+pub fn forward_signals() {
+    #[cfg(unix)]
+    for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+        extern "C" fn forward(sig: libc::c_int) {
+            let group = GROUP.load(Ordering::SeqCst);
+            unsafe {
+                if group > 0 {
+                    // Not `sig`: a shell starts `&` jobs with SIGINT ignored.
+                    libc::kill(-group, libc::SIGTERM);
+                }
+                libc::signal(sig, libc::SIG_DFL);
+                libc::raise(sig);
+            }
+        }
+        unsafe {
+            if libc::signal(sig, forward as *const () as libc::sighandler_t) == libc::SIG_IGN {
+                libc::signal(sig, libc::SIG_IGN);
+            }
+        }
+    }
 }
 
 impl Host {
@@ -70,7 +101,13 @@ impl Host {
 
 impl Proc {
     fn start(command: &str) -> std::io::Result<Proc> {
-        let mut child = Command::new("sh").arg("-c").arg(command).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+        let mut sh = Command::new("sh");
+        sh.arg("-c").arg(command).stdin(Stdio::piped()).stdout(Stdio::piped());
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut sh, 0);
+        let mut child = sh.spawn()?;
+        #[cfg(unix)]
+        GROUP.store(child.id() as i32, Ordering::SeqCst);
         let (mut stdin, stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
         let (requests, to_write) = channel::<String>();
         let (read, replies) = channel();
@@ -96,7 +133,7 @@ impl Proc {
                 }
             }
         });
-        Ok(Proc { child, requests: Some(requests), replies, next: 1 })
+        Ok(Proc { child, requests: Some(requests), replies, next: 1, killed: false })
     }
 
     /// Outer error: the protocol broke. Inner error: the host said `err`.
@@ -140,7 +177,17 @@ impl Proc {
     }
 
     fn kill(&mut self) {
+        // Once only: after the group is gone its id can belong to somebody else.
+        if std::mem::replace(&mut self.killed, true) {
+            return;
+        }
         self.requests = None;
+        #[cfg(unix)]
+        {
+            let group = self.child.id() as i32;
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+            let _ = GROUP.compare_exchange(group, 0, Ordering::SeqCst, Ordering::SeqCst);
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -150,8 +197,8 @@ impl Drop for Proc {
     fn drop(&mut self) {
         // End of input is how a host is told to finish.
         self.requests = None;
-        if self.wait(Duration::from_secs(2)).is_none() {
-            self.kill();
-        }
+        self.wait(Duration::from_secs(2));
+        // Also when the shell has exited: it may have left processes behind.
+        self.kill();
     }
 }

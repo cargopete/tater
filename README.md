@@ -159,7 +159,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato grammar <format>` | The grammar as `ebnf`, `gbnf`, `lark` or `structural-tag`, for constrained decoding |
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
-| `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
+| `tato mcp serve <file> [--host <command>]` | Serve the file's tools to an MCP client over stdin and stdout |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 
@@ -304,7 +304,7 @@ tato run  examples/extern/orders.tato --host "python3 examples/extern/host.py"
 tato test examples/extern/orders.tato      # no host: the test replaces the extern
 ```
 
-`run`, `test` and `call` take `--host <command>`. tato starts the command once, through `sh -c`, at
+`run`, `test`, `call` and `mcp serve` take `--host <command>`. tato starts the command once, through `sh -c`, at
 the first call, and speaks one JSON object per line:
 
 ```
@@ -315,7 +315,8 @@ the first call, and speaks one JSON object per line:
 
 Values are encoded as for tools, and an `ok` is checked against the declared return type before the
 program sees it. No host is E0705, a reply of the wrong type is E0706 with its JSON path, and an `err`,
-a crash or 30 seconds of silence is E0707. All three stop the program with exit code 1; for a failure
+a crash or 30 seconds of silence is E0707. The host gets its own process group, which is killed with
+it on a failure or when tato is done. All three stop the program with exit code 1; for a failure
 the program should handle, return a `Result`. `tato check` never starts a host.
 
 A test swaps an extern for an ordinary function with the same parameter and return types:

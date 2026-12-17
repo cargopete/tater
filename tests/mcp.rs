@@ -24,7 +24,11 @@ struct Server {
 
 impl Server {
     fn start() -> Server {
-        let mut child = tato(&["mcp", "serve", ORDERS]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        Server::with(&["mcp", "serve", ORDERS])
+    }
+
+    fn with(args: &[&str]) -> Server {
+        let mut child = tato(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         let out = BufReader::new(child.stdout.take().unwrap());
         // Read on a thread, so a server that never answers fails the test instead of hanging it.
         let (tx, lines) = channel();
@@ -152,6 +156,27 @@ fn effect_output_goes_to_stderr() {
     let (rest, err) = s.finish();
     assert!(rest.is_empty(), "more than the one response on stdout: {:?}", rest);
     assert!(err.contains("[net.post stub] would POST \"rang back\""), "{}", err);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_tool_reaches_its_extern_through_the_host() {
+    let file = std::env::temp_dir().join(format!("tato-mcp-host-{}.tato", std::process::id()));
+    std::fs::write(&file, "effect e\n/// Next.\nextern fn next() -> Int uses {e}\n\n/// Ask the host.\ntool ask() -> Int uses {e} { next() }\n").unwrap();
+    let file = file.to_str().unwrap();
+
+    // The reply counts requests, so a second answer of 2 also shows that one host served both calls.
+    let host = r#"n=0; while read line; do n=$((n+1)); echo "{\"id\":$n,\"ok\":$n}"; done"#;
+    let mut s = Server::with(&["mcp", "serve", file, "--host", host]);
+    assert_eq!(s.call("ask", json!({})), json!({"content": [{"type": "text", "text": "1"}], "isError": false}));
+    assert_eq!(s.call("ask", json!({})), json!({"content": [{"type": "text", "text": "2"}], "isError": false}));
+    let (rest, _) = s.finish();
+    assert!(rest.is_empty(), "{:?}", rest);
+
+    let mut s = Server::with(&["mcp", "serve", file]);
+    let r = s.call("ask", json!({}));
+    assert_eq!(r["isError"], true);
+    assert!(text(&r).contains("E0705"), "{}", r);
 }
 
 #[test]

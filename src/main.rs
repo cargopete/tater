@@ -23,7 +23,7 @@ usage:
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
-`run`, `test` and `call` take `--host <command>`: the process that answers the file's `extern fn`s
+`run`, `test`, `call` and `mcp serve` take `--host <command>`: the process that answers the file's `extern fn`s
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
@@ -33,12 +33,13 @@ fn main() -> ExitCode {
     let mut host = None;
     if let Some(i) = args.iter().position(|a| a == "--host") {
         let command = args.get(i + 1).filter(|c| !c.is_empty() && !c.starts_with("--")).cloned();
-        let takes = matches!(args.first().map(String::as_str), Some("run" | "test" | "call"));
+        let takes = matches!(args.first().map(String::as_str), Some("run" | "test" | "call" | "mcp"));
         let Some(command) = command.filter(|_| takes) else {
-            eprintln!("`--host` takes a command, and goes with `run`, `test` or `call`\n\n{}", USAGE);
+            eprintln!("`--host` takes a command, and goes with `run`, `test`, `call` or `mcp serve`\n\n{}", USAGE);
             return ExitCode::from(2);
         };
         args.drain(i..i + 2);
+        tato::host::forward_signals();
         host = Some(tato::host::Host::new(command));
     }
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
@@ -197,7 +198,7 @@ fn main() -> ExitCode {
             }
             ExitCode::from(1)
         }
-        "mcp" => match tato::mcp::serve(&file, &src, &items.unwrap(), std::io::stdin().lock(), std::io::stdout().lock(), std::io::stderr()) {
+        "mcp" => match tato::mcp::serve_hosted(&file, &src, &items.unwrap(), host.as_ref(), std::io::stdin().lock(), std::io::stdout().lock(), std::io::stderr()) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("mcp: {}", e);

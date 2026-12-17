@@ -148,6 +148,65 @@ fn a_host_that_never_answers_times_out() {
     assert!(start.elapsed() < Duration::from_secs(10));
 }
 
+/// A host command that leaves a `sleep` running behind its shell, and the file that gets the sleep's pid.
+fn with_grandchild(name: &str, then: &str) -> (String, String) {
+    let file = program(name, "") + ".pid";
+    let _ = std::fs::remove_file(&file);
+    (format!("sleep 45 & echo $! > '{0}.tmp'; mv '{0}.tmp' '{0}'; {1}", file, then), file)
+}
+
+fn pid_in(file: &str) -> i32 {
+    let start = Instant::now();
+    loop {
+        if let Ok(s) = std::fs::read_to_string(file) {
+            return s.trim().parse().unwrap();
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "the host never started");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn assert_dies(pid: i32) {
+    let start = Instant::now();
+    // A killed orphan stays visible until init reaps it, hence the polling.
+    while unsafe { libc::kill(pid, 0) } == 0 {
+        if start.elapsed() > Duration::from_secs(5) {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+            panic!("process {} outlived its host", pid);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_timeout_kills_what_the_host_started() {
+    let (command, file) = with_grandchild("orphan-timeout", "wait");
+    // Kept alive to the end: it is the timeout that has to kill, not the drop.
+    let host = Host::new(command).timeout(Duration::from_secs(1));
+    let err = host.call("f", &serde_json::json!({})).unwrap_err();
+    assert!(err.contains("did not answer"), "{}", err);
+    assert_dies(pid_in(&file));
+}
+
+#[test]
+fn dropping_the_host_kills_what_it_left_running() {
+    let (command, file) = with_grandchild("orphan-drop", r#"read line; echo '{"id": 1, "ok": 1}'"#);
+    let host = Host::new(command);
+    assert_eq!(host.call("f", &serde_json::json!({})).unwrap(), 1);
+    drop(host);
+    assert_dies(pid_in(&file));
+}
+
+#[test]
+fn an_interrupted_tato_takes_the_host_with_it() {
+    let (command, file) = with_grandchild("orphan-signal", "wait");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tato")).args(["run", &one("signal"), "--host", &command]).spawn().unwrap();
+    let pid = pid_in(&file);
+    unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+    child.wait().unwrap();
+    assert_dies(pid);
+}
+
 #[test]
 fn a_failing_host_fails_the_test_and_json_says_how() {
     let p = program("testjson", "effect e\n/// N.\nextern fn n() -> Int uses {e}\ntest \"asks\" { assert(n() == 1) }\n");
