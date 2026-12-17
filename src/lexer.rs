@@ -51,9 +51,15 @@ pub const FOREIGN: &[&str] = &["%", "^", "&", "@"];
 
 /// The tokens, or the first lexical error.
 pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
+    let mut out = Vec::new();
+    lex_into(src, &mut out)?;
+    Ok(out)
+}
+
+/// On failure the caller can still use the complete tokens before the error.
+pub(crate) fn lex_into(src: &str, out: &mut Vec<Token>) -> Result<(), Diag> {
     let bytes = src.as_bytes();
     let mut i = 0;
-    let mut out = Vec::new();
     while i < bytes.len() {
         let c = bytes[i];
         if c.is_ascii_whitespace() {
@@ -68,7 +74,7 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
             continue;
         }
         if src[i..].starts_with("//") || src[i..].starts_with("/*") {
-            return Err(repair::comment(src, i, &out));
+            return Err(repair::comment(src, i, out));
         }
         if c.is_ascii_digit() {
             while i < bytes.len() && bytes[i].is_ascii_digit() {
@@ -124,12 +130,12 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
                 out.push(Token { tok: Tok::Kw(k), span });
             } else if c.is_ascii_uppercase() {
                 if text.contains('_') {
-                    return Err(repair::case(src, span, &out, format!("type name `{}` must be UpperCamelCase without `_`", text)));
+                    return Err(repair::case(src, span, out, format!("type name `{}` must be UpperCamelCase without `_`", text)));
                 }
                 out.push(Token { tok: Tok::UIdent(text.to_string()), span });
             } else {
                 if text.chars().any(|ch| ch.is_ascii_uppercase()) {
-                    return Err(repair::case(src, span, &out, format!("value name `{}` must be snake_case", text)));
+                    return Err(repair::case(src, span, out, format!("value name `{}` must be snake_case", text)));
                 }
                 out.push(Token { tok: Tok::Ident(text.to_string()), span });
             }
@@ -140,8 +146,8 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
             out.push(Token { tok: Tok::Punct(p), span: Span::new(start, i) });
             continue;
         }
-        return Err(repair::stray(src, i, &out));
+        return Err(repair::stray(src, i, out));
     }
     out.push(Token { tok: Tok::Eof, span: Span::at(src.len()) });
-    Ok(out)
+    Ok(())
 }

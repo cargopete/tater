@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "tato AST v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ast_version", "typed", "kind", "span", "children"],
+  "properties": {
+    "ast_version": {"const": 1},
+    "typed": {"type": "boolean"},
+    "kind": {"const": "Program"},
+    "span": {"$ref": "#/$defs/span"},
+    "children": {"$ref": "#/$defs/children"}
+  },
+  "if": {"properties": {"typed": {"const": true}}},
+  "then": {"$ref": "#/$defs/typedTree"},
+  "$defs": {
+    "typedTree": {
+      "properties": {"children": {"items": {"$ref": "#/$defs/typedTree"}}},
+      "if": {"required": ["expression"]},
+      "then": {"required": ["type"]}
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "col", "byte"],
+      "properties": {
+        "line": {"type": "integer", "minimum": 1},
+        "col": {"type": "integer", "minimum": 1},
+        "byte": {"type": "integer", "minimum": 0}
+      }
+    },
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": {
+        "start": {"$ref": "#/$defs/position"},
+        "end": {"$ref": "#/$defs/position"}
+      }
+    },
+    "strings": {"type": "array", "items": {"type": "string"}},
+    "children": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "expression": {"enum": ["Int", "Str", "Bool", "Unit", "Var", "Upper", "Record", "Field", "Call", "Try", "Unary", "Binary", "If", "Match", "Block", "List"]},
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "span", "children"],
+      "properties": {
+        "kind": {"anyOf": [
+          {"$ref": "#/$defs/expression"},
+          {"enum": ["Fn", "Tool", "Type", "Variant", "Param", "TypeRef", "Uses", "Effect", "Requires", "Ensures",
+            "Machine", "State", "Initial", "Final", "Transition", "From", "To", "Never", "Rule", "Test",
+            "Arm", "Wild", "Ctor", "Let", "Error"]}
+        ]},
+        "span": {"$ref": "#/$defs/span"},
+        "children": {"$ref": "#/$defs/children"},
+        "name": {"type": "string"},
+        "doc": {"$ref": "#/$defs/strings"},
+        "glob": {"type": "string"},
+        "expression": {"const": true},
+        "operator": {"enum": ["+", "-", "*", "/", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!"]},
+        "value": {"type": ["boolean", "string", "integer"]},
+        "field_definitions": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/span"}, {"type": "null"}]}},
+        "fields": {"$ref": "#/$defs/strings"},
+        "bindings": {"$ref": "#/$defs/strings"},
+        "type": {"type": "string"},
+        "definition": {"anyOf": [{"$ref": "#/$defs/span"}, {"enum": ["builtin", null]}]},
+        "effects": {"$ref": "#/$defs/strings"},
+        "code": {"type": "string"},
+        "message": {"type": "string"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"$ref": "#/$defs/expression"}}}, "then": {"required": ["expression"]}},
+        {"if": {"properties": {"kind": {"const": "Error"}}}, "then": {"required": ["code", "message"]}},
+        {"if": {"properties": {"kind": {"enum": ["Int", "Bool", "Str"]}}}, "then": {"required": ["value"]}},
+        {"if": {"properties": {"kind": {"enum": ["Binary", "Unary"]}}}, "then": {"required": ["operator"]}},
+        {"if": {"properties": {"kind": {"const": "Call"}}, "required": ["type"]}, "then": {"required": ["effects"]}}
+      ]
+    }
+  }
+}

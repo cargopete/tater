@@ -96,17 +96,20 @@ impl Parser<'_> {
                 }
                 break;
             }
-            let item = match self.peek() {
-                Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
-                Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
-                Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
-                Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
-                Tok::Kw("test") => Item::Test(self.test()?),
-                _ => return self.err(Want::Item),
-            };
-            items.push(item);
+            items.push(self.item(doc)?);
         }
         Ok(items)
+    }
+
+    fn item(&mut self, doc: Vec<String>) -> PResult<Item> {
+        Ok(match self.peek() {
+            Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
+            Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
+            Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
+            Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
+            Tok::Kw("test") => Item::Test(self.test()?),
+            _ => return self.err(Want::Item),
+        })
     }
 
     fn ty(&mut self) -> PResult<TypeExpr> {
@@ -564,4 +567,44 @@ impl Parser<'_> {
             _ => self.err(Want::Value),
         }
     }
+}
+
+/// Keep complete declarations on either side of a malformed item. Item keywords
+/// cannot occur inside expressions, so they are safe synchronization points.
+pub(crate) fn partial(src: &str) -> (Vec<Item>, Vec<Span>, Vec<Diag>) {
+    let mut toks = vec![];
+    let lexical = crate::lexer::lex_into(src, &mut toks).err();
+    if let Some(d) = &lexical {
+        toks.push(Token { tok: Tok::Eof, span: Span::at(d.span.start) });
+    }
+    let mut p = Parser { src, toks, pos: 0 };
+    let (mut items, mut spans, mut errors) = (vec![], vec![], vec![]);
+    while !matches!(p.peek(), Tok::Eof) {
+        let start = p.pos;
+        let mut doc = vec![];
+        while let Tok::Doc(d) = p.peek() {
+            doc.push(d.clone());
+            p.bump();
+        }
+        match p.item(doc) {
+            Ok(item) => {
+                items.push(item);
+                spans.push(p.toks[start].span.to(p.prev_span()));
+            }
+            Err(d) => {
+                if lexical.is_some() && matches!(p.peek(), Tok::Eof) {
+                    break;
+                }
+                errors.push(d);
+                if p.pos == start {
+                    p.bump();
+                }
+                while !matches!(p.peek(), Tok::Eof | Tok::Doc(_) | Tok::Kw("type" | "fn" | "tool" | "machine" | "rule" | "test")) {
+                    p.bump();
+                }
+            }
+        }
+    }
+    errors.extend(lexical);
+    (items, spans, errors)
 }

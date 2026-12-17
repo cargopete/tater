@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub(crate) const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -109,7 +109,14 @@ struct FnCx<'a> {
     calls: Vec<CallSite>,
 }
 
+#[derive(Default)]
+pub(crate) struct Annotations {
+    pub types: HashMap<Span, Ty>,
+    pub effects: HashMap<Span, Vec<String>>,
+}
+
 pub struct Checker<'a> {
+    annotations: Option<Annotations>,
     src: &'a str,
     pub diags: Vec<Diag>,
     records: HashMap<String, Vec<(String, Ty)>>,
@@ -139,7 +146,17 @@ pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
 
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    let c = run_checker(src, items, None);
+    (c.diags, c.work.get())
+}
+
+pub(crate) fn annotate(src: &str, items: &[Item]) -> Annotations {
+    run_checker(src, items, Some(Annotations::default())).annotations.unwrap()
+}
+
+fn run_checker<'a>(src: &'a str, items: &'a [Item], annotations: Option<Annotations>) -> Checker<'a> {
     let mut c = Checker {
+        annotations,
         src,
         diags: vec![],
         records: HashMap::new(),
@@ -158,9 +175,8 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         work: Cell::new(0),
     };
     c.run(items);
-    let mut d = c.diags;
-    crate::diag::sort_diags(&mut d);
-    (d, c.work.get())
+    crate::diag::sort_diags(&mut c.diags);
+    c
 }
 
 impl<'a> Checker<'a> {
@@ -660,6 +676,17 @@ impl<'a> Checker<'a> {
     }
 
     fn expr(&mut self, e: &Expr, env: &mut Env, cx: &mut FnCx) -> Ty {
+        let ty = self.infer(e, env, cx);
+        if let Some(info) = &mut self.annotations {
+            info.types.insert(e.span, ty.clone());
+            if let Some(site) = cx.calls.last().filter(|site| site.span == e.span) {
+                info.effects.insert(e.span, site.effects.clone());
+            }
+        }
+        ty
+    }
+
+    fn infer(&mut self, e: &Expr, env: &mut Env, cx: &mut FnCx) -> Ty {
         match &e.kind {
             ExprKind::Int(_) => Ty::Int,
             ExprKind::Str(_) => Ty::Text,

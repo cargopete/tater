@@ -1,0 +1,2 @@
+fn emit(x: Int) -> Unit uses {io} { io.print(x) }
+fn main() -> Unit uses {io} { let x = 1; emit(x) }

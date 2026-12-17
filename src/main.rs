@@ -8,6 +8,7 @@ const USAGE: &str = "tato v0.1: an agent-first language
 usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
+  tato ast <file> [--json] [--typed]  export the syntax tree, optionally with checker annotations
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
@@ -104,6 +105,15 @@ fn main() -> ExitCode {
     };
     let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
     let json = has("--json");
+    if *cmd == "ast" {
+        let (tree, errors) = tato::export::ast(&src, has("--typed"));
+        if json {
+            println!("{tree}");
+        } else {
+            println!("{tree:#}");
+        }
+        return ExitCode::from(u8::from(errors));
+    }
     let (items, diags) = tato::check_source(&src);
 
     let report = |diags: &[tato::diag::Diag]| {
