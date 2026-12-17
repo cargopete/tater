@@ -1,6 +1,6 @@
 //! million-tots: a million tots in a field, and each wants to know how far away the nearest potato is.
 
-// The tots runtime and the JIT are on a branch of their own. Until it is merged these features do not exist.
+// Build with both features to run the demo.
 #![allow(unexpected_cfgs)]
 
 #[path = "../common/mod.rs"]
@@ -16,5 +16,5 @@ fn main() {
 
 #[cfg(not(all(feature = "jit", feature = "tots")))]
 fn main() {
-    common::die("this demo needs the tots runtime and the JIT (--features jit,tots). Both are on branch pete/cranelift-tots until that is merged");
+    common::die("this demo needs the tots runtime and the JIT (--features jit,tots)");
 }

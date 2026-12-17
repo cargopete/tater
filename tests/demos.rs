@@ -110,7 +110,7 @@ fn million_tots_agree_with_a_plain_search() {
     if !RUNTIME {
         let (code, _, err) = demo("million-tots", &[], None);
         assert_eq!(code, 2, "{}", err);
-        assert!(err.contains("--features jit,tots") && err.contains("pete/cranelift-tots"), "{}", err);
+        assert!(err.contains("--features jit,tots") && !err.contains("pete/cranelift-tots"), "{}", err);
         return;
     }
     // The second and third fields have no room for the letters.
