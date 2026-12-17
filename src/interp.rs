@@ -180,6 +180,9 @@ impl<'a> Interp<'a> {
     }
 
     fn call_fn(&mut self, f: &'a FnDecl, args: Vec<Value>, call_span: Span) -> R {
+        if let Some((command, remote)) = &f.external {
+            return Ok(crate::mcp_import::call(command, remote, f, &args, self.src));
+        }
         if let Some(r) = self.native.and_then(|n| n.call(&f.name, &args, self.depth, call_span)) {
             return r.map_err(Ctrl::Fail);
         }

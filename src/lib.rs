@@ -11,6 +11,7 @@ pub mod interp;
 pub mod jit;
 pub mod lexer;
 pub mod mcp;
+pub mod mcp_import;
 pub mod parser;
 mod recover;
 mod repair;

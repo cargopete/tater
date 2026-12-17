@@ -251,9 +251,30 @@ impl<'a> Checker<'a> {
                 if f.tool {
                     self.check_tool(f, &params, &ret);
                 }
+                if f.external.is_some() {
+                    let valid_input = f.params.len() == 1 && self.records.contains_key(&f.params[0].ty.name);
+                    let valid_result = f.ret.name == "Result" && f.ret.args.len() == 2 && f.ret.args[1].name == "Text";
+                    let effects = f.declared_effects();
+                    if !valid_input || !valid_result || effects.len() != 1 || !effects[0].starts_with("mcp_") {
+                        self.err(
+                            "E0702",
+                            f.name_span,
+                            "extern tools require one record argument, Result<T, Text>, and one mcp_ effect",
+                            vec![Fix::blunt("remove the invalid external declaration", vec![Edit::delete(f.external_span.unwrap())])],
+                        );
+                    }
+                    if !f.requires.is_empty() || !f.ensures.is_empty() {
+                        self.err(
+                            "E0702",
+                            f.name_span,
+                            "extern tools do not support contracts",
+                            vec![Fix::blunt("remove the invalid external declaration", vec![Edit::delete(f.external_span.unwrap())])],
+                        );
+                    }
+                }
                 if let Some(u) = &f.uses {
                     for (i, (e, s)) in u.effects.iter().enumerate() {
-                        if !EFFECTS.contains(&e.as_str()) {
+                        if !EFFECTS.contains(&e.as_str()) && !e.starts_with("mcp_") {
                             self.err("E0302", *s, format!("unknown effect `{}`; the effects are `io`, `net` and `time`", e), self.unknown_effect(u, i));
                         }
                     }
@@ -313,7 +334,7 @@ impl<'a> Checker<'a> {
         for it in items {
             if let Item::Rule(r) = it {
                 let e = &r.effect.0;
-                if !EFFECTS.contains(&e.as_str()) {
+                if !EFFECTS.contains(&e.as_str()) && !e.starts_with("mcp_") {
                     let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net` and `time`", r.name, e);
                     self.err("E0602", r.effect.1, msg, self.rule_effect(r));
                     continue;

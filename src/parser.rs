@@ -98,7 +98,7 @@ impl Parser<'_> {
             }
             let item = match self.peek() {
                 Tok::Kw("type") => Item::Type(self.type_decl(doc)?),
-                Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
+                Tok::Kw("extern") | Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
                 Tok::Kw("test") => Item::Test(self.test()?),
@@ -178,6 +178,13 @@ impl Parser<'_> {
     }
 
     fn fn_decl(&mut self, doc: Vec<String>) -> PResult<FnDecl> {
+        let external_start = self.toks[self.pos].span;
+        let external = self.is_kw("extern");
+        if external {
+            self.bump();
+            self.expect_kw("tool")?;
+            self.pos -= 1;
+        }
         let tool = self.is_kw("tool");
         self.bump();
         let (name, name_span) = self.ident()?;
@@ -221,11 +228,27 @@ impl Parser<'_> {
                 break;
             }
         }
-        if !self.is_p("{") {
-            return self.err(Want::Body("to start the function body"));
-        }
-        let body = self.block()?;
-        Ok(FnDecl { tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
+        let (external, body) = if external {
+            self.expect_p("=")?;
+            let command = self.string()?;
+            let remote = self.string()?;
+            let span = name_span;
+            let body = Expr {
+                span,
+                kind: ExprKind::Call(
+                    Box::new(Expr { span, kind: ExprKind::Upper("Err".into()) }),
+                    vec![Expr { span, kind: ExprKind::Str("external tool".into()) }],
+                ),
+            };
+            (Some((command, remote)), body)
+        } else {
+            if !self.is_p("{") {
+                return self.err(Want::Body("to start the function body"));
+            }
+            (None, self.block()?)
+        };
+        let external_span = external.as_ref().map(|_| external_start.to(self.prev_span()));
+        Ok(FnDecl { external_span, external, tool, name, name_span, params, ret, uses, requires, ensures, body, doc })
     }
 
     fn ulist(&mut self) -> PResult<Vec<(String, Span)>> {

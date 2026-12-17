@@ -57,6 +57,8 @@ pub struct Uses {
 
 #[derive(Clone, Debug)]
 pub struct FnDecl {
+    pub external: Option<(String, String)>,
+    pub external_span: Option<Span>,
     /// Declared with `tool`: an `fn` that is also exported across the JSON boundary.
     pub tool: bool,
     pub name: String,
