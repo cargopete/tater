@@ -67,7 +67,7 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
             }
             Item::Rule(r) => {
                 docs(&mut out, &r.doc);
-                out.push_str(&format!("rule \"{}\": forbid effect {} in \"{}\"\n\n", r.name, r.effect.0, r.glob));
+                out.push_str(&format!("rule \"{}\": {} in \"{}\"\n\n", r.name, r.text(), r.glob));
             }
             Item::Machine(m) => {
                 docs(&mut out, &m.doc);

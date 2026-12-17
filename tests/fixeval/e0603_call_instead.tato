@@ -1,0 +1,5 @@
+fn audit(s: Text) -> Unit uses {io} { io.print(s) }
+
+rule "log through audit": forbid call io.print instead audit in "ship_*"
+
+fn ship_order() -> Unit uses {io} { io.print("shipped") }

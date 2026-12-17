@@ -22,7 +22,8 @@ states       ::= UIDENT ( "," UIDENT )*
 transition   ::= "on" IDENT ":" UIDENT "->" UIDENT
 never        ::= "never" UIDENT "~>" UIDENT
 
-rule_decl    ::= "rule" STRING ":" "forbid" "effect" IDENT "in" STRING
+rule_decl    ::= "rule" STRING ":" ( "forbid" ( "effect" IDENT | "call" callee ( "instead" callee )? | "type" UIDENT "instead" UIDENT ) | "requires" "call" callee "precedes" callee ) "in" STRING
+callee       ::= IDENT ( "." IDENT )?
 test_decl    ::= "test" STRING block
 
 /* A block is statements and an expression: `{ f(); }` is not a block, `{ f(); () }` is. An expression is read once

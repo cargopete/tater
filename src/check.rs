@@ -2,6 +2,7 @@
 //! machines (E05xx) and rules (E06xx).
 
 mod fixits;
+mod rules;
 
 use crate::ast::*;
 use crate::diag::{Diag, Edit, Fix, Span};
@@ -312,10 +313,14 @@ impl<'a> Checker<'a> {
         let eff = transitive_effects(&graph);
         for it in items {
             if let Item::Rule(r) = it {
-                let e = &r.effect.0;
+                let RuleKind::Effect(effect) = &r.kind else {
+                    self.check_rule(r, &sites);
+                    continue;
+                };
+                let e = &effect.0;
                 if !EFFECTS.contains(&e.as_str()) {
                     let msg = format!("rule \"{}\" names unknown effect `{}`; the effects are `io`, `net` and `time`", r.name, e);
-                    self.err("E0602", r.effect.1, msg, self.rule_effect(r));
+                    self.err("E0602", effect.1, msg, self.rule_effect(r));
                     continue;
                 }
                 for (name, set) in &eff {
@@ -432,7 +437,7 @@ impl<'a> Checker<'a> {
 
     /// The rule that forbids effect `e` in a fn called `name`.
     fn blocking(&self, name: &str, e: &str) -> Option<&'a Rule> {
-        self.rules.iter().find(|r| r.effect.0 == e && glob_match(&r.glob, name)).copied()
+        self.rules.iter().find(|r| matches!(&r.kind, RuleKind::Effect(x) if x.0 == e) && glob_match(&r.glob, name)).copied()
     }
 
     fn check_effects(&mut self, f: &FnDecl, calls: &[CallSite], graph: &Graph) {

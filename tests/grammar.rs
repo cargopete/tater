@@ -101,6 +101,10 @@ fn both_reject_syntax_errors() {
         "machine M { states A initial A on go: A -> A }",
         "machine M { states A, initial A final A }",
         "rule \"r\": forbid io in \"*\"",
+        "rule \"r\": forbid call in \"*\"",
+        "rule \"r\": forbid type Int in \"*\"",
+        "rule \"r\": requires call a in \"*\"",
+        "rule \"r\": forbid call a.b.c in \"*\"",
         "let x = 1",
     ] {
         assert_eq!(accepts(&mut g, bad), (false, false), "(parser, grammar) accept {:?}", bad);
@@ -114,6 +118,9 @@ fn both_reject_syntax_errors() {
         "fn f() -> Int { {g}(1)(2).a.B?? }",
         "fn f() -> Int requires match x { A => true, } { [1, 2,] }",
         "fn f() -> List<List<Int>> uses {} { [] }",
+        "rule \"r\": forbid call net.post instead audit in \"*\"",
+        "rule \"r\": forbid type Int instead Money in \"*\"",
+        "rule \"r\": requires call a precedes b.c in \"*\"",
     ] {
         assert_eq!(accepts(&mut g, good), (true, true), "(parser, grammar) accept {:?}", good);
     }

@@ -103,10 +103,36 @@ pub struct Machine {
     pub doc: Vec<String>,
 }
 
+/// What a rule forbids or demands. Names carry their spans so fixes can point at them.
+#[derive(Clone, Debug)]
+pub enum RuleKind {
+    /// `forbid effect E`
+    Effect((String, Span)),
+    /// `forbid call F [instead G]`: `F` is a fn or a host binding such as `net.post`.
+    Call { callee: (String, Span), instead: Option<(String, Span)> },
+    /// `forbid type T instead U`: in the signatures of the matching fns.
+    Type { ty: (String, Span), instead: (String, Span) },
+    /// `requires call A precedes B`: a call that leads to `B` must come after one that leads to `A`.
+    Order { first: (String, Span), then: (String, Span) },
+}
+
+impl Rule {
+    /// The rule as written, without its name and glob.
+    pub fn text(&self) -> String {
+        match &self.kind {
+            RuleKind::Effect(e) => format!("forbid effect {}", e.0),
+            RuleKind::Call { callee, instead: None } => format!("forbid call {}", callee.0),
+            RuleKind::Call { callee, instead: Some(i) } => format!("forbid call {} instead {}", callee.0, i.0),
+            RuleKind::Type { ty, instead } => format!("forbid type {} instead {}", ty.0, instead.0),
+            RuleKind::Order { first, then } => format!("requires call {} precedes {}", first.0, then.0),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Rule {
     pub name: String,
-    pub effect: (String, Span),
+    pub kind: RuleKind,
     pub glob: String,
     pub span: Span,
     pub doc: Vec<String>,

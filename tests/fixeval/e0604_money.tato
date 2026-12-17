@@ -1,0 +1,5 @@
+type Money = { cents: Int }
+
+rule "totals carry Money": forbid type Int instead Money in "total_*"
+
+fn total_price(m: Money, tip: Int) -> Money { m }
