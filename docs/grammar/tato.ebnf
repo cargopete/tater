@@ -29,7 +29,7 @@ test_decl    ::= "test" STRING block
    here and what follows tells which it was. With `statement* expr` it is read as both, and an engine that keeps every
    reading, as llama.cpp does, has twice as many for each block inside a block. */
 block        ::= "{" rest
-rest         ::= "let" IDENT ( ":" type )? "=" expr ";" rest | expr ( ";" rest | "}" )
+rest         ::= "let" binding ( ":" type )? "=" expr ";" rest | expr ( ";" rest | "}" )
 
 /* Binary operators are left-associative. Loosest to tightest: ||, &&, == !=, < <= > >=, + -, * /.
    `if` and `match` are not operands: parenthesise them. */

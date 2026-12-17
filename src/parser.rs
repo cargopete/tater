@@ -306,7 +306,12 @@ impl Parser<'_> {
         loop {
             if self.is_kw("let") {
                 let ls = self.bump().span;
-                let (name, _) = self.ident()?;
+                let name = if self.is_p("_") {
+                    self.bump();
+                    "_".to_string()
+                } else {
+                    self.ident()?.0
+                };
                 let ty = if self.is_p(":") {
                     self.bump();
                     Some(self.ty()?)
