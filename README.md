@@ -402,3 +402,9 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+Use `tato run <file> --pin` or `tato test <file> --pin` to append regression tests
+for failed `ensures` contracts (E0404). Each test repeats the recorded call, and
+the same call is pinned only once. Arguments that cannot be emitted as valid
+tato literals are reported without adding a test. Pinning uses the interpreter,
+including when `--jit` is supplied. Failed `requires` contracts are not pinned.
