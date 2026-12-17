@@ -329,6 +329,8 @@ impl<'a> Interp<'a> {
             (Mul, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_mul(b).ok_or_else(ov)?),
             (Div, Value::Int(_), Value::Int(0)) => return Err(fail("E0406", span, "division by zero")),
             (Div, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_div(b).ok_or_else(ov)?),
+            (Rem, Value::Int(_), Value::Int(0)) => return Err(fail("E0406", span, "division by zero")),
+            (Rem, Value::Int(a), Value::Int(b)) => Value::Int(a.checked_rem(b).ok_or_else(ov)?),
             (Add, Value::Text(a), Value::Text(b)) => Value::Text(a + &b),
             (Lt, Value::Int(a), Value::Int(b)) => Value::Bool(a < b),
             (Le, Value::Int(a), Value::Int(b)) => Value::Bool(a <= b),
@@ -423,7 +425,65 @@ impl<'a> Interp<'a> {
                 Value::Text(s) => Value::Int(s.chars().count() as i64),
                 _ => return Err(fail("E0406", e.span, "bad text.len")),
             },
+            ("math", _) => return math(e.span, member, &vals),
             _ => return Err(fail("E0406", e.span, format!("unknown host binding {}.{}", ns, member))),
         })
     }
+}
+
+fn gcd(a: i64, b: i64) -> Option<i64> {
+    let (mut a, mut b) = (a.unsigned_abs(), b.unsigned_abs());
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    i64::try_from(a).ok()
+}
+
+fn lcm(a: i64, b: i64) -> Option<i64> {
+    if a == 0 || b == 0 {
+        return Some(0);
+    }
+    (a / gcd(a, b)?).checked_mul(b)?.checked_abs()
+}
+
+fn pow(base: i64, exp: i64) -> Result<i64, &'static str> {
+    let exp = u32::try_from(exp).map_err(|_| "negative exponent")?;
+    base.checked_pow(exp).ok_or("integer overflow")
+}
+
+/// `math.*`. Plain functions fail with E0406 where `+` would; `checked_*` return `Err(text)` instead.
+fn math(span: Span, member: &str, v: &[Value]) -> R {
+    let ints: Vec<i64> = v.iter().map(|x| if let Value::Int(i) = x { *i } else { 0 }).collect();
+    let n = |i: usize| ints[i];
+    if let Some(op) = member.strip_prefix("checked_") {
+        let r: Result<i64, &str> = match op {
+            "add" => n(0).checked_add(n(1)).ok_or("integer overflow"),
+            "sub" => n(0).checked_sub(n(1)).ok_or("integer overflow"),
+            "mul" => n(0).checked_mul(n(1)).ok_or("integer overflow"),
+            "div" if n(1) == 0 => Err("division by zero"),
+            "div" => n(0).checked_div(n(1)).ok_or("integer overflow"),
+            "rem" if n(1) == 0 => Err("division by zero"),
+            "rem" => n(0).checked_rem(n(1)).ok_or("integer overflow"),
+            "pow" => pow(n(0), n(1)),
+            "abs" => n(0).checked_abs().ok_or("integer overflow"),
+            "lcm" => lcm(n(0), n(1)).ok_or("integer overflow"),
+            _ => return Err(fail("E0406", span, format!("unknown host binding math.{}", member))),
+        };
+        return Ok(match r {
+            Ok(i) => Value::Variant("Ok".into(), vec![Value::Int(i)]),
+            Err(m) => Value::Variant("Err".into(), vec![Value::Text(m.into())]),
+        });
+    }
+    let ov = || fail("E0406", span, "integer overflow");
+    Ok(Value::Int(match member {
+        "abs" => n(0).checked_abs().ok_or_else(ov)?,
+        "min" => n(0).min(n(1)),
+        "max" => n(0).max(n(1)),
+        "clamp" if n(1) > n(2) => return Err(fail("E0406", span, "math.clamp: lower bound is above upper bound")),
+        "clamp" => n(0).clamp(n(1), n(2)),
+        "pow" => pow(n(0), n(1)).map_err(|m| fail("E0406", span, m))?,
+        "gcd" => gcd(n(0), n(1)).ok_or_else(ov)?,
+        "lcm" => lcm(n(0), n(1)).ok_or_else(ov)?,
+        _ => return Err(fail("E0406", span, format!("unknown host binding math.{}", member))),
+    }))
 }

@@ -41,13 +41,13 @@ pub const KEYWORDS: &[&str] = &[
 ];
 
 pub const PUNCT: &[&str] = &[
-    "~>", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "<", ">", "!", "=", "(", ")", "{", "}", "[", "]", ",", ":", ";", ".", "?", "|",
-    "_",
+    "~>", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "%", "<", ">", "!", "=", "(", ")", "{", "}", "[", "]", ",", ":", ";", ".", "?",
+    "|", "_",
 ];
 
 /// Characters other languages use as operators. They reach the parser as `Punct`, because only the parser knows the
 /// operands and so can say what to write instead.
-pub const FOREIGN: &[&str] = &["%", "^", "&", "@"];
+pub const FOREIGN: &[&str] = &["^", "&", "@"];
 
 /// The tokens, or the first lexical error.
 pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {

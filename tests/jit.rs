@@ -576,7 +576,7 @@ impl Gen {
             _ => match ty {
                 "Int" if self.rng.chance(12) => format!("-({})", self.expr("Int", env, d)),
                 "Int" => {
-                    let op = self.rng.pick(&["+", "-", "*", "/", "+", "-"]);
+                    let op = self.rng.pick(&["+", "-", "*", "/", "%", "+", "-"]);
                     format!("({} {} {})", self.expr("Int", env, d), op, self.expr("Int", env, d))
                 }
                 "Bool" => match self.rng.below(6) {

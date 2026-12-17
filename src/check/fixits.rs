@@ -537,7 +537,7 @@ impl Checker<'_> {
             ("not", 1) => rewrite("!(#)"),
             ("mod" | "rem", 2) => {
                 let (a, b) = (self.slice(args[0].span), self.slice(args[1].span));
-                v.push(Fix::suggested("spell out the remainder", vec![Edit::replace(e.span, format!("({} - {} / {} * {})", a, a, b, b))]));
+                v.push(Fix::suggested("use `%`", vec![Edit::replace(e.span, format!("({} % {})", a, b))]));
             }
             _ => {}
         }

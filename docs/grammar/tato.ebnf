@@ -31,10 +31,10 @@ test_decl    ::= "test" STRING block
 block        ::= "{" rest
 rest         ::= "let" IDENT ( ":" type )? "=" expr ";" rest | expr ( ";" rest | "}" )
 
-/* Binary operators are left-associative. Loosest to tightest: ||, &&, == !=, < <= > >=, + -, * /.
+/* Binary operators are left-associative. Loosest to tightest: ||, &&, == !=, < <= > >=, + -, * / %.
    `if` and `match` are not operands: parenthesise them. */
 expr         ::= if_expr | match_expr | unary ( binop unary )*
-binop        ::= "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/"
+binop        ::= "||" | "&&" | "==" | "!=" | "<=" | "<" | ">=" | ">" | "+" | "-" | "*" | "/" | "%"
 unary        ::= ( "!" | "-" ) unary | ( record | atom ) suffix*
 suffix       ::= "(" ( expr ( "," expr )* )? ")" | "." ( IDENT | UIDENT ) | "?"
 atom         ::= INT | STRING | "true" | "false" | IDENT | UIDENT | "(" expr? ")" | "[" ( expr ( "," expr )* ","? )? "]" | block
