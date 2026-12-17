@@ -12,6 +12,10 @@ from .toolchains import LANGS, MissingTool, Tools
 SUITES = ("compile", "startup", "spawn", "authoring")
 
 
+# The mock model's recordings: scratch output, never part of the committed results.
+MOCK_HOME = host.ROOT / "out" / "mock-samples"
+
+
 def say(text: str) -> None:
     print(text, file=sys.stderr, flush=True)
 
@@ -33,7 +37,7 @@ def run(args: argparse.Namespace) -> None:
         "compile": lambda: compile_suite.measure(tools, scratch / "compile", args.fast),
         "startup": lambda: startup.measure(tools, scratch / "startup", args.fast),
         "spawn": lambda: spawn.measure(tools, args.fast),
-        "authoring": lambda: authoring.measure(tools, scratch / "authoring", args.fast),
+        "authoring": lambda: authoring.measure(tools, scratch / "authoring", args.fast, MOCK_HOME if args.mock else None),
     }
     for name in SUITES:
         if name in args.only:
@@ -52,7 +56,12 @@ def run(args: argparse.Namespace) -> None:
 
 def record(args: argparse.Namespace) -> None:
     tasks = [t for t in authoring.load_tasks() if not args.task or t.name in args.task]
-    path = authoring.record(args.model, args.command, tasks, args.lang or LANGS, args.jobs, say)
+    if args.mock:
+        path = authoring.record("mock", None, tasks, args.lang or LANGS, args.jobs, say, MOCK_HOME)
+    elif args.model and args.command:
+        path = authoring.record(args.model, args.command, tasks, args.lang or LANGS, args.jobs, say)
+    else:
+        raise SystemExit("record needs --mock, or --model ID -- COMMAND")
     say(f"recorded in {path.relative_to(host.ROOT)}")
 
 
@@ -66,17 +75,19 @@ def main() -> int:
     p.add_argument(
         "--quiet", type=float, metavar="CORES", help="repeat a timed suite until everything else used fewer cores than this meanwhile, and hardly any GPU"
     )
+    p.add_argument("--mock", action="store_true", help="score the `mock` model's recordings (out/mock-samples/) instead of authoring/samples/")
     p.add_argument("--tato", help="tato binary to measure (default: target/release/tato)")
     p.add_argument("--out", type=Path, default=host.ROOT / "out")
     p.add_argument("--name", default="latest", help="file name for the results, without extension")
     p.set_defaults(do=run)
 
     p = commands.add_parser("record", help="ask a model for the programs that have no recording yet")
-    p.add_argument("--model", required=True, help="model id, stored with every sample")
+    p.add_argument("--model", help="model id, stored with every sample")
+    p.add_argument("--mock", action="store_true", help="the `mock` model: reference solutions, no key, written to out/mock-samples/")
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--task", nargs="+")
     p.add_argument("--lang", nargs="+", choices=LANGS)
-    p.add_argument("command", nargs="+", help="after `--`: a command that reads a prompt on stdin and prints the reply")
+    p.add_argument("command", nargs="*", help="after `--`: a command that reads a prompt on stdin and prints the reply")
     p.set_defaults(do=record)
 
     p = commands.add_parser("report", help="render a results file as markdown again")

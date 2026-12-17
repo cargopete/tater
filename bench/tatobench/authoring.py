@@ -269,9 +269,25 @@ def save_samples(path: Path, samples: Iterable[Sample]) -> None:
     path.write_text("".join(json.dumps(asdict(s), ensure_ascii=False) + "\n" for s in ordered))
 
 
-def record(model: str, command: Sequence[str], tasks: list[Task], langs: Sequence[str], workers: int, say: Callable[[str], None]) -> Path:
-    """Ask for every program that has no recording for its current prompt. One attempt each, kept whatever it is."""
-    path = SAMPLES / f"{model}.jsonl"
+def mock_reply(task: Task, lang: str) -> tuple[str, Usage]:
+    """The `mock` model: answers every prompt with the reference solution, so CI can run the whole harness with no key."""
+    return f"```\n{reference(task, lang)}\n```", {"input_tokens": None, "output_tokens": None, "thinking_tokens": None}
+
+
+def record(
+    model: str,
+    command: Sequence[str] | None,
+    tasks: list[Task],
+    langs: Sequence[str],
+    workers: int,
+    say: Callable[[str], None],
+    home: Path | None = None,
+) -> Path:
+    """Ask for every program that has no recording for its current prompt. One attempt each, kept whatever it is.
+
+    With no command the `mock` model answers, from the reference solutions. Its recordings belong in `home`, outside `samples/`.
+    """
+    path = (home or SAMPLES) / f"{model}.jsonl"
     samples = {(s.task, s.lang): s for s in (load_samples(path) if path.exists() else [])}
     wanted = []
     for task in tasks:
@@ -283,7 +299,9 @@ def record(model: str, command: Sequence[str], tasks: list[Task], langs: Sequenc
     say(f"{len(wanted)} to record")
     failed = 0
     with ThreadPoolExecutor(workers) as pool:
-        waiting = {pool.submit(ask, command, prompt): (task, lang, prompt) for task, lang, prompt in wanted}
+        waiting = {
+            (pool.submit(ask, command, prompt) if command else pool.submit(mock_reply, task, lang)): (task, lang, prompt) for task, lang, prompt in wanted
+        }
         for i, done in enumerate(as_completed(waiting), 1):
             task, lang, prompt = waiting[done]
             try:
@@ -360,13 +378,13 @@ def pooled(models: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
-def measure(tools: Tools, out: Path, fast: bool) -> dict[str, object]:
+def measure(tools: Tools, out: Path, fast: bool, samples: Path | None = None) -> dict[str, object]:
     """Score every recording. Fast mode takes every third task, which keeps both tiers in."""
     tasks = load_tasks()[:: 3 if fast else 1]
     broken = check_references(tools, tasks, LANGS, out)
     if broken:
         raise RuntimeError("a reference solution no longer passes, so the scores cannot be trusted:\n" + "\n".join(broken))
-    recorded = sorted(SAMPLES.glob("*.jsonl"))
+    recorded = sorted((samples or SAMPLES).glob("*.jsonl"))
     models = [score(tools, tasks, load_samples(path), out) for path in recorded]
     return {
         "tasks": {tier: sum(t.tier == tier for t in tasks) for tier in TIERS},

@@ -46,6 +46,11 @@ jobs:
           .venv/bin/ruff check .
           .venv/bin/mypy --strict tatobench
           .venv/bin/python -m unittest discover -t . -s tests
+      - name: Check the harness with the mock model
+        working-directory: bench
+        run: |
+          .venv/bin/python -m tatobench record --mock
+          .venv/bin/python -m tatobench run --mock --only authoring --fast --name mock
       - name: Measure the fast subset
         run: ./bench/run.sh --fast
       - name: Show the tables

@@ -65,6 +65,10 @@ so a failure belongs to the program and not to the task.
 .venv/bin/python -m tatobench record --model ID -- COMMAND    # with anything that reads a prompt on stdin
 ```
 
+`record --mock` needs no key: the `mock` model answers with the reference solutions into `out/mock-samples/`,
+and `run --mock --only authoring` scores them. CI uses it to check the harness end to end; it says nothing
+about any model, and `authoring/samples/` never holds it.
+
 Every call uses tokens on the account behind the command. Replies go to `authoring/samples/ID.jsonl` with the
 model id, the date and a digest of the prompt, and they are kept whatever they are. Only missing programs are
 requested, so an interrupted recording continues where it stopped. Change a prompt and the report counts the
