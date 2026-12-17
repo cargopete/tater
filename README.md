@@ -402,3 +402,14 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+`tato test` caches successful, effect-free tests by their tokens and transitive
+function references, including contracts. Type, machine and rule changes invalidate
+results conservatively. Text output marks hits with `(cached)`; JSON test records
+include `cached`. Use `--no-cache` to execute everything. Failures and `--jit` runs
+always execute. Effect handlers are not yet supported by this language version.
+
+Entries live in `tato-test-cache` inside Git's common directory, shared by worktrees,
+or `.tato-test-cache` beside the source outside Git. Changing the executable
+invalidates results. Writes are atomic, and missing, damaged or unwritable entries
+fall back to execution. The cache can be deleted at any time.
