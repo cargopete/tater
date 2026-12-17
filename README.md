@@ -150,6 +150,7 @@ cargo test --all-features                             # the whole suite, with th
 |---|---|
 | `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
+| `tato ast <file> [--json] [--typed]` | Export a [versioned syntax tree](docs/ast.md) with optional types, definitions and call effects |
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
