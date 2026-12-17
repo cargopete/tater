@@ -1,0 +1,17 @@
+type Config = { prefix: Text, quiet: Bool, code: Int }
+
+fn main(args: List<Text>) -> Int uses {io} {
+  let defaults = Config { prefix: "", quiet: false, code: 0 };
+  match cli.parse(args, defaults) {
+    Err(message) => { io.error(message); 2 },
+    Ok(config) => {
+      io.each_line(line, if config.quiet { () } else { io.print(config.prefix + line) });
+      config.code
+    }
+  }
+}
+
+test "typed flags" {
+  let defaults = Config { prefix: "", quiet: false, code: 0 };
+  assert(cli.parse(["--quiet", "--code=7"], defaults) == Ok(Config { prefix: "", quiet: true, code: 7 }))
+}

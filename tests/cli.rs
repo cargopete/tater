@@ -184,3 +184,49 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn application_flags_and_exit_status() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tato"))
+        .current_dir(root())
+        .args(["run", "examples/cli/main.tato", "--", "--prefix=--jit", "--code", "7"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"one\r\n\ntwo").unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(7));
+    assert_eq!(output.stdout, b"--jitone\n--jit\n--jittwo\n");
+    for flag in ["--jit", "--unknown", "--code", "--code=no", "--quiet=no", "positional"] {
+        let (code, out, err) = tato(&["run", "examples/cli/main.tato", "--", flag]);
+        assert_eq!((code, out.as_str()), (2, ""), "{flag}: {err}");
+        assert!(!err.is_empty());
+    }
+    let (code, out, err) = tato(&["run", "examples/cli/main.tato", "--", "--code=256"]);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert!(err.contains("0 to 255"));
+}
+
+#[test]
+fn stdio_service_replies_before_eof() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tato"))
+        .current_dir(root())
+        .args(["run", "examples/stdio/main.tato"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut replies = BufReader::new(child.stdout.take().unwrap()).lines();
+    for request in ["one", "two"] {
+        writeln!(child.stdin.as_mut().unwrap(), "{request}").unwrap();
+        assert_eq!(replies.next().unwrap().unwrap(), format!("pong {request}"));
+    }
+    drop(child.stdin.take());
+    assert!(replies.next().is_none());
+    assert!(child.wait().unwrap().success());
+}

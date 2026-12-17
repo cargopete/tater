@@ -11,8 +11,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
-pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+pub const HOST_NS: &[&str] = &["io", "cli", "net", "time", "list", "text"];
+const HOST: &[&str] =
+    &["io.print", "io.error", "io.each_line", "cli.parse", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -1040,7 +1041,30 @@ impl<'a> Checker<'a> {
         let full = format!("{}.{}", ns, member);
         let u = || Box::new(Ty::Unknown);
         let (want, ret, effect): (Vec<Ty>, Ty, Option<&str>) = match full.as_str() {
-            "io.print" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
+            "io.each_line" => {
+                let [Expr { kind: ExprKind::Var(name), .. }, body] = args else {
+                    self.err("E0202", e.span, "expected io.each_line(name, body)", vec![hole(e.span)]);
+                    return Ty::Unknown;
+                };
+                cx.calls.push(CallSite { callee: full, user: false, effects: vec!["io".into()], span: e.span });
+                env.push((name.clone(), Ty::Text));
+                let ty = self.expr(body, env, cx);
+                self.expect(&ty, &Ty::Unit, body, "line handler", cx);
+                env.pop();
+                return Ty::Unit;
+            }
+            "cli.parse" => {
+                let want = [Ty::List(Box::new(Ty::Text)), Ty::Unknown];
+                let ts = self.args(e, callee, &full, args, &want, &[], env, cx);
+                let Some(t) = ts.get(1) else { return Ty::Unknown };
+                let valid = matches!(t, Ty::Named(n) if self.records.get(n).is_some_and(|fs|
+                    fs.iter().all(|(_, t)| matches!(t, Ty::Int | Ty::Text | Ty::Bool))));
+                if !valid && !matches!(t, Ty::Unknown | Ty::Never) {
+                    self.err("E0201", args[1].span, "cli.parse needs a defaults record with Int, Text or Bool fields", vec![hole(args[1].span)]);
+                }
+                return Ty::Result(Box::new(t.clone()), Box::new(Ty::Text));
+            }
+            "io.print" | "io.error" => (vec![Ty::Unknown], Ty::Unit, Some("io")),
             "net.post" => (vec![Ty::Text, Ty::Unknown], Ty::Result(Box::new(Ty::Unit), Box::new(Ty::Text)), Some("net")),
             "time.now" => (vec![], Ty::Int, Some("time")),
             "list.len" => (vec![Ty::List(u())], Ty::Int, None),

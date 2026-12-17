@@ -390,3 +390,11 @@ fn glob_matching() {
     assert!(!glob_match("a?c", "abbc"));
     assert!(!glob_match("price_*", "checkout"));
 }
+
+#[test]
+fn line_handlers_and_flag_defaults_are_checked() {
+    assert_eq!(codes("fn f() -> Unit { io.each_line(line, ()) }"), ["E0301"]);
+    assert_eq!(codes("fn f() -> Unit uses {io} { io.each_line(line, line) }"), ["E0201"]);
+    assert_eq!(codes("fn f() -> Unit uses {io} { io.each_line(line, ()); io.print(line) }"), ["E0202"]);
+    assert_eq!(codes("type Bad = { xs: List<Int> } fn f() -> Unit { cli.parse([], Bad { xs: [1] }); () }"), ["E0201"]);
+}

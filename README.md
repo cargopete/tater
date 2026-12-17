@@ -148,9 +148,9 @@ cargo test --all-features                             # the whole suite, with th
 
 | Command | Does |
 |---|---|
-| `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
+| `tato new <name> [--cli]` | Start a project: a small tot that runs, with tests and two things to break |
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
-| `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
+| `tato run <file> [--jit] [-- args...]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
@@ -167,6 +167,32 @@ Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `
 `Int`, `Bool` and payload-free enums, and interprets the rest; output and diagnostics are the same
 either way. [docs/jit-and-tots.md](docs/jit-and-tots.md) says what it covers, what it costs and what
 is missing, and the same for the runtime for tots that is being built next to it.
+
+## Command-line programs and services
+
+```sh
+tato new filter --cli
+printf 'one\ntwo\n' | tato run filter/main.tato -- --prefix '> ' --code 7
+printf 'first\nsecond\n' | tato run examples/stdio/main.tato
+```
+
+With `fn main(args: List<Text>) -> Int`, everything after `--` becomes a list of
+arguments (empty by default). The return value sets the process status without
+printing it. Values outside 0–255 fail with a diagnostic. Parameterless `main()`
+keeps its usual behavior, printing non-Unit results with `=>`.
+
+The [CLI template](examples/cli/main.tato) passes a configuration record to
+`cli.parse(args, defaults)`. Field names give the exact flag names. Text and Int
+accept `--name value` or `--name=value` (use the latter for text starting with
+`--`). Bool accepts `--name`, `--name=true` or `--name=false`. The last value
+wins. Unknown flags, positional arguments and missing or invalid values return
+`Err(message)`. The template reports these on stderr and exits 2.
+
+In `tato run`, `io.each_line(line, body)` binds `line` to each UTF-8 input line
+without its LF or CRLF and evaluates a Unit expression until EOF. It requires
+`uses {io}`, plus any effects of the body. The [stdio service](examples/stdio/main.tato)
+flushes each reply through `io.print` before waiting for another request.
+Tests and tool calls cannot consume the runner's stdin.
 
 ## Language tour
 
@@ -240,7 +266,9 @@ with a `safe` fix that edits the signature (downgraded to `suggested` when a `fo
 | `is_err(r)`, `is_ok(r)` | `Result<_, _> -> Bool` | |
 | `Ok(x)`, `Err(e)`, `Some(x)`, `None` | constructors | |
 | `todo()` | never returns (runtime E0406) | |
-| `io.print(v)` | any value `-> Unit` | `io` |
+| `io.print(v)`, `io.error(v)` | any value `-> Unit` (stdout, stderr) | `io` |
+| `io.each_line(name, body)` | binds a Text for each line, returns Unit | `io` |
+| `cli.parse(args, defaults)` | `(List<Text>, Config) -> Result<Config, Text>` for a record of scalar flags | |
 | `net.post(url, body)` | `(Text, any) -> Result<Unit, Text>`; **stub**: prints what it would post | `net` |
 | `time.now()` | `-> Int` (Unix seconds) | `time` |
 | `list.len(l)` | `List<T> -> Int` | |

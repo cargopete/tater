@@ -7,9 +7,9 @@ const USAGE: &str = "tato v0.1: an agent-first language
 
 usage:
   tato --version                 print the version
-  tato new <name>                start a project: a small tot that runs, with tests
+  tato new <name> [--cli]        start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
-  tato run <file> [--jit]        check, then run `main` with contracts enabled
+  tato run <file> [--jit] [-- args...]  check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
@@ -31,6 +31,12 @@ fn main() -> ExitCode {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
+    let (args, program_args) = if args.first().is_some_and(|s| s == "run") {
+        let split = args.iter().position(|a| a == "--").unwrap_or(args.len());
+        (&args[..split], args.get(split + 1..).unwrap_or_default())
+    } else {
+        (args.as_slice(), &[][..])
+    };
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
     let has = |f: &str| flags.contains(&f);
@@ -43,9 +49,13 @@ fn main() -> ExitCode {
             eprintln!("`tato new` takes one name\n\n{}", USAGE);
             return ExitCode::from(2);
         }
-        return match scaffold::create(std::path::Path::new(arg)) {
+        return match scaffold::create(std::path::Path::new(arg), has("--cli")) {
             Ok(()) => {
                 let dir = arg.trim_end_matches('/');
+                if has("--cli") {
+                    println!("created {dir}\n\n  cd {dir}\n  tato run main.tato -- --prefix '> ' < README.md\n  tato test main.tato");
+                    return ExitCode::SUCCESS;
+                }
                 println!(
                     "created {}\n\n  cd {}\n  tato run main.tato\n  tato test main.tato\n\nThen try the two things README.md asks you to break.",
                     dir, dir
@@ -236,7 +246,15 @@ fn main() -> ExitCode {
             let mut it = tato::interp::Interp::new(&src, &items);
             it.echo = true;
             it.native = native.as_deref();
-            match it.run_main() {
+            let application = items.iter().any(|i| matches!(i, tato::ast::Item::Fn(f) if f.name == "main" && !f.params.is_empty()));
+            match it.run_main_with_args(program_args) {
+                Ok(tato::interp::Value::Int(code)) if application => match u8::try_from(code) {
+                    Ok(code) => ExitCode::from(code),
+                    Err(_) => {
+                        eprintln!("main must return an exit code from 0 to 255");
+                        ExitCode::FAILURE
+                    }
+                },
                 Ok(v) => {
                     if v != tato::interp::Value::Unit {
                         println!("=> {}", v.debug());

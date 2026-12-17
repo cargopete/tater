@@ -167,3 +167,15 @@ fn repo_readme_quickstart_tells_the_truth() {
     assert!(quickstart.contains(&transcript), "the README should show:\n{transcript}");
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cli_project_runs_and_tests() {
+    let dir = workdir("cli");
+    assert_eq!(tato(&dir, &["new", "--cli", "filter"]).0, 0);
+    let project = dir.join("filter");
+    assert_eq!(tato(&project, &["run", "main.tato", "--", "--code=9"]), (9, String::new(), String::new()));
+    let (code, out, err) = tato(&project, &["test", "main.tato"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("1 passed"));
+    fs::remove_dir_all(dir).unwrap();
+}

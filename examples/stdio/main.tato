@@ -1,0 +1,7 @@
+fn reply(request: Text) -> Unit uses {io} {
+  io.print("pong " + request)
+}
+
+fn main() -> Unit uses {io} {
+  io.each_line(request, reply(request))
+}
