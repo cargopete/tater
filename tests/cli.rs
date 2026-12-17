@@ -184,3 +184,16 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn prove_without_solver_counts_every_contract() {
+    for (file, expected) in [("examples/raft/raft.tato", 68), ("examples/nuthatch/indexer.tato", 28)] {
+        let output = Command::new(env!("CARGO_BIN_EXE_tato")).args(["prove", file, "--json"]).env("PATH", "").current_dir(root()).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let text = String::from_utf8(output.stdout).unwrap();
+        let rows: Vec<serde_json::Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(rows.len(), expected + 1);
+        assert!(rows[..expected].iter().all(|row| row["status"] == "run-time"));
+        assert_eq!(rows[expected]["summary"]["run-time"], expected);
+    }
+}

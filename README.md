@@ -150,6 +150,7 @@ cargo test --all-features                             # the whole suite, with th
 |---|---|
 | `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
 | `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
+| `tato prove <file> [--json]` | Classify every contract as proven, refuted or run-time using an optional `z3` executable |
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
@@ -360,7 +361,7 @@ llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -st -n 1000 -p 
 ## Non-goals for v0.1
 
 No user generics, traits, closures or higher-order functions; no mutation or loops; no
-modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
+modules or imports; no JS/WASM backend; no formatter,
 LSP or concurrency; no FFI beyond the host bindings.
 
 ## Benchmarks
@@ -402,3 +403,27 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+### Static contracts
+
+`tato prove file.tato` checks contracts without running functions. Install `z3` on
+`PATH` to enable SMT proofs; without it every contract remains a run-time check.
+JSON output is NDJSON, one record per contract followed by counts. Each record
+includes the function, contract kind and index, outcome, reason and elapsed milliseconds.
+Refutations include inputs when available; impossible preconditions are errors.
+Exit status is 1 for refutations and 0 otherwise, including run-time fallbacks.
+Unsupported expressions and solver failures remain run-time checks. Integer
+reasoning respects signed 64-bit bounds and checked arithmetic.
+
+The first slice handles `Int`, `Bool`, record parameters and fields, local
+bindings, scalar conditionals, addition, subtraction and multiplication.
+Calls (including recursion), division and other unsupported constructs fall back
+to run time. A precondition is checked over arbitrary inputs reaching it, so a
+refuted precondition means callers must still enforce it; it does not by itself
+mean the function body is wrong. Later contracts assume earlier checks passed.
+
+Initial debug-build measurement with local Z3: `examples/raft/raft.tato` has
+2 proven, 3 refuted and 63 run-time contracts (68 total, 14.91 ms per contract).
+`examples/nuthatch/indexer.tato` has 0 proven, 2 refuted and 26 run-time contracts
+(28 total, 4.64 ms per contract). Timings include solver process startup and vary
+by machine; repeat with `tato prove <file> --json` and average `elapsed_ms`.

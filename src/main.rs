@@ -9,6 +9,7 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
+  tato prove <file> [--json]     prove contracts with z3, or report run-time checks
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
@@ -172,7 +173,7 @@ fn main() -> ExitCode {
             }
             exit
         }
-        "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
+        "prove" | "view" | "run" | "test" | "jit" | "schema" | "call" | "mcp" if !diags.is_empty() => {
             // An MCP client reads stdout as protocol, `--json` or not.
             if mcp {
                 for d in &diags {
@@ -182,6 +183,32 @@ fn main() -> ExitCode {
                 report(&diags);
             }
             ExitCode::from(1)
+        }
+        "prove" => {
+            let results = tato::prove::prove(items.as_ref().unwrap());
+            for r in &results {
+                if json {
+                    println!("{}", serde_json::to_string(r).unwrap());
+                } else {
+                    println!("{} {} {}[{}]: {} ({} ms)", r.status, r.function, r.kind, r.index, r.reason, r.elapsed_ms);
+                    if let Some(inputs) = &r.counterexample {
+                        println!("  inputs: {}", inputs);
+                    }
+                }
+            }
+            let proven = results.iter().filter(|r| r.status == "proven").count();
+            let refuted = results.iter().filter(|r| r.status == "refuted").count();
+            let runtime = results.len() - proven - refuted;
+            if json {
+                println!("{}", serde_json::json!({"summary": {"proven": proven, "refuted": refuted, "run-time": runtime}}));
+            } else {
+                println!("{} proven; {} refuted; {} run-time", proven, refuted, runtime);
+            }
+            if refuted == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
         }
         "mcp" => match tato::mcp::serve(&file, &src, &items.unwrap(), std::io::stdin().lock(), std::io::stdout().lock(), std::io::stderr()) {
             Ok(()) => ExitCode::SUCCESS,
