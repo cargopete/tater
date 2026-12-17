@@ -1,3 +1,4 @@
+mod mutate_cli;
 mod scaffold;
 
 use std::process::ExitCode;
@@ -9,6 +10,8 @@ usage:
   tato --version                 print the version
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
+  tato mutate <file> [--fn <glob>] [--timeout-ms <milliseconds>]
+                                 report mutations that checks and tests miss
   tato run <file> [--jit]        check, then run `main` with contracts enabled
   tato test <file> [--json] [--jit]
                                  check, then run every `test` block
@@ -27,6 +30,15 @@ exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--mutation-worker") {
+        return mutate_cli::worker();
+    }
+    if args.first().map(String::as_str) == Some("mutate") {
+        return mutate_cli::run(&args[1..]).unwrap_or_else(|e| {
+            eprintln!("mutate: {e}");
+            ExitCode::from(2)
+        });
+    }
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
