@@ -14,6 +14,8 @@ usage:
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
+  tato show <file> [--format svg|mermaid] [--out <path>]
+                                 diagram: tools, effects, what is proven and what is checked at runtime
   tato explain <code>            long-form explanation of a diagnostic code
   tato fix <file>                apply every `safe` fix in place, until none is left
       [--suggested]              also the best `suggested` fix of each diagnostic: guesses and `todo()` holes, so review them
@@ -30,6 +32,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("show") {
+        return show(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -289,6 +294,74 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+// Parsed apart from the other commands: its flags take values.
+fn show(args: &[String]) -> ExitCode {
+    let usage = |why: &str| {
+        eprintln!("{}\nusage: tato show <file> [--format svg|mermaid] [--out <path>]", why);
+        ExitCode::from(2)
+    };
+    let (mut input, mut out, mut format) = (None, None, tato::show::Format::Svg);
+    let mut args = args.iter();
+    while let Some(a) = args.next() {
+        let (flag, inline) = match a.split_once('=') {
+            Some((f, v)) if f.starts_with("--") => (f, Some(v)),
+            _ => (a.as_str(), None),
+        };
+        if !flag.starts_with("--") {
+            if input.replace(flag).is_some() {
+                return usage("`tato show` takes one file");
+            }
+            continue;
+        }
+        if !matches!(flag, "--format" | "--out") {
+            return usage(&format!("unknown flag `{}`", flag));
+        }
+        let Some(value) = inline.or_else(|| args.next().map(String::as_str).filter(|v| !v.starts_with("--"))) else {
+            return usage(&format!("`{}` needs a value", flag));
+        };
+        match (flag, value) {
+            ("--out", _) => out = Some(value),
+            (_, "svg") => format = tato::show::Format::Svg,
+            (_, "mermaid") => format = tato::show::Format::Mermaid,
+            _ => return usage(&format!("unknown format `{}`; formats are svg, mermaid", value)),
+        }
+    }
+    let Some(input) = input else { return usage("`tato show` needs a file") };
+    let path = std::path::Path::new(input);
+    let src = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("cannot read {}: {}", input, e);
+            return ExitCode::from(2);
+        }
+    };
+    let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| input.to_string());
+    let (items, diags) = tato::check_source(&src);
+    let Some(items) = items.filter(|_| diags.is_empty()) else {
+        for d in &diags {
+            eprintln!("{}", render_human(d, &file, &src));
+        }
+        eprintln!("{} error(s) in {}", diags.len(), file);
+        return ExitCode::from(1);
+    };
+    let diagram = tato::show::render(&file, &src, &items, format);
+    let Some(out) = out else {
+        print!("{}", diagram);
+        return ExitCode::SUCCESS;
+    };
+    if let (Ok(a), Ok(b)) = (path.canonicalize(), std::path::Path::new(out).canonicalize()) {
+        if a == b {
+            eprintln!("refusing to write the diagram over its source file {}", input);
+            return ExitCode::from(2);
+        }
+    }
+    if let Err(e) = std::fs::write(out, diagram) {
+        eprintln!("cannot write {}: {}", out, e);
+        return ExitCode::from(2);
+    }
+    ExitCode::SUCCESS
 }
 
 /// Without native code the program still runs, on the interpreter, so this only warns.

@@ -57,6 +57,7 @@ path = "src/lib.rs"
 libc = "0.2"
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
 jsonschema = { version = "0.66", default-features = false }
+roxmltree = "0.21"
 
 [[bench]]
 name = "jit"

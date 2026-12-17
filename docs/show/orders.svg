@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="784" height="838" viewBox="0 0 784 838" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" role="img">
+  <title>tato show orders.tato</title>
+  <rect width="100%" height="100%" fill="#0d1017"/>
+    <text x="32.0" y="52.0" font-size="20" fill="#edf0f5" font-weight="600" xml:space="preserve">orders.tato</text>
+    <text x="32.0" y="78.0" font-size="12" fill="#a3adbd" xml:space="preserve">tato show: what it exposes, what it can touch, what is checked</text>
+  <g data-edge="add_note:net">
+    <path d="M432.0,529.0 C497.0,529.0 497.0,225.0 553.0,225.0" fill="none" stroke="#ff7b72" stroke-width="2"/>
+    <path d="M562.0,225.0 l-10,-5.5 v11 z" fill="#ff7b72"/>
+  </g>
+  <g id="fn-lookup_order">
+    <rect x="32.0" y="106.0" width="400.0" height="158.0" rx="10" fill="#171c26" stroke="#f2b84b"/>
+    <text x="50.0" y="135.0" font-size="11" fill="#f2b84b" font-weight="600" letter-spacing="1" xml:space="preserve">TOOL</text>
+    <text x="98.0" y="136.0" font-size="16" fill="#edf0f5" font-weight="600" xml:space="preserve">lookup_order</text>
+    <rect x="364.2" y="118.0" width="49.8" height="24.0" rx="10" fill="#0d1017" stroke="#a3adbd"/>
+    <text x="374.2" y="134.5" font-size="12" fill="#a3adbd" xml:space="preserve">pure</text>
+    <text x="50.0" y="167.0" font-size="14" fill="#a3adbd" xml:space="preserve">id: Int</text>
+    <text x="50.0" y="189.0" font-size="14" fill="#a3adbd" xml:space="preserve">-&gt; Result&lt;Order, Text&gt;</text>
+    <line x1="50.0" x2="414.0" y1="205.0" y2="205.0" stroke="#343d4e"/>
+    <text x="50.0" y="225.0" font-size="11" fill="#79b8ff" font-weight="600" letter-spacing="1" xml:space="preserve">CHECKED AT RUNTIME</text>
+    <text x="50.0" y="250.0" font-size="14" fill="#edf0f5" xml:space="preserve">requires id &gt; 0</text>
+  </g>
+  <g id="fn-quote_refund">
+    <rect x="32.0" y="284.0" width="400.0" height="202.0" rx="10" fill="#171c26" stroke="#f2b84b"/>
+    <text x="50.0" y="313.0" font-size="11" fill="#f2b84b" font-weight="600" letter-spacing="1" xml:space="preserve">TOOL</text>
+    <text x="98.0" y="314.0" font-size="16" fill="#edf0f5" font-weight="600" xml:space="preserve">quote_refund</text>
+    <rect x="364.2" y="296.0" width="49.8" height="24.0" rx="10" fill="#0d1017" stroke="#a3adbd"/>
+    <text x="374.2" y="312.5" font-size="12" fill="#a3adbd" xml:space="preserve">pure</text>
+    <text x="50.0" y="345.0" font-size="14" fill="#a3adbd" xml:space="preserve">order: Order</text>
+    <text x="50.0" y="367.0" font-size="14" fill="#a3adbd" xml:space="preserve">lines: List&lt;Line&gt;</text>
+    <text x="50.0" y="389.0" font-size="14" fill="#a3adbd" xml:space="preserve">unit_cents: Int</text>
+    <text x="50.0" y="411.0" font-size="14" fill="#a3adbd" xml:space="preserve">-&gt; Result&lt;Refund, Refusal&gt;</text>
+    <line x1="50.0" x2="414.0" y1="427.0" y2="427.0" stroke="#343d4e"/>
+    <text x="50.0" y="447.0" font-size="11" fill="#79b8ff" font-weight="600" letter-spacing="1" xml:space="preserve">CHECKED AT RUNTIME</text>
+    <text x="50.0" y="472.0" font-size="14" fill="#edf0f5" xml:space="preserve">requires unit_cents &gt;= 0</text>
+  </g>
+  <g id="fn-add_note">
+    <rect x="32.0" y="506.0" width="400.0" height="180.0" rx="10" fill="#171c26" stroke="#f2b84b"/>
+    <text x="50.0" y="535.0" font-size="11" fill="#f2b84b" font-weight="600" letter-spacing="1" xml:space="preserve">TOOL</text>
+    <text x="98.0" y="536.0" font-size="16" fill="#edf0f5" font-weight="600" xml:space="preserve">add_note</text>
+    <rect x="319.6" y="518.0" width="94.4" height="24.0" rx="10" fill="#0d1017" stroke="#ff7b72"/>
+    <text x="329.6" y="534.5" font-size="12" fill="#ff7b72" xml:space="preserve">uses {net}</text>
+    <text x="50.0" y="567.0" font-size="14" fill="#a3adbd" xml:space="preserve">order_id: Int</text>
+    <text x="50.0" y="589.0" font-size="14" fill="#a3adbd" xml:space="preserve">note: Text</text>
+    <text x="50.0" y="611.0" font-size="14" fill="#a3adbd" xml:space="preserve">-&gt; Result&lt;Unit, Text&gt;</text>
+    <line x1="50.0" x2="414.0" y1="627.0" y2="627.0" stroke="#343d4e"/>
+    <text x="50.0" y="647.0" font-size="11" fill="#79b8ff" font-weight="600" letter-spacing="1" xml:space="preserve">CHECKED AT RUNTIME</text>
+    <text x="50.0" y="672.0" font-size="14" fill="#edf0f5" xml:space="preserve">requires text.len(note) &gt; 0</text>
+  </g>
+  <g id="effect-io">
+    <rect x="562.0" y="106.0" width="190.0" height="66.0" rx="10" fill="#171c26" stroke="#343d4e" stroke-dasharray="5 4"/>
+    <text x="580.0" y="135.0" font-size="17" fill="#a3adbd" font-weight="600" xml:space="preserve">io</text>
+    <text x="580.0" y="156.0" font-size="12" fill="#a3adbd" xml:space="preserve">not reachable</text>
+  </g>
+  <g id="effect-net">
+    <rect x="562.0" y="192.0" width="190.0" height="66.0" rx="10" fill="#171c26" stroke="#ff7b72"/>
+    <text x="580.0" y="221.0" font-size="17" fill="#ff7b72" font-weight="600" xml:space="preserve">net</text>
+    <text x="580.0" y="242.0" font-size="12" fill="#a3adbd" xml:space="preserve">1 function</text>
+  </g>
+  <g id="effect-time">
+    <rect x="562.0" y="278.0" width="190.0" height="66.0" rx="10" fill="#171c26" stroke="#343d4e" stroke-dasharray="5 4"/>
+    <text x="580.0" y="307.0" font-size="17" fill="#a3adbd" font-weight="600" xml:space="preserve">time</text>
+    <text x="580.0" y="328.0" font-size="12" fill="#a3adbd" xml:space="preserve">not reachable</text>
+  </g>
+  <g id="proven">
+    <rect x="32.0" y="706.0" width="720.0" height="76.0" rx="10" fill="#171c26" stroke="#4ade80"/>
+    <text x="50.0" y="734.0" font-size="11" fill="#4ade80" font-weight="600" letter-spacing="1" xml:space="preserve">PROVEN AT CHECK TIME</text>
+    <text x="50.0" y="764.0" font-size="14" fill="#edf0f5" xml:space="preserve">machine Shipment: never Returned ~&gt; Shipped</text>
+  </g>
+    <text x="32.0" y="808.0" font-size="12" fill="#a3adbd" xml:space="preserve">+ 1 pure helper function without contracts, not drawn</text>
+</svg>
