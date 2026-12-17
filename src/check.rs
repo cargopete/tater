@@ -114,6 +114,8 @@ pub struct Checker<'a> {
     pub diags: Vec<Diag>,
     records: HashMap<String, Vec<(String, Ty)>>,
     sums: HashMap<String, Vec<(String, Vec<Ty>)>>,
+    /// Opaque types: the base type, and whether the constructor has a `where` to check.
+    opaques: HashMap<String, (Ty, bool)>,
     /// The type of each variant, and what the variant takes.
     variant_of: HashMap<String, (String, Vec<Ty>)>,
     machines: HashMap<String, &'a Machine>,
@@ -144,6 +146,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         diags: vec![],
         records: HashMap::new(),
         sums: HashMap::new(),
+        opaques: HashMap::new(),
         variant_of: HashMap::new(),
         machines: HashMap::new(),
         fns: HashMap::new(),
@@ -205,6 +208,10 @@ impl<'a> Checker<'a> {
                             v.push((f.name.clone(), ty));
                         }
                         self.records.entry(t.name.clone()).or_insert(v);
+                    }
+                    TypeBody::Opaque(o) => {
+                        let base = self.resolve(&o.base, &type_names);
+                        self.opaques.entry(t.name.clone()).or_insert((base, o.check.is_some()));
                     }
                     TypeBody::Sum(vs) => {
                         let mut v = vec![];
@@ -293,6 +300,9 @@ impl<'a> Checker<'a> {
                     let declared: BTreeSet<String> = f.declared_effects().into_iter().collect();
                     graph.insert(f.name.clone(), (callees, host, declared));
                     sites.insert(&f.name, calls);
+                }
+                Item::Type(TypeDecl { name, body: TypeBody::Opaque(Opaque { check: Some(c), .. }), .. }) => {
+                    self.check_where(name, c);
                 }
                 Item::Test(t) => {
                     if !test_names.insert(t.name.clone()) {
@@ -430,6 +440,25 @@ impl<'a> Checker<'a> {
         cx.calls
     }
 
+    /// The `where` of an opaque type: a pure `Bool` over `self`, like a contract.
+    fn check_where(&mut self, name: &str, c: &Expr) {
+        let Some((base, _)) = self.opaques.get(name).cloned() else { return };
+        let item = c.span;
+        let mut cx = FnCx { decl: None, item, ret: None, in_test: false, in_contract: true, calls: vec![] };
+        let mut env: Env = vec![("self".into(), base)];
+        let t = self.expr(c, &mut env, &mut cx);
+        if !compat(&t, &Ty::Bool) {
+            let msg = format!("`where` clause of `{}` must have type `Bool`, found `{}`", name, t);
+            self.err("E0401", c.span, msg, vec![self.drop_clause("where", c)]);
+        }
+        for call in &cx.calls {
+            if let Some(e) = call.effects.first() {
+                let msg = format!("`where` clause calls `{}`, which uses `{}`; contracts must be effect-free", call.callee, e);
+                self.err("E0402", call.span, msg, vec![self.drop_clause("where", c)]);
+            }
+        }
+    }
+
     /// The rule that forbids effect `e` in a fn called `name`.
     fn blocking(&self, name: &str, e: &str) -> Option<&'a Rule> {
         self.rules.iter().find(|r| r.effect.0 == e && glob_match(&r.glob, name)).copied()
@@ -528,6 +557,7 @@ impl<'a> Checker<'a> {
                 let inner: Vec<&TypeExpr> = match &d.body {
                     TypeBody::Record(fs) => fs.iter().map(|f| &f.ty).collect(),
                     TypeBody::Sum(vs) => vs.iter().flat_map(|v| v.fields.iter()).collect(),
+                    TypeBody::Opaque(o) => vec![&o.base],
                 };
                 for e in inner {
                     if let Some(fix) = self.encodable_fix(e, seen) {
@@ -730,6 +760,7 @@ impl<'a> Checker<'a> {
                 }
                 let bt = self.expr(base, env, cx);
                 match &bt {
+                    Ty::Named(r) if name == "value" && self.opaques.contains_key(r) => self.opaques[r].0.clone(),
                     Ty::Named(r) if self.records.contains_key(r) => match self.records[r].iter().find(|(k, _)| k == name) {
                         Some((_, t)) => t.clone(),
                         None => {
@@ -973,6 +1004,16 @@ impl<'a> Checker<'a> {
                 "Err" => {
                     let t = self.args(e, callee, n, args, &[Ty::Unknown], &[], env, cx);
                     Ty::Result(Box::new(Ty::Unknown), Box::new(t.into_iter().next().unwrap_or(Ty::Unknown)))
+                }
+                _ if self.opaques.contains_key(n) => {
+                    let (base, checked) = self.opaques[n].clone();
+                    self.args(e, callee, n, args, &[base], &[], env, cx);
+                    let t = Ty::Named(n.clone());
+                    if checked {
+                        Ty::Result(Box::new(t), Box::new(Ty::Text))
+                    } else {
+                        t
+                    }
                 }
                 _ => self.variant_call(e, callee, n, args, env, cx),
             },

@@ -12,6 +12,8 @@ pub enum Value {
     Unit,
     Record(String, Vec<(String, Value)>),
     Variant(String, Vec<Value>),
+    /// An `opaque type` value: only `T(x)` builds one.
+    Opaque(String, Box<Value>),
     List(Vec<Value>),
 }
 
@@ -26,6 +28,7 @@ impl std::fmt::Display for Value {
                 let parts: Vec<String> = fs.iter().map(|(k, v)| format!("{}: {}", k, v.debug())).collect();
                 write!(f, "{} {{ {} }}", n, parts.join(", "))
             }
+            Value::Opaque(n, x) => write!(f, "{}({})", n, x.debug()),
             Value::Variant(n, args) => {
                 if args.is_empty() {
                     write!(f, "{}", n)
@@ -78,6 +81,7 @@ pub struct Interp<'a> {
     src: &'a str,
     fns: HashMap<String, &'a FnDecl>,
     machines: HashMap<String, &'a Machine>,
+    opaques: HashMap<String, &'a Opaque>,
     pub output: Vec<String>,
     /// When true, host output is printed to stdout immediately.
     pub echo: bool,
@@ -102,8 +106,12 @@ impl<'a> Interp<'a> {
     pub fn new(src: &'a str, items: &'a [Item]) -> Interp<'a> {
         let mut fns = HashMap::new();
         let mut machines = HashMap::new();
+        let mut opaques = HashMap::new();
         for it in items {
             match it {
+                Item::Type(TypeDecl { name, body: TypeBody::Opaque(o), .. }) => {
+                    opaques.insert(name.clone(), o);
+                }
                 Item::Fn(f) => {
                     fns.insert(f.name.clone(), f);
                 }
@@ -113,7 +121,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, opaques, output: vec![], echo: false, native: None, depth: 0 }
     }
 
     fn emit(&mut self, line: String) {
@@ -176,7 +184,30 @@ impl<'a> Interp<'a> {
     }
 
     fn text(&self, s: Span) -> &str {
-        &self.src[s.start..s.end]
+        self.src.get(s.start..s.end).unwrap_or("")
+    }
+
+    /// `T(x)` for an opaque `T`: runs the `where` once, with `self` bound to `x`. `Result<T, Text>` if there is a
+    /// `where`, else `T`.
+    fn construct(&mut self, name: &str, inner: Value) -> R {
+        let o = self.opaques[name];
+        let Some(check) = &o.check else { return Ok(Value::Opaque(name.to_string(), Box::new(inner))) };
+        let mut env = vec![("self".to_string(), inner.clone())];
+        if self.eval(check, &mut env)? == Value::Bool(true) {
+            Ok(Value::Variant("Ok".into(), vec![Value::Opaque(name.to_string(), Box::new(inner))]))
+        } else {
+            let why = format!("{} is not a valid {}: `where {}` failed", inner.debug(), name, self.text(check.span));
+            Ok(Value::Variant("Err".into(), vec![Value::Text(why)]))
+        }
+    }
+
+    /// `construct`, for the JSON boundary.
+    pub fn make_opaque(&mut self, name: &str, inner: Value) -> Result<Value, Diag> {
+        big_stack(|| match self.construct(name, inner) {
+            Ok(v) => Ok(v),
+            Err(Ctrl::Fail(d)) => Err(d),
+            Err(Ctrl::Propagate(v)) => Ok(Value::Variant("Err".into(), vec![v])),
+        })
     }
 
     fn call_fn(&mut self, f: &'a FnDecl, args: Vec<Value>, call_span: Span) -> R {
@@ -239,6 +270,7 @@ impl<'a> Interp<'a> {
                     return Ok(Value::Variant(name.clone(), vec![]));
                 }
                 match self.eval(base, env)? {
+                    Value::Opaque(_, x) if name == "value" => *x,
                     Value::Record(_, fs) => fs.into_iter().find(|(k, _)| k == name).map(|(_, v)| v).ok_or_else(|| fail("E0406", e.span, "no such field"))?,
                     _ => return Err(fail("E0406", e.span, "field access on a non-record")),
                 }
@@ -362,6 +394,7 @@ impl<'a> Interp<'a> {
                     self.call_fn(f, vals, e.span)
                 }
             },
+            ExprKind::Upper(n) if self.opaques.contains_key(n) => self.construct(n, vals.remove(0)),
             ExprKind::Upper(n) => Ok(Value::Variant(n.clone(), vals)),
             ExprKind::Field(base, member) => match &base.kind {
                 ExprKind::Upper(tn) => {

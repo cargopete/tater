@@ -36,6 +36,10 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                         let f: Vec<String> = fs.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
                         out.push_str(&format!("type {} = {{ {} }}\n\n", t.name, f.join(", ")));
                     }
+                    TypeBody::Opaque(o) => {
+                        let w = o.check.as_ref().map(|c| format!(" where {}", &src[c.span.start..c.span.end])).unwrap_or_default();
+                        out.push_str(&format!("opaque type {} = {}{}\n\n", t.name, o.base, w));
+                    }
                     TypeBody::Sum(vs) => {
                         let v: Vec<String> = vs
                             .iter()
