@@ -21,6 +21,8 @@ usage:
   tato grammar <format>          the grammar as ebnf, gbnf, lark or structural-tag, for constrained decoding
   tato schema <file>             JSON Schema descriptors (MCP `tools/list` shape) for every `tool`
   tato call <file> <tool> [json] decode a JSON object of arguments, run the tool, print its JSON result
+  tato fuzz <file> [--seed N] [--runs N] [--fn NAME] [--json]
+                                 test every contract on generated inputs; print a failure as a call
   tato mcp serve <file>          serve the file's tools to an MCP client over stdin and stdout
 
 exit codes: 0 ok, 1 diagnostics or failed tests, 2 usage";
@@ -30,6 +32,9 @@ fn main() -> ExitCode {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("tato {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("fuzz") {
+        return fuzz(&args[1..]);
     }
     let flags: Vec<&str> = args.iter().filter(|a| a.starts_with("--")).map(|s| s.as_str()).collect();
     let pos: Vec<&str> = args.iter().filter(|a| !a.starts_with("--")).map(|s| s.as_str()).collect();
@@ -340,4 +345,113 @@ fn jit_report(file: &str, src: &str, items: &[tato::ast::Item]) -> ExitCode {
 fn jit_report(_: &str, _: &str, _: &[tato::ast::Item]) -> ExitCode {
     eprintln!("no JIT: {}", NO_JIT);
     ExitCode::from(2)
+}
+
+/// `tato fuzz`: its flags take values, so it reads its own arguments.
+fn fuzz(args: &[String]) -> ExitCode {
+    let usage = |why: &str| {
+        eprintln!("{}\n\nusage: tato fuzz <file> [--seed N] [--runs N] [--fn NAME] [--json]", why);
+        ExitCode::from(2)
+    };
+    let mut opts = tato::fuzz::Options { seed: tato::fuzz::DEFAULT_SEED, runs: tato::fuzz::DEFAULT_RUNS, only: None };
+    let (mut file, mut json) = (None, false);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--json" => json = true,
+            "--seed" | "--runs" | "--fn" => {
+                let Some(v) = it.next() else { return usage(&format!("`{}` needs a value", a)) };
+                match a.as_str() {
+                    "--seed" => match v.parse() {
+                        Ok(n) => opts.seed = n,
+                        Err(_) => return usage(&format!("`--seed` takes a non-negative whole number, not `{}`", v)),
+                    },
+                    "--runs" => match v.parse() {
+                        Ok(n) if n > 0 => opts.runs = n,
+                        _ => return usage(&format!("`--runs` takes a positive whole number, not `{}`", v)),
+                    },
+                    _ => opts.only = Some(v.clone()),
+                }
+            }
+            f if f.starts_with("--") => return usage(&format!("unknown flag `{}`", f)),
+            f if file.is_none() => file = Some(f),
+            _ => return usage("`tato fuzz` takes one file"),
+        }
+    }
+    let Some(arg) = file else { return usage("`tato fuzz` needs a file") };
+    let path = std::path::Path::new(arg);
+    let src = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("cannot read {}: {}", arg, e);
+            return ExitCode::from(2);
+        }
+    };
+    let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| arg.to_string());
+    let (items, diags) = tato::check_source(&src);
+    if !diags.is_empty() {
+        if json {
+            print!("{}", render_json(&diags, &file, &src));
+        } else {
+            for d in &diags {
+                eprintln!("{}", render_human(d, &file, &src));
+            }
+            eprintln!("{} error(s) in {}", diags.len(), file);
+        }
+        return ExitCode::from(1);
+    }
+    let items = items.unwrap();
+    if let Some(name) = &opts.only {
+        if !tato::fuzz::targets(&items).any(|f| f.name == *name) {
+            eprintln!("`{}` has no fn `{}` with an `ensures` and no effects to fuzz", file, name);
+            return ExitCode::from(2);
+        }
+    }
+    let reports = tato::fuzz::fuzz(&src, &items, &opts);
+    let lm = LineMap::new(&src);
+    let (mut failed, mut barely) = (0, 0);
+    if !json {
+        println!("fuzz {}: seed {}, {} inputs wanted per fn", file, opts.seed, opts.runs);
+    }
+    for r in &reports {
+        let status = match (&r.failure, r.barely) {
+            (Some(_), _) => "FAILED",
+            (None, true) => "BARELY TESTED",
+            (None, false) => "ok",
+        };
+        failed += usize::from(r.failure.is_some());
+        barely += usize::from(r.barely);
+        let repeat = format!("tato fuzz {} --seed {} --fn {}", arg, opts.seed, r.name);
+        if json {
+            let mut o = serde_json::json!({"fn": r.name, "status": status, "tried": r.tried, "met_requires": r.met, "seed": opts.seed});
+            if let Some(f) = &r.failure {
+                let (line, col) = lm.line_col(f.diag.span.start);
+                o["failure"] = serde_json::json!({"call": f.call, "unshrunk": f.shrunk_from, "code": f.diag.code, "message": f.diag.message, "line": line, "col": col, "repeat": repeat});
+            }
+            println!("{}", o);
+            continue;
+        }
+        println!("{:<28} {:<14} tried {:>5}, met requires {:>5}", r.name, status, r.tried, r.met);
+        if let Some(f) = &r.failure {
+            let (line, col) = lm.line_col(f.diag.span.start);
+            println!("  {}", f.call);
+            println!("  {} {} ({}:{}:{})", f.diag.code, f.diag.message, file, line, col);
+            if f.call != f.shrunk_from {
+                println!("  first found as {}", f.shrunk_from);
+            }
+            println!("  repeat: {}", repeat);
+        } else if r.barely {
+            println!("  only {} of {} wanted inputs met `requires`; this contract is barely tested", r.met, r.wanted);
+        }
+    }
+    if json {
+        println!("{}", serde_json::json!({"summary": {"fns": reports.len(), "failed": failed, "barely_tested": barely, "ok": failed == 0}}));
+    } else {
+        println!("fuzz result: {}. {} fn(s); {} failed; {} barely tested", if failed == 0 { "ok" } else { "FAILED" }, reports.len(), failed, barely);
+    }
+    if failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }

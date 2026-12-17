@@ -83,12 +83,17 @@ pub struct Interp<'a> {
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
     depth: usize,
+    /// Calls left before a run is cut short with `OUT_OF_FUEL`. `None` is unlimited. Only `tato fuzz` sets it.
+    pub(crate) fuel: Option<u64>,
 }
+
+/// The code of the diagnostic for a run that spent its fuel. It is not a tato diagnostic: no program sees it.
+pub(crate) const OUT_OF_FUEL: &str = "FUEL";
 
 /// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
 pub(crate) const STACK: usize = 1 << 30;
 
-fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+pub(crate) fn big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|s| {
         std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, f).expect("spawn interpreter thread").join().expect("interpreter thread panicked")
     })
@@ -113,7 +118,7 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0, fuel: None }
     }
 
     fn emit(&mut self, line: String) {
@@ -154,12 +159,36 @@ impl<'a> Interp<'a> {
 
     /// Call fn `name` with decoded arguments, contracts on. The caller checks that it exists.
     pub fn call_named(&mut self, name: &str, args: Vec<Value>) -> Result<Value, Diag> {
+        big_stack(|| self.call_named_here(name, args))
+    }
+
+    /// As `call_named`, on the caller's stack.
+    pub(crate) fn call_named_here(&mut self, name: &str, args: Vec<Value>) -> Result<Value, Diag> {
         let f = self.fns[name];
-        big_stack(|| match self.call_fn(f, args, f.name_span) {
+        match self.call_fn(f, args, f.name_span) {
             Ok(v) => Ok(v),
             Err(Ctrl::Fail(d)) => Err(d),
             Err(Ctrl::Propagate(v)) => Ok(Value::Variant("Err".into(), vec![v])),
-        })
+        }
+    }
+
+    /// Whether every `requires` of fn `name` holds for `args`. The caller checks that it exists.
+    pub fn requires_hold(&mut self, name: &str, args: &[Value]) -> Result<bool, Diag> {
+        big_stack(|| self.requires_hold_here(name, args))
+    }
+
+    /// As `requires_hold`, on the caller's stack: for a caller that is already on a `big_stack` and calls often.
+    pub(crate) fn requires_hold_here(&mut self, name: &str, args: &[Value]) -> Result<bool, Diag> {
+        let f = self.fns[name];
+        let mut env: Vec<(String, Value)> = f.params.iter().map(|p| p.name.clone()).zip(args.iter().cloned()).collect();
+        for r in &f.requires {
+            match self.eval(r, &mut env) {
+                Ok(Value::Bool(true)) => {}
+                Ok(_) | Err(Ctrl::Propagate(_)) => return Ok(false),
+                Err(Ctrl::Fail(d)) => return Err(d),
+            }
+        }
+        Ok(true)
     }
 
     pub fn run_test(&mut self, t: &Test) -> Result<(), Diag> {
@@ -182,6 +211,12 @@ impl<'a> Interp<'a> {
     fn call_fn(&mut self, f: &'a FnDecl, args: Vec<Value>, call_span: Span) -> R {
         if let Some(r) = self.native.and_then(|n| n.call(&f.name, &args, self.depth, call_span)) {
             return r.map_err(Ctrl::Fail);
+        }
+        if let Some(left) = self.fuel.as_mut() {
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                return Err(fail(OUT_OF_FUEL, call_span, "out of fuel"));
+            }
         }
         if self.depth > MAX_DEPTH {
             return Err(fail("E0406", call_span, too_deep()));

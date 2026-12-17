@@ -5,6 +5,7 @@ pub mod check;
 pub mod diag;
 pub mod explain;
 pub mod fix;
+pub mod fuzz;
 pub mod grammar;
 pub mod interp;
 #[cfg(feature = "jit")]
