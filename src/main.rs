@@ -10,7 +10,7 @@ usage:
   tato new <name>                start a project: a small tot that runs, with tests
   tato check <file> [--json]     parse, type-check, effect-check, verify machines and rules
   tato run <file> [--jit]        check, then run `main` with contracts enabled
-  tato test <file> [--json] [--jit]
+  tato test <file> [--json] [--jit] [--no-cache]
                                  check, then run every `test` block
   tato jit <file>                which functions `--jit` compiles to native code, and why the rest stay interpreted
   tato view <file> [--mermaid]   human view: signatures, effects, contracts, rules, machines
@@ -252,20 +252,21 @@ fn main() -> ExitCode {
         "test" => {
             let items = items.unwrap();
             let native = if has("--jit") { compile(&src, &items) } else { None };
-            let results = tato::run_tests_with(&src, &items, native.as_deref());
+            let cache = if has("--no-cache") || has("--jit") { None } else { tato::test_cache::Cache::for_file(path) };
+            let results = tato::run_tests_cached(&src, &items, native.as_deref(), cache.as_ref());
             let lm = LineMap::new(&src);
             let failed = results.iter().filter(|r| r.result.is_err()).count();
             let passed = results.len() - failed;
             for r in &results {
                 if json {
-                    let mut o = serde_json::json!({"test": r.name, "status": if r.result.is_ok() {"pass"} else {"fail"}});
+                    let mut o = serde_json::json!({"test": r.name, "cached": r.cached, "status": if r.result.is_ok() {"pass"} else {"fail"}});
                     if let Err(d) = &r.result {
                         o["diagnostic"] = serde_json::to_value(to_json(d, &file, &lm)).unwrap();
                     }
                     println!("{}", o);
                 } else {
                     match &r.result {
-                        Ok(()) => println!("test \"{}\" ... ok", r.name),
+                        Ok(()) => println!("test \"{}\" ... ok{}", r.name, if r.cached { " (cached)" } else { "" }),
                         Err(d) => {
                             println!("test \"{}\" ... FAILED", r.name);
                             println!("{}", render_human(d, &file, &src));

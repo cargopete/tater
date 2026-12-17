@@ -15,6 +15,7 @@ pub mod parser;
 mod recover;
 mod repair;
 pub mod schema;
+pub mod test_cache;
 #[cfg(feature = "tots")]
 pub mod tots;
 pub mod view;
@@ -75,6 +76,7 @@ pub fn line_diff(file: &str, a: &str, b: &str) -> String {
 
 pub struct TestOutcome {
     pub name: String,
+    pub cached: bool,
     pub result: Result<(), Diag>,
 }
 
@@ -85,12 +87,27 @@ pub fn run_tests(src: &str, items: &[ast::Item]) -> Vec<TestOutcome> {
 
 /// As `run_tests`, with compiled functions for the interpreter to use.
 pub fn run_tests_with(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>) -> Vec<TestOutcome> {
+    run_tests_cached(src, items, native, None)
+}
+
+pub fn run_tests_cached(src: &str, items: &[ast::Item], native: Option<&dyn interp::Native>, cache: Option<&test_cache::Cache>) -> Vec<TestOutcome> {
     let mut out = vec![];
     for it in items {
         if let ast::Item::Test(t) = it {
+            let key = cache.and_then(|c| c.key(src, items, t));
+            if key.as_ref().is_some_and(|k| cache.unwrap().contains(k)) {
+                out.push(TestOutcome { name: t.name.clone(), cached: true, result: Ok(()) });
+                continue;
+            }
             let mut i = interp::Interp::new(src, items);
             i.native = native;
-            out.push(TestOutcome { name: t.name.clone(), result: i.run_test(t) });
+            let result = i.run_test(t);
+            if result.is_ok() {
+                if let Some(key) = key {
+                    cache.unwrap().insert(&key);
+                }
+            }
+            out.push(TestOutcome { name: t.name.clone(), cached: false, result });
         }
     }
     out
