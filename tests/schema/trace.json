@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "tato trace --json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["file", "machine", "ok", "events", "state", "final", "break"],
+  "properties": {
+    "file": {"type": "string"},
+    "machine": {"type": "string"},
+    "ok": {"type": "boolean"},
+    "events": {"type": "integer", "minimum": 0, "description": "events applied before the break, or in the whole log"},
+    "state": {"type": "string", "description": "state after the last applied event"},
+    "final": {"type": "boolean"},
+    "break": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["line", "kind", "state", "event", "message"],
+          "properties": {
+            "line": {"type": "integer", "minimum": 1},
+            "kind": {"enum": ["no_transition", "bad_line"]},
+            "state": {"type": "string", "description": "state before the line"},
+            "event": {"type": ["string", "null"]},
+            "message": {"type": "string"}
+          }
+        }
+      ]
+    }
+  }
+}

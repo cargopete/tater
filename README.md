@@ -160,6 +160,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato schema <file>` | JSON Schema descriptors for every `tool`, in the MCP `tools/list` shape |
 | `tato call <file> <tool> [json]` | Decode a JSON object of arguments, run the tool with contracts on, print the JSON result |
 | `tato mcp serve <file>` | Serve the file's tools to an MCP client over stdin and stdout |
+| `tato trace <file> --machine <Name> <events.ndjson> [--field key] [--json]` | Replay a log (a JSON string or an object with an `event` field per line) through a machine; exit 1 at the first line with no transition. `--json` follows `tests/schema/trace.json` |
 
 Exit codes: `0` ok, `1` diagnostics / failed tests / runtime contract failure, `2` usage.
 
@@ -394,6 +395,7 @@ src/lib.rs     check/fix/test API      src/main.rs     CLI
 src/jit/       typed IR + Cranelift    src/tots/       actor runtime (not reachable from tato yet)
 src/schema.rs  tool JSON Schema, JSON encode/decode
 src/mcp.rs     `tato mcp serve`: the tools over MCP stdio
+src/trace.rs   `tato trace`: replay an event log through a machine
 examples/      shop.tato (spec example + main), events.tato (lists + machine replay)
                tools/ (typed tools: `tato schema`, `tato call`)
                raft/ (Raft consensus core + partition simulation, broken_demo fixture)
