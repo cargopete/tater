@@ -131,14 +131,45 @@ pub struct Checker<'a> {
     words: OnceCell<HashSet<&'a str>>,
     free: RefCell<HashMap<String, String>>,
     work: Cell<usize>,
+    /// The type the next `expr` call is expected to have, if its parent knows.
+    hint: Option<Ty>,
+    holes: Vec<Hole>,
+}
+
+/// A `todo()`: what belongs there, from the text around it.
+#[derive(Clone, Debug)]
+pub struct Hole {
+    pub span: Span,
+    /// The fn the hole is in; `None` in a test.
+    pub owner: Option<String>,
+    /// The type expected here, if the context says.
+    pub expected: Option<String>,
+    /// Every name in scope, with its type.
+    pub scope: Vec<(String, String)>,
+    /// The effects the fn declares.
+    pub effects: Vec<String>,
+    pub requires: Vec<String>,
+    pub ensures: Vec<String>,
 }
 
 pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
     check_counted(src, items).0
 }
 
+/// Every `todo()` in the program, in source order.
+pub fn holes(src: &str, items: &[Item]) -> Vec<Hole> {
+    run_checker(src, items).holes
+}
+
 /// Also says how much work went into the fixes, in bytes that could have been read in that time.
 pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
+    let c = run_checker(src, items);
+    let mut d = c.diags;
+    crate::diag::sort_diags(&mut d);
+    (d, c.work.get())
+}
+
+fn run_checker<'a>(src: &'a str, items: &'a [Item]) -> Checker<'a> {
     let mut c = Checker {
         src,
         diags: vec![],
@@ -156,11 +187,13 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         words: OnceCell::new(),
         free: RefCell::default(),
         work: Cell::new(0),
+        hint: None,
+        holes: vec![],
     };
     c.run(items);
-    let mut d = c.diags;
-    crate::diag::sort_diags(&mut d);
-    (d, c.work.get())
+    c.holes.sort_by_key(|h| h.span.start);
+    c.holes.dedup_by_key(|h| h.span);
+    c
 }
 
 impl<'a> Checker<'a> {
@@ -422,6 +455,7 @@ impl<'a> Checker<'a> {
             }
         }
         let mut cx = FnCx { decl: Some(f), item, ret: Some(ret.clone()), in_test: false, in_contract: false, calls: vec![] };
+        self.hint = Some(ret.clone());
         let t = self.expr(&f.body, &mut env, &mut cx);
         if !compat(&t, &ret) {
             let msg = format!("fn `{}` returns `{}`, but its body has type `{}`", f.name, ret, t);
@@ -660,6 +694,7 @@ impl<'a> Checker<'a> {
     }
 
     fn expr(&mut self, e: &Expr, env: &mut Env, cx: &mut FnCx) -> Ty {
+        let hint = self.hint.take();
         match &e.kind {
             ExprKind::Int(_) => Ty::Int,
             ExprKind::Str(_) => Ty::Text,
@@ -683,6 +718,7 @@ impl<'a> Checker<'a> {
                 // A misspelt field is also a missing one, and one fix is right for both.
                 let mut renames = vec![];
                 for (i, (fname, fe)) in fields.iter().enumerate() {
+                    self.hint = decl.iter().find(|(k, _)| k == fname).map(|(_, t)| t.clone());
                     let t = self.expr(fe, env, cx);
                     let at = self.field_name(fname, fe);
                     if fields[..i].iter().any(|(f, _)| f == fname) {
@@ -746,7 +782,7 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            ExprKind::Call(callee, args) => self.call(e, callee, args, env, cx),
+            ExprKind::Call(callee, args) => self.call(e, callee, args, hint, env, cx),
             ExprKind::Try(inner) => {
                 let t = self.expr(inner, env, cx);
                 let (ok, er) = match t {
@@ -782,15 +818,23 @@ impl<'a> Checker<'a> {
                 ok
             }
             ExprKind::Unary(op, inner) => {
+                self.hint = Some(if *op == UnOp::Not { Ty::Bool } else { Ty::Int });
                 let t = self.expr(inner, env, cx);
                 let want = if *op == UnOp::Not { Ty::Bool } else { Ty::Int };
                 self.expect_op(&t, &want, inner, if *op == UnOp::Not { "`!`" } else { "unary `-`" }, cx);
                 want
             }
             ExprKind::Binary(op, l, r) => {
-                let lt = self.expr(l, env, cx);
-                let rt = self.expr(r, env, cx);
                 use BinOp::*;
+                let operand = match op {
+                    Add | Sub | Mul | Div | Lt | Le | Gt | Ge => Some(Ty::Int),
+                    And | Or => Some(Ty::Bool),
+                    Eq | Ne => None,
+                };
+                self.hint = operand.clone();
+                let lt = self.expr(l, env, cx);
+                self.hint = operand.or_else(|| Some(lt.clone()).filter(|t| !matches!(t, Ty::Never | Ty::Unknown)));
+                let rt = self.expr(r, env, cx);
                 match op {
                     Add if lt == Ty::Text || rt == Ty::Text => {
                         self.expect_op(&lt, &Ty::Text, l, "`+` on Text", cx);
@@ -824,9 +868,12 @@ impl<'a> Checker<'a> {
                 }
             }
             ExprKind::If(c, t, f) => {
+                self.hint = Some(Ty::Bool);
                 let ct = self.expr(c, env, cx);
                 self.expect(&ct, &Ty::Bool, c, "`if` condition", cx);
+                self.hint = hint.clone();
                 let tt = self.expr(t, env, cx);
+                self.hint = hint.clone().or_else(|| Some(tt.clone()).filter(|t| !matches!(t, Ty::Never | Ty::Unknown)));
                 let ft = self.expr(f, env, cx);
                 if !compat(&tt, &ft) {
                     let mut fixes = self.convert_tail(f, &ft, &tt, cx);
@@ -842,6 +889,10 @@ impl<'a> Checker<'a> {
                 for s in stmts {
                     match s {
                         Stmt::Let(n, ann, v, _) => {
+                            if let Some(a) = ann {
+                                let names = self.type_names();
+                                self.hint = Some(self.resolve(a, &names)).filter(|t| *t != Ty::Unknown);
+                            }
                             let mut t = self.expr(v, env, cx);
                             if let Some(a) = ann {
                                 let names = self.type_names();
@@ -860,6 +911,7 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
+                self.hint = hint;
                 let t = self.expr(tail, env, cx);
                 env.truncate(mark);
                 t
@@ -876,7 +928,7 @@ impl<'a> Checker<'a> {
                 }
                 Ty::List(Box::new(el))
             }
-            ExprKind::Match(scrut, arms) => self.match_expr(e, scrut, arms, env, cx),
+            ExprKind::Match(scrut, arms) => self.match_expr(e, scrut, arms, hint, env, cx),
         }
     }
 
@@ -913,7 +965,14 @@ impl<'a> Checker<'a> {
     /// Types the arguments of a call to `name`, whose `(` follows `callee`. `params`: their names, if it has any.
     #[allow(clippy::too_many_arguments)]
     fn args(&mut self, e: &Expr, callee: &Expr, name: &str, args: &[Expr], want: &[Ty], params: &[String], env: &mut Env, cx: &mut FnCx) -> Vec<Ty> {
-        let ts: Vec<Ty> = args.iter().map(|a| self.expr(a, env, cx)).collect();
+        let ts: Vec<Ty> = args
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                self.hint = want.get(i).filter(|_| args.len() == want.len()).cloned().filter(|t| *t != Ty::Unknown);
+                self.expr(a, env, cx)
+            })
+            .collect();
         if args.len() != want.len() {
             let fixes = self.arity(Call { e, callee: callee.span, args, ts: &ts }, want, params, env);
             self.err("E0205", e.span, format!("`{}` takes {} argument(s), but {} were given", name, want.len(), args.len()), fixes);
@@ -925,7 +984,23 @@ impl<'a> Checker<'a> {
         ts
     }
 
-    fn call(&mut self, e: &Expr, callee: &Expr, args: &[Expr], env: &mut Env, cx: &mut FnCx) -> Ty {
+    /// Notes a `todo()` and what is known about the place it stands in.
+    fn hole(&mut self, span: Span, hint: Option<Ty>, env: &Env, cx: &FnCx) {
+        let text = |e: &Expr| self.src[e.span.start..e.span.end].to_string();
+        let f = cx.decl;
+        let hole = Hole {
+            span,
+            owner: f.map(|f| f.name.clone()),
+            expected: hint.filter(|t| *t != Ty::Unknown).map(|t| t.to_string()),
+            scope: env.iter().map(|(n, t)| (n.clone(), t.to_string())).collect(),
+            effects: f.map(|f| f.declared_effects()).unwrap_or_default(),
+            requires: f.map(|f| f.requires.iter().map(text).collect()).unwrap_or_default(),
+            ensures: f.map(|f| f.ensures.iter().map(text).collect()).unwrap_or_default(),
+        };
+        self.holes.push(hole);
+    }
+
+    fn call(&mut self, e: &Expr, callee: &Expr, args: &[Expr], hint: Option<Ty>, env: &mut Env, cx: &mut FnCx) -> Ty {
         const NOT_CALLABLE: &str = "only functions, variants, machine events and host bindings can be called (no higher-order functions in v0.1)";
         match &callee.kind {
             ExprKind::Var(n) if Self::lookup(env, n).is_none() => match n.as_str() {
@@ -940,6 +1015,7 @@ impl<'a> Checker<'a> {
                 }
                 "todo" => {
                     self.args(e, callee, n, args, &[], &[], env, cx);
+                    self.hole(e.span, hint, env, cx);
                     Ty::Never
                 }
                 _ => {
@@ -1079,7 +1155,7 @@ impl<'a> Checker<'a> {
         ret
     }
 
-    fn match_expr(&mut self, e: &Expr, scrut: &Expr, arms: &[Arm], env: &mut Env, cx: &mut FnCx) -> Ty {
+    fn match_expr(&mut self, e: &Expr, scrut: &Expr, arms: &[Arm], hint: Option<Ty>, env: &mut Env, cx: &mut FnCx) -> Ty {
         let st = match self.expr(scrut, env, cx) {
             // A hole has the type that the arms want.
             Ty::Never => Ty::Unknown,
@@ -1124,6 +1200,7 @@ impl<'a> Checker<'a> {
                     }
                 },
             }
+            self.hint = hint.clone().or_else(|| Some(out.clone()).filter(|t| !matches!(t, Ty::Never | Ty::Unknown)));
             let t = self.expr(&arm.body, env, cx);
             env.truncate(mark);
             if !compat(&t, &out) {

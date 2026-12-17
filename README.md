@@ -149,7 +149,7 @@ cargo test --all-features                             # the whole suite, with th
 | Command | Does |
 |---|---|
 | `tato new <name>` | Start a project: a small tot that runs, with tests and two things to break |
-| `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules |
+| `tato check <file> [--json]` | Parse, type-check, effect-check, verify machines and rules; each `todo()` is reported as a hole (expected type, scope, effects, contracts) without failing |
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
