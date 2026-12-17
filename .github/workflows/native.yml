@@ -26,6 +26,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check docs for stale merge and fix-it claims
+        run: |
+          if git grep -nIiE 'not (yet )?on main|2 of 35|pete/cranelift-tots|#[0-9]+.*(in review|unmerged|not (yet )?merged)|(in review|unmerged|not (yet )?merged).*#[0-9]+' -- docs site examples README.md; then
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: uname -sm && rustc --version
       - run: cargo test --locked --all-features

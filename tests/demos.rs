@@ -11,8 +11,6 @@ mod sabotage;
 
 const DEMOS: [&str; 5] = ["fix-loop", "arena", "sabotage", "needle", "million-tots"];
 
-/// million-tots needs a runtime that is on a branch of its own. Its tests take over the day that is merged.
-#[allow(unexpected_cfgs)]
 const RUNTIME: bool = cfg!(all(feature = "jit", feature = "tots"));
 
 fn root() -> PathBuf {
@@ -110,7 +108,7 @@ fn million_tots_agree_with_a_plain_search() {
     if !RUNTIME {
         let (code, _, err) = demo("million-tots", &[], None);
         assert_eq!(code, 2, "{}", err);
-        assert!(err.contains("--features jit,tots") && err.contains("pete/cranelift-tots"), "{}", err);
+        assert!(err.contains("--features jit,tots"), "{}", err);
         return;
     }
     // The second and third fields have no room for the letters.

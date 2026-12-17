@@ -2,7 +2,7 @@
 
 A field with a tot on every square, a million of them. Each knows its four neighbours and nobody else. A few potatoes land. Whoever hears of a shorter way to one remembers it and tells the neighbours, and when nobody has news left, everybody knows how far the nearest potato is.
 
-**This needs branch `pete/cranelift-tots`**, which brings the tots runtime and the JIT and is not on main yet. Without it, `run.sh` says so and stops. With it, `run.sh` builds with `--features jit,tots`, and the JIT wants Rust 1.97 or later.
+`run.sh` builds with `--features jit,tots` to enable the JIT and the tots runtime. The JIT requires Rust 1.97 or later.
 
 ```sh
 examples/demos/million-tots/run.sh

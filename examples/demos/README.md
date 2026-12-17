@@ -1,6 +1,6 @@
 # Demos
 
-Five demos, each one script. Once built they run offline and take under a minute. Four need nothing but Rust and a checkout. The last one waits for a branch.
+Five demos, each one script. Once built they run offline and take under a minute.
 
 ### [fix-loop](fix-loop/): eight faults in Raft, one tot, two rounds
 
@@ -36,7 +36,7 @@ examples/demos/needle/run.sh
 
 ### [million-tots](million-tots/): a million tots, all alive at once
 
-**Needs branch `pete/cranelift-tots`, which is not on main yet.** Until it is, the script says so and stops.
+The script enables `jit,tots`. The JIT requires Rust 1.97 or later.
 
 ```sh
 examples/demos/million-tots/run.sh
