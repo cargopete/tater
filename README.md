@@ -153,6 +153,7 @@ cargo test --all-features                             # the whole suite, with th
 | `tato run <file> [--jit]` | Check, then run `main` with contracts enabled |
 | `tato test <file> [--json] [--jit]` | Check, then run every `test` block |
 | `tato jit <file>` | Which functions `--jit` compiles to native code, and why the rest stay interpreted |
+| `tato fmt <file> [--check]` | Canonical formatting in place; `--check` exits 1 if it would change. No configuration |
 | `tato view <file> [--mermaid]` | Human view: docs, signatures + effects + contracts, rules, machines. No bodies |
 | `tato explain <code>` | Long-form explanation and example fix for a code |
 | `tato fix <file> [--suggested] [--dry-run] [--json]` | Apply all `safe` fixes in place, repeating until none are left. `--suggested` takes the best guess for the rest too, `--dry-run` prints a diff, `--json` says what was applied and what is left |
@@ -360,7 +361,7 @@ llama-cli -m model.gguf --grammar-file tato.gbnf -sysf README.md -st -n 1000 -p 
 ## Non-goals for v0.1
 
 No user generics, traits, closures or higher-order functions; no mutation or loops; no
-modules or imports; no JS/WASM backend; no SMT or static contract proving; no formatter,
+modules or imports; no JS/WASM backend; no SMT or static contract proving; no
 LSP or concurrency; no FFI beyond the host bindings.
 
 ## Benchmarks
