@@ -1,0 +1,3 @@
+fn show(x: Int) -> Int uses {io} { io.print(text.from_int(x)); x }
+
+fn main() -> List<Int> uses {io} { list.par_map(show, [1, 2, 3]) }

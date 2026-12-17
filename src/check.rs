@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 pub const EFFECTS: &[&str] = &["io", "net", "time"];
 pub const HOST_NS: &[&str] = &["io", "net", "time", "list", "text"];
-const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "text.from_int", "text.len"];
+const HOST: &[&str] = &["io.print", "net.post", "time.now", "list.len", "list.get", "list.push", "list.par_map", "text.from_int", "text.len"];
 
 /// Names that no fn can have.
 fn reserved(name: &str) -> bool {
@@ -131,6 +131,8 @@ pub struct Checker<'a> {
     words: OnceCell<HashSet<&'a str>>,
     free: RefCell<HashMap<String, String>>,
     work: Cell<usize>,
+    /// Every `list.par_map(f, ..)`: the fn it runs on all cores, and where it is named.
+    par_sites: Vec<(String, Span, Span)>,
 }
 
 pub fn check(src: &str, items: &[Item]) -> Vec<Diag> {
@@ -156,6 +158,7 @@ pub(crate) fn check_counted(src: &str, items: &[Item]) -> (Vec<Diag>, usize) {
         words: OnceCell::new(),
         free: RefCell::default(),
         work: Cell::new(0),
+        par_sites: vec![],
     };
     c.run(items);
     let mut d = c.diags;
@@ -310,6 +313,13 @@ impl<'a> Checker<'a> {
         }
         // 6. rules
         let eff = transitive_effects(&graph);
+        for (name, span, call) in std::mem::take(&mut self.par_sites) {
+            let Some(e) = eff.get(&name).and_then(|s| s.iter().next()) else { continue };
+            let how = effect_chain(&graph, &eff, &name, e);
+            let msg = format!("`list.par_map` runs `{}` on every core, but it has effect `{}` ({}); the body must be pure", name, e, how);
+            let d = Diag::error("E0303", span, msg, vec![hole(call)]);
+            self.diags.push(d.note(format!("`{}` is declared here", name), self.fns[&name].name_span));
+        }
         for it in items {
             if let Item::Rule(r) = it {
                 let e = &r.effect.0;
@@ -1063,6 +1073,7 @@ impl<'a> Checker<'a> {
                 }
                 return Ty::List(Box::new(el));
             }
+            "list.par_map" => return self.par_map(e, args, env, cx),
             "text.from_int" => (vec![Ty::Int], Ty::Text, None),
             "text.len" => (vec![Ty::Text], Ty::Int, None),
             _ => {
@@ -1077,6 +1088,39 @@ impl<'a> Checker<'a> {
             cx.calls.push(CallSite { callee: full, user: false, effects: vec![eff.to_string()], span: e.span });
         }
         ret
+    }
+
+    /// `list.par_map(f, xs)`: `f` names a one-parameter fn, applied to each element of `xs` across all cores. Nothing may
+    /// be observable from running it twice or out of order, so `f` has no effects, directly or through its callees.
+    fn par_map(&mut self, e: &Expr, args: &[Expr], env: &mut Env, cx: &mut FnCx) -> Ty {
+        let name = "list.par_map";
+        if args.len() != 2 {
+            args.iter().skip(1).for_each(|a| drop(self.expr(a, env, cx)));
+            let msg = format!("`{}` takes 2 argument(s), but {} were given", name, args.len());
+            self.err("E0205", e.span, msg, vec![hole(e.span)]);
+            return Ty::List(Box::new(Ty::Unknown));
+        }
+        let xs = self.expr(&args[1], env, cx);
+        let f = match &args[0].kind {
+            ExprKind::Var(n) if Self::lookup(env, n).is_none() => self.fns.get(n).copied(),
+            _ => None,
+        };
+        let Some(f) = f else {
+            let msg = "the first argument of `list.par_map` must be the name of a function, such as `list.par_map(double, xs)`";
+            self.err("E0202", args[0].span, msg, vec![hole(e.span)]);
+            return Ty::List(Box::new(Ty::Unknown));
+        };
+        let sig = &self.sigs[&f.name];
+        let (params, ret) = (sig.params.clone(), sig.ret.clone());
+        if params.len() != 1 {
+            let msg = format!("`list.par_map` needs a function of one parameter, but `{}` takes {}", f.name, params.len());
+            self.err("E0205", args[0].span, msg, vec![hole(e.span)]);
+            return Ty::List(Box::new(ret));
+        }
+        self.expect(&xs, &Ty::List(Box::new(params[0].clone())), &args[1], &format!("argument 2 of `{}`", name), cx);
+        self.par_sites.push((f.name.clone(), args[0].span, e.span));
+        cx.calls.push(CallSite { callee: f.name.clone(), user: true, effects: vec![], span: e.span });
+        Ty::List(Box::new(ret))
     }
 
     fn match_expr(&mut self, e: &Expr, scrut: &Expr, arms: &[Arm], env: &mut Env, cx: &mut FnCx) -> Ty {
