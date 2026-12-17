@@ -66,6 +66,24 @@ pub fn lower(src: &str, items: &[Item], max_threads: usize) -> Program {
         part.iter().map(|(i, f)| (f.name.clone(), lw.func(*i, f))).collect::<Vec<_>>()
     });
     let mut funcs: Vec<(String, L<Func>)> = parts.into_iter().flatten().collect();
+    // Cycles involving different functions use the interpreter trampoline.
+    let graph: Vec<Vec<usize>> = funcs.iter().map(|(_, f)| f.as_ref().map(|f| f.callees.iter().map(|(c, _)| *c).collect()).unwrap_or_default()).collect();
+    for i in 0..funcs.len() {
+        let mut pending = graph[i].iter().copied().filter(|c| *c != i).collect::<Vec<_>>();
+        let mut seen = vec![false; funcs.len()];
+        while let Some(c) = pending.pop() {
+            if c == i {
+                if let Ok(f) = &funcs[i].1 {
+                    funcs[i].1 = no(f.traps[0].span, "mutual recursion uses the interpreter trampoline");
+                }
+                break;
+            }
+            if !seen[c] {
+                seen[c] = true;
+                pending.extend(&graph[c]);
+            }
+        }
+    }
     demote_callers(&mut funcs);
     Program { enums, funcs }
 }
@@ -372,7 +390,7 @@ impl Cx<'_> {
         if !self.callees.iter().any(|(c, _)| *c == func) {
             self.callees.push((func, site));
         }
-        Ok((sig.ret, Kind::Call { func, args, site }))
+        Ok((sig.ret, Kind::Call { func, args, site, tail }))
     }
 }
 

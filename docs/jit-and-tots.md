@@ -60,7 +60,9 @@ Cranelift's.
 - Native code records only which check failed, the call it is reported at, and the arguments. The
   diagnostic is built from those afterwards, and is the one the interpreter gives, byte for byte.
 - Calls are counted as the interpreter counts them, so both hit the limit of 10,000 deep at the same
-  one. A self tail call becomes a jump, and still counts.
+  one. Tail calls do not add depth: a self tail call becomes a jump, and mutually recursive functions
+  use the interpreter trampoline. Acyclic tail calls reuse the depth budget. A function with `ensures` retains its continuation, so its body
+  calls are not tail calls.
 - Functions share nothing while they compile, so code generation runs on every core.
 - Cranelift's optimiser is off. It made code generation half as slow again, and none of the programs
   below any faster.

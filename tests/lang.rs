@@ -203,7 +203,7 @@ fn runtime_errors_are_diagnostics() {
     assert_eq!(run("fn main() -> Int { 9223372036854775807 + 1 }"), Err("E0406"));
     assert_eq!(run("fn main() -> Result<Int, Text> { Err(\"boom\") }"), Err("E0406"));
     assert_eq!(run("fn f() -> Int { 1 }"), Err("E0210"));
-    assert_eq!(run("fn main() -> Int { loop(0) }\nfn loop(n: Int) -> Int { loop(n + 1) }"), Err("E0406"));
+    assert_eq!(run("fn main() -> Int { loop(0) }\nfn loop(n: Int) -> Int { 1 + loop(n + 1) }"), Err("E0406"));
     let t = "test \"t\" { let x: Result<Int, Text> = Err(\"no\"); x?; () }";
     let items = check_source(t).0.unwrap();
     assert_eq!(run_tests(t, &items)[0].result.as_ref().unwrap_err().code, "E0407");
