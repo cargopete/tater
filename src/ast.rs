@@ -120,7 +120,18 @@ pub struct Test {
 }
 
 #[derive(Clone, Debug)]
+pub struct Eval {
+    pub name: String,
+    pub cases: Vec<Expr>,
+    pub run: String,
+    pub score: String,
+    pub pass: i64,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
 pub enum Item {
+    Eval(Eval),
     Type(TypeDecl),
     Fn(FnDecl),
     Machine(Machine),

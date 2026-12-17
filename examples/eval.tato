@@ -1,0 +1,13 @@
+fn classify(input: Int) -> Int { input }
+fn exact_label(input: Int, output: Int) -> Int {
+    if input == output { 100 } else { 0 }
+}
+eval "triage accuracy" {
+    cases: [1, 2, 3], run: classify, score: exact_label, pass: 90
+}
+
+fn main() -> Result<Unit, Text> uses {io} {
+    io.print("Run with tato eval examples/eval.tato");
+    Ok(())
+}
+test "exact label" { assert(exact_label(1, classify(1)) == 100) }

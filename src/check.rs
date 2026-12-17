@@ -308,8 +308,62 @@ impl<'a> Checker<'a> {
         for f in self.fn_order.clone() {
             self.check_effects(f, &sites[f.name.as_str()], &graph);
         }
-        // 6. rules
+        // 6. rules and eval purity
         let eff = transitive_effects(&graph);
+        for it in items {
+            if let Item::Eval(e) = it {
+                if e.cases.is_empty() || !(0..=100).contains(&e.pass) {
+                    self.err(
+                        "E0201",
+                        e.span,
+                        "eval needs nonempty cases and a threshold from 0 to 100",
+                        vec![Fix::suggested("remove the invalid eval", vec![Edit::replace(e.span, "")])],
+                    );
+                }
+                let run = self.sigs.get(&e.run).map(|s| (s.params.clone(), s.ret.clone()));
+                let score = self.sigs.get(&e.score).map(|s| (s.params.clone(), s.ret.clone()));
+                if let (Some((params, ret)), Some((sp, sr))) = (run, score) {
+                    if params.len() != 1 || sp != [params.first().cloned().unwrap_or(Ty::Unknown), ret] || sr != Ty::Int {
+                        self.err(
+                            "E0201",
+                            e.span,
+                            "eval run must take one input; score must take (input, output) and return Int",
+                            vec![Fix::suggested("remove the invalid eval", vec![Edit::replace(e.span, "")])],
+                        );
+                    }
+                    for case in &e.cases {
+                        let mut cx = FnCx { decl: None, item: e.span, ret: None, in_test: false, in_contract: false, calls: vec![] };
+                        let ty = self.expr(case, &mut vec![], &mut cx);
+                        if params.first().is_some_and(|p| !compat(p, &ty)) {
+                            self.err(
+                                "E0201",
+                                case.span,
+                                "eval case does not match run input type",
+                                vec![Fix::suggested("remove the invalid eval", vec![Edit::replace(e.span, "")])],
+                            );
+                        }
+                        if cx.calls.iter().any(|c| !c.effects.is_empty() || eff.get(&c.callee).is_some_and(|s| !s.is_empty())) {
+                            self.err(
+                                "E0301",
+                                case.span,
+                                "eval cases must be pure",
+                                vec![Fix::suggested("remove the invalid eval", vec![Edit::replace(e.span, "")])],
+                            );
+                        }
+                    }
+                } else {
+                    self.err(
+                        "E0201",
+                        e.span,
+                        "eval run and score must name defined functions",
+                        vec![Fix::suggested("remove the invalid eval", vec![Edit::replace(e.span, "")])],
+                    );
+                }
+                if eff.get(&e.score).is_some_and(|s| !s.is_empty()) {
+                    self.err("E0301", e.span, "eval scorer must be pure", vec![Fix::suggested("remove the invalid eval", vec![Edit::replace(e.span, "")])]);
+                }
+            }
+        }
         for it in items {
             if let Item::Rule(r) = it {
                 let e = &r.effect.0;

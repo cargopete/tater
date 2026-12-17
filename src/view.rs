@@ -103,6 +103,7 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 }
                 out.push('\n');
             }
+            Item::Eval(_) => {}
             Item::Test(t) => tests.push(t.name.clone()),
         }
     }

@@ -101,6 +101,7 @@ impl Parser<'_> {
                 Tok::Kw("fn") | Tok::Kw("tool") => Item::Fn(self.fn_decl(doc)?),
                 Tok::Kw("machine") => Item::Machine(self.machine(doc)?),
                 Tok::Kw("rule") => Item::Rule(self.rule(doc)?),
+                Tok::Kw("eval") => Item::Eval(self.eval()?),
                 Tok::Kw("test") => Item::Test(self.test()?),
                 _ => return self.err(Want::Item),
             };
@@ -287,6 +288,74 @@ impl Parser<'_> {
         self.expect_kw("in")?;
         let glob = self.string()?;
         Ok(Rule { name, effect, glob, span: s.to(self.prev_span()), doc })
+    }
+
+    fn eval(&mut self) -> PResult<Eval> {
+        let start = self.expect_kw("eval")?;
+        let name = self.string()?;
+        self.expect_p("{")?;
+        let mut cases = None;
+        let mut run = None;
+        let mut score = None;
+        let mut pass = None;
+        for expected in ["cases", "run", "score", "pass"] {
+            if !matches!(self.peek(), Tok::Ident(s) if s == expected) {
+                return self.err(Want::Kw(expected));
+            }
+            let (field, span) = self.ident()?;
+            self.expect_p(":")?;
+            match field.as_str() {
+                "cases" if cases.is_none() => {
+                    self.expect_p("[")?;
+                    let mut values = vec![];
+                    while !self.is_p("]") {
+                        values.push(self.expr(false)?);
+                        if !self.is_p(",") {
+                            break;
+                        }
+                        self.bump();
+                    }
+                    self.expect_p("]")?;
+                    cases = Some(values);
+                }
+                "run" if run.is_none() => run = Some(self.ident()?.0),
+                "score" if score.is_none() => score = Some(self.ident()?.0),
+                "pass" if pass.is_none() => {
+                    let token = self.bump();
+                    let Tok::Int(n) = token.tok else {
+                        return Err(Diag::error(
+                            "E0101",
+                            token.span,
+                            "expected integer threshold",
+                            vec![crate::diag::Fix::suggested("remove the invalid eval", vec![crate::diag::Edit::replace(start.to(self.prev_span()), "")])],
+                        ));
+                    };
+                    pass = Some(n);
+                }
+                _ => {
+                    return Err(Diag::error(
+                        "E0101",
+                        span,
+                        "unknown or duplicate eval field",
+                        vec![crate::diag::Fix::suggested("remove the invalid eval", vec![crate::diag::Edit::replace(start.to(self.prev_span()), "")])],
+                    ))
+                }
+            }
+            if !self.is_p(",") {
+                break;
+            }
+            self.bump();
+        }
+        let span = start.to(self.expect_p("}")?);
+        let (Some(cases), Some(run), Some(score), Some(pass)) = (cases, run, score, pass) else {
+            return Err(Diag::error(
+                "E0101",
+                span,
+                "eval requires cases, run, score and pass",
+                vec![crate::diag::Fix::suggested("remove the invalid eval", vec![crate::diag::Edit::replace(start.to(self.prev_span()), "")])],
+            ));
+        };
+        Ok(Eval { name, cases, run, score, pass, span })
     }
 
     fn test(&mut self) -> PResult<Test> {
