@@ -402,3 +402,19 @@ benches/       jit.rs, tots.rs: plain programs that print what they measured and
 tests/         lang.rs, cli.rs, fixits.rs, grammar.rs, nuthatch.rs, raft.rs, tools.rs, mcp.rs, jit.rs, tots.rs,
                schema/, fixeval/ (broken programs, and each after one pass of fixes)
 ```
+
+### Reproducible randomness
+
+Functions using `rand.int(lo, hi)`, `rand.choice(xs)` or `rand.shuffle(xs)`
+require `uses {rand}`. Integer bounds are lower-inclusive and upper-exclusive;
+`lo >= hi` raises E0406. Choice returns `Option<T>` (`None` for an empty list).
+Shuffle returns a new list using Fisher-Yates.
+
+`tato run file.tato --seed 42` selects a SplitMix64 stream (default seed: zero).
+The fixed 64-bit algorithm and rejection sampling give identical sequences across
+platforms. This is not cryptographic randomness.
+
+Add `--record rand.json` to save a versioned seed journal, then use
+`--replay rand.json` to reproduce the stream. Replay requires the same program
+and rand call order; this journal does not replay other effects such as time or
+network input. `--replay` cannot accompany `--seed` or `--record`.

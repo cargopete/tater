@@ -83,6 +83,7 @@ pub struct Interp<'a> {
     pub echo: bool,
     pub native: Option<&'a dyn Native>,
     depth: usize,
+    rng: u64,
 }
 
 /// Deep recursion is the only loop in tato, so it runs on threads with a large stack. Untouched pages cost nothing.
@@ -113,7 +114,31 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0 }
+        Interp { src, fns, machines, output: vec![], echo: false, native: None, depth: 0, rng: 0 }
+    }
+
+    /// Set the reproducible SplitMix64 stream. The default seed is zero.
+    pub fn set_seed(&mut self, seed: u64) {
+        self.rng = seed;
+    }
+
+    fn random(&mut self) -> u64 {
+        self.rng = self.rng.wrapping_add(0x9e3779b97f4a7c15);
+        let mut z = self.rng;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        // Rejection avoids modulo bias, including for ranges wider than i64::MAX.
+        let threshold = n.wrapping_neg() % n;
+        loop {
+            let x = self.random();
+            if x >= threshold {
+                return x % n;
+            }
+        }
     }
 
     fn emit(&mut self, line: String) {
@@ -392,6 +417,34 @@ impl<'a> Interp<'a> {
             ("net", "post") => {
                 self.emit(format!("[net.post stub] would POST {} to {}", vals[1].debug(), vals[0]));
                 Value::Variant("Ok".into(), vec![Value::Unit])
+            }
+            ("rand", "int") => {
+                let (Value::Int(lo), Value::Int(hi)) = (&vals[0], &vals[1]) else {
+                    return Err(fail("E0406", e.span, "bad rand.int"));
+                };
+                if lo >= hi {
+                    return Err(fail("E0406", e.span, "rand.int requires lo < hi"));
+                }
+                Value::Int(lo.wrapping_add(self.below(hi.wrapping_sub(*lo) as u64) as i64))
+            }
+            ("rand", "choice" | "shuffle") => {
+                let Some(Value::List(mut xs)) = vals.pop() else {
+                    return Err(fail("E0406", e.span, "rand requires a list"));
+                };
+                if member == "choice" {
+                    if xs.is_empty() {
+                        Value::Variant("None".into(), vec![])
+                    } else {
+                        let i = self.below(xs.len() as u64) as usize;
+                        Value::Variant("Some".into(), vec![xs.swap_remove(i)])
+                    }
+                } else {
+                    for i in (1..xs.len()).rev() {
+                        let j = self.below(i as u64 + 1) as usize;
+                        xs.swap(i, j);
+                    }
+                    Value::List(xs)
+                }
             }
             ("time", "now") => {
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
