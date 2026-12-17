@@ -1,0 +1,10 @@
+machine Ticket {
+  states Open, Waiting, Closed, Lost
+  initial Open
+  final Closed, Lost
+  on wait: Open -> Waiting
+  on wake: Waiting -> Open
+  on close: Open -> Closed
+  on abandon: Waiting -> Lost
+  always Open ~> Closed
+}

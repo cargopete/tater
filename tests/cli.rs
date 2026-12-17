@@ -184,3 +184,16 @@ fn jit_without_the_feature() {
     assert_eq!((c, out.as_str()), (2, ""));
     assert!(err.contains("--features jit"), "{}", err);
 }
+
+#[test]
+fn view_shows_always_properties() {
+    let dir = std::env::temp_dir().join(format!("tato_always_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("t.tato");
+    std::fs::write(&file, "machine T {\n states A, B\n initial A\n final B\n on go: A -> B\n always A ~> B\n}\n").unwrap();
+    let (c, out, _) = tato(&["view", file.to_str().unwrap(), "--mermaid"]);
+    assert_eq!(c, 0);
+    assert!(out.contains("  always A ~> B\n"), "{}", out);
+    assert!(out.contains("  note right of A: always ~> B\n"), "{}", out);
+    std::fs::remove_dir_all(&dir).ok();
+}

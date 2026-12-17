@@ -100,6 +100,8 @@ pub struct Machine {
     pub finals: Vec<(String, Span)>,
     pub trans: Vec<Trans>,
     pub nevers: Vec<Never>,
+    /// `always A ~> B`: from every state `A` gets to, `B` can still be reached. Same shape as a `never`.
+    pub always: Vec<Never>,
     pub doc: Vec<String>,
 }
 

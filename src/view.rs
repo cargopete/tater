@@ -21,6 +21,9 @@ pub fn mermaid(m: &Machine) -> String {
     for f in &m.finals {
         out.push_str(&format!("  {} --> [*]\n", f.0));
     }
+    for n in &m.always {
+        out.push_str(&format!("  note right of {}: always ~> {}\n", n.from.0, n.to.0));
+    }
     out
 }
 
@@ -78,6 +81,9 @@ pub fn render(src: &str, items: &[Item], with_mermaid: bool) -> String {
                 }
                 for n in &m.nevers {
                     out.push_str(&format!("  never {} ~> {}\n", n.from.0, n.to.0));
+                }
+                for n in &m.always {
+                    out.push_str(&format!("  always {} ~> {}\n", n.from.0, n.to.0));
                 }
                 let events: Vec<String> = {
                     let mut e: Vec<String> = m.trans.iter().map(|t| t.event.clone()).collect();

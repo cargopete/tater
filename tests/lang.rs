@@ -160,6 +160,31 @@ fn machine_unreachable_and_stuck_states() {
 }
 
 #[test]
+fn machine_loop_with_no_way_to_a_final_state() {
+    let job = "machine Job {\n states Queued, Running, Retrying, Done\n initial Queued\n final Done\n on start: Queued -> Running\n on fail: Running -> Retrying\n on retry: Retrying -> Running\n on skip: Queued -> Done\n}";
+    let d = check_source(job).1;
+    assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), vec!["E0507"]);
+    assert!(d[0].message.contains("`Running`, `Retrying`"), "{}", d[0].message);
+    assert!(d[0].message.contains("Queued --start--> Running"), "{}", d[0].message);
+    // A loop with a way out is fine, and a state with nowhere to go is E0502's alone.
+    assert!(codes(&format!("{}\n", job.replace("}", " on done: Retrying -> Done\n}"))).is_empty());
+    assert_eq!(codes("machine M {\n states A, B, C\n initial A\n final C\n on go: A -> B\n on end: A -> C\n}"), vec!["E0502"]);
+}
+
+#[test]
+fn machine_always_is_checked_and_shown() {
+    let m = "machine T {\n states Open, Waiting, Closed, Lost\n initial Open\n final Closed, Lost\n on wait: Open -> Waiting\n on wake: Waiting -> Open\n on close: Open -> Closed\n on abandon: Waiting -> Lost\n";
+    let d = check_source(&format!("{} always Open ~> Closed\n}}", m)).1;
+    assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), vec!["E0508"]);
+    assert!(d[0].message.contains("path Open --wait--> Waiting --abandon--> Lost"), "{}", d[0].message);
+    assert!(codes("machine T {\n states A, B, C\n initial A\n final C\n on go: A -> B\n on back: B -> A\n on end: B -> C\n always A ~> C\n}").is_empty());
+    // The state `always` starts from counts too.
+    let d = check_source("machine T {\n states A, B, C\n initial A\n final B, C\n on x: A -> B\n on y: A -> C\n always B ~> C\n}").1;
+    assert!(d[0].message.contains("by the path B"), "{}", d[0].message);
+    assert_eq!(codes(&format!("{} always Open ~> Nowhere\n}}", m)), vec!["E0506"]);
+}
+
+#[test]
 fn machine_final_duplicate_and_unknown() {
     assert_eq!(codes(&golden("machine_misc.tato")), vec!["E0504", "E0503", "E0506"]);
 }

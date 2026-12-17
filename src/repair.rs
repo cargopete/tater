@@ -46,7 +46,7 @@ impl Want {
             Want::Member => "a field or member name after `.`".into(),
             Want::Pattern => "a pattern (`Variant`, `Variant(x)` or `_`)".into(),
             Want::End => "`;` or `}`".into(),
-            Want::Line => "`on`, `never` or `}` in machine".into(),
+            Want::Line => "`on`, `never`, `always` or `}` in machine".into(),
         }
     }
 }

@@ -17,10 +17,11 @@ fn_decl      ::= ( "fn" | "tool" ) IDENT "(" ( field ( "," field )* )? ")" "->" 
 uses         ::= "uses" "{" ( IDENT ( "," IDENT )* )? "}"
 contract     ::= ( "requires" | "ensures" ) head
 
-machine_decl ::= "machine" UIDENT "{" "states" states "initial" UIDENT "final" states ( transition | never )* "}"
+machine_decl ::= "machine" UIDENT "{" "states" states "initial" UIDENT "final" states ( transition | never | always )* "}"
 states       ::= UIDENT ( "," UIDENT )*
 transition   ::= "on" IDENT ":" UIDENT "->" UIDENT
 never        ::= "never" UIDENT "~>" UIDENT
+always       ::= "always" UIDENT "~>" UIDENT
 
 rule_decl    ::= "rule" STRING ":" "forbid" "effect" IDENT "in" STRING
 test_decl    ::= "test" STRING block

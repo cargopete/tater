@@ -117,7 +117,7 @@ impl<'m> Place<'m> {
                 at(&t.to, &mut |p| p.trans.push(t));
             }
         }
-        for n in &m.nevers {
+        for n in m.nevers.iter().chain(&m.always) {
             at(&n.from, &mut |p| p.nevers.push(n));
             if n.to.0 != n.from.0 {
                 at(&n.to, &mut |p| p.nevers.push(n));
@@ -879,7 +879,7 @@ impl Checker<'_> {
         }
         // Some other type has the name. This machine's lines mean this machine's state.
         let name = camel(&self.fresh(s));
-        let ends = m.trans.iter().flat_map(|t| [&t.from, &t.to]).chain(m.nevers.iter().flat_map(|n| [&n.from, &n.to]));
+        let ends = m.trans.iter().flat_map(|t| [&t.from, &t.to]).chain(m.nevers.iter().chain(&m.always).flat_map(|n| [&n.from, &n.to]));
         let all = m.states.iter().chain([&m.initial]).chain(&m.finals).chain(ends).filter(|x| x.0 == s);
         vec![Fix::suggested(format!("rename it to `{}`", name), all.map(|x| Edit::replace(x.1, name.clone())).collect())]
     }
@@ -1103,6 +1103,21 @@ impl Checker<'_> {
         if let Some((end, _)) = m.finals.iter().find(is_state) {
             let out = self.add_line(m, format!("on finish: {} -> {}", s, end));
             v.push(Fix::suggested(format!("add a transition to `{}`", end), vec![out]));
+        }
+        v
+    }
+    /// A state that has lost its way to `to`: give it a way, or take away what lost it.
+    pub(super) fn way_back(&self, m: &Machine, places: &Places, s: &str, to: &str, lost_by: Option<&Trans>, property: Span) -> Vec<Fix> {
+        let mut v = vec![];
+        if places[s].last.is_none() {
+            let line = self.add_line(m, format!("on finish: {} -> {}", s, to));
+            v.push(Fix::suggested(format!("add a transition from `{}` to `{}`", s, to), vec![line]));
+        }
+        if let Some(t) = lost_by {
+            v.push(Fix::suggested(format!("remove the transition `{}`", t.event), vec![self.cut(t.span)]));
+        }
+        if v.is_empty() {
+            v.push(Fix::suggested("remove the property", vec![self.cut(property)]));
         }
         v
     }
