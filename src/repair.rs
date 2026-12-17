@@ -263,7 +263,7 @@ pub fn open_string(src: &str, span: Span) -> Diag {
         let prose = text.len() == line.len() && !src[span.start..close].contains(['{', '}', ';', '(']);
         fixes.insert(if prose { 0 } else { fixes.len() }, fix);
     }
-    Diag::error("E0102", span, "unterminated string literal; add a closing `\"`", fixes)
+    Diag::error("E0102", span, "unterminated string literal; use #| lines for multi-line text, or add a closing `\"`", fixes)
 }
 
 /// E0103, for the backslash at `at`.

@@ -70,6 +70,26 @@ pub fn lex(src: &str) -> Result<Vec<Token>, Diag> {
         if src[i..].starts_with("//") || src[i..].starts_with("/*") {
             return Err(repair::comment(src, i, &out));
         }
+        if src[i..].starts_with("#|") {
+            let mut text = String::new();
+            loop {
+                i += 2;
+                let end = src[i..].find('\n').map(|n| i + n).unwrap_or(src.len());
+                text.push_str(src[i..end].strip_suffix('\r').unwrap_or(&src[i..end]));
+                i = end;
+                let mut next = (end + 1).min(bytes.len());
+                while next < bytes.len() && matches!(bytes[next], b' ' | b'\t') {
+                    next += 1;
+                }
+                if !src[next..].starts_with("#|") {
+                    break;
+                }
+                text.push('\n');
+                i = next;
+            }
+            out.push(Token { tok: Tok::Str(text), span: Span::new(start, i) });
+            continue;
+        }
         if c.is_ascii_digit() {
             while i < bytes.len() && bytes[i].is_ascii_digit() {
                 i += 1;

@@ -259,6 +259,7 @@ fn chars(n: &Node) -> String {
         Node::Class(c) => c.clone(),
         Node::Seq(v) => v.iter().map(chars).collect::<Vec<_>>().join(" "),
         Node::Alt(v) => format!("( {} )", v.iter().map(chars).collect::<Vec<_>>().join(" | ")),
+        Node::Rep(n, op) if matches!(**n, Node::Seq(_)) => format!("( {} ){}", chars(n), op),
         Node::Rep(n, op) => format!("{}{}", chars(n), op),
         Node::Ref(r) => panic!("token rules do not nest: {}", r),
     }
@@ -390,6 +391,7 @@ fn lark_token(n: &Node) -> String {
         Node::Class(c) => format!("/{}/", c),
         Node::Seq(v) => list(v, " "),
         Node::Alt(v) => format!("( {} )", list(v, " | ")),
+        Node::Rep(n, op) if matches!(**n, Node::Seq(_)) => format!("( {} ){}", lark_token(n), op),
         Node::Rep(n, op) => format!("{}{}", lark_token(n), op),
         Node::Ref(r) => panic!("token rules do not nest: {}", r),
     }

@@ -226,3 +226,11 @@ fn every_generated_program_parses() {
     }
     assert!(items > 5000 && bytes > 200_000, "generated only {} items, {} bytes", items, bytes);
 }
+
+#[test]
+fn text_blocks_parse_in_exported_grammar() {
+    let src = "fn prompt() -> Text {\n  #|Quotes \" and {braces} are text.\n  #|Backslashes \\ and // too.\n}";
+    assert!(parse(src).is_ok());
+    let mut g = Gbnf::new(&grammar::gbnf());
+    assert!(g.reject(src).is_none(), "{:?}", g.reject(src));
+}
