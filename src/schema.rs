@@ -113,6 +113,9 @@ impl<'a> Types<'a> {
                 required.push(p.name.clone());
             }
         }
+        for requirement in &f.requires {
+            lift_requirement(requirement, &mut props);
+        }
         let mut input = json!({"type": "object", "properties": props, "required": required, "additionalProperties": false});
         with_defs(&mut input, defs);
         let mut d = json!({"name": f.name, "description": f.doc.join("\n"), "inputSchema": input});
@@ -211,6 +214,97 @@ impl<'a> Types<'a> {
                 }
             },
         }
+    }
+}
+
+// Only direct parameter comparisons are lifted; other expressions remain runtime contracts.
+fn lift_requirement(expr: &Expr, props: &mut Map<String, Json>) {
+    let ExprKind::Binary(op, lhs, rhs) = &expr.kind else { return };
+    if matches!(op, BinOp::And) {
+        lift_requirement(lhs, props);
+        lift_requirement(rhs, props);
+        return;
+    }
+    let literal = |e: &Expr| match &e.kind {
+        ExprKind::Int(n) => Some(*n),
+        ExprKind::Unary(UnOp::Neg, inner) => match inner.kind {
+            ExprKind::Int(n) => n.checked_neg(),
+            _ => None,
+        },
+        _ => None,
+    };
+    let (target, n, op) = if let Some(n) = literal(rhs) {
+        (lhs, n, *op)
+    } else if let Some(n) = literal(lhs) {
+        let reversed = match op {
+            BinOp::Gt => BinOp::Lt,
+            BinOp::Ge => BinOp::Le,
+            BinOp::Lt => BinOp::Gt,
+            BinOp::Le => BinOp::Ge,
+            _ => return,
+        };
+        (rhs, n, reversed)
+    } else {
+        return;
+    };
+    let (name, length) = match &target.kind {
+        ExprKind::Var(name) => (name, None),
+        ExprKind::Call(callee, args) => {
+            let ExprKind::Field(module, method) = &callee.kind else { return };
+            let ExprKind::Var(module) = &module.kind else { return };
+            let [arg] = args.as_slice() else { return };
+            let ExprKind::Var(name) = &arg.kind else { return };
+            if method != "len" {
+                return;
+            }
+            match module.as_str() {
+                "text" => (name, Some(("string", "minLength", "maxLength"))),
+                "list" => (name, Some(("array", "minItems", "maxItems"))),
+                _ => return,
+            }
+        }
+        _ => return,
+    };
+    let Some(property) = props.get_mut(name) else { return };
+    let (key, value, lower) = if let Some((ty, min, max)) = length {
+        if property["type"] != ty {
+            return;
+        }
+        let (bound, lower) = match op {
+            BinOp::Gt => (i128::from(n) + 1, true),
+            BinOp::Ge => (i128::from(n), true),
+            BinOp::Lt => (i128::from(n) - 1, false),
+            BinOp::Le => (i128::from(n), false),
+            _ => return,
+        };
+        if !lower && bound < 0 {
+            *property = json!(false);
+            return;
+        }
+        (if lower { min } else { max }, json!(bound.max(0) as u64), lower)
+    } else {
+        if property["type"] != "integer" {
+            return;
+        }
+        match op {
+            BinOp::Gt => ("exclusiveMinimum", json!(n), true),
+            BinOp::Ge => ("minimum", json!(n), true),
+            BinOp::Lt => ("exclusiveMaximum", json!(n), false),
+            BinOp::Le => ("maximum", json!(n), false),
+            _ => return,
+        }
+    };
+    let replace = property.get(key).is_none_or(|old| {
+        let old = old.as_number().unwrap().as_i128().unwrap();
+        let new = value.as_number().unwrap().as_i128().unwrap();
+        if lower {
+            new > old
+        } else {
+            new < old
+        }
+    });
+    if replace {
+        property[key] = value;
     }
 }
 
