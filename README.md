@@ -24,6 +24,12 @@ interpreter, in one Rust crate (deps: `serde`, `serde_json`).
 Inspired by the ideas of Lauren Tan, in particular that the language you
 choose is a form of agent harness. tato is an independent project, with no affiliation.
 
+## Roadmap
+
+See the [v0.x roadmap](docs/roadmap.md) for milestones and
+[general-purpose syntax](docs/design/general-purpose-syntax.md) for which Sage forms fit tato,
+including the proposal to make model calls ordinary effects.
+
 ## Quickstart
 
 macOS or Linux, on arm64 or x86_64:
